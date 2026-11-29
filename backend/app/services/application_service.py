@@ -287,22 +287,26 @@ class ApplicationService:
         self.db.add(profile)
         self.db.flush()
 
-        # 2. Business division
+        # 2. Business division (Optional: defaults to first active business if not provided)
         biz_lookup = data.business_id
-        if isinstance(biz_lookup, int):
-            business = self.db.query(Business).filter(Business.id == biz_lookup).first()
+        business = None
+        if biz_lookup is not None and str(biz_lookup).strip():
+            if isinstance(biz_lookup, int):
+                business = self.db.query(Business).filter(Business.id == biz_lookup).first()
+            else:
+                business = self.db.query(Business).filter(
+                    (Business.code == str(biz_lookup).strip().upper()) |
+                    (Business.name == str(biz_lookup).strip())
+                ).first()
+                if not business and str(biz_lookup).strip().isdigit():
+                    business = self.db.query(Business).filter(Business.id == int(str(biz_lookup).strip())).first()
         else:
-            business = self.db.query(Business).filter(
-                (Business.code == str(biz_lookup).strip().upper()) |
-                (Business.name == str(biz_lookup).strip())
-            ).first()
-            if not business and str(biz_lookup).strip().isdigit():
-                business = self.db.query(Business).filter(Business.id == int(str(biz_lookup).strip())).first()
+            business = self.db.query(Business).filter(Business.is_active == True).order_by(Business.id.asc()).first()
 
         if not business:
-            raise NotFoundError("Business division not found.")
-        if not business.is_active:
-            raise ValidationError("Selected business division is currently inactive.")
+            business = self.db.query(Business).first()
+        if not business:
+            raise NotFoundError("No business division found.")
 
         # 3. Unique application number
         seq = await self._get_next_sequence(business.id)

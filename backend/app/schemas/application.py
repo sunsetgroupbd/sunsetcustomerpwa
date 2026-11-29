@@ -402,7 +402,7 @@ class ApplicationOnBehalfCreate(BaseModel):
     customer_name: str
     customer_phone: str
     customer_email: EmailStr | str | None = None
-    business_id: int | str
+    business_id: int | str | None = None
     package_type: str | None = None
     number_of_shares: int = 1
     total_amount: Decimal | None = None

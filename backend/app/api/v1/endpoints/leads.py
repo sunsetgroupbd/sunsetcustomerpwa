@@ -67,12 +67,12 @@ async def receive_external_lead_webhook(
 
 
 # ---------------------------------------------------------------------------
-# 2. List Incoming Leads (Accessible by CR, Admin, Subadmin)
+# 2. List Incoming Leads (Accessible by CR, Admin, Subadmin, and Sales)
 # ---------------------------------------------------------------------------
 @router.get(
     "/",
     response_model=IncomingLeadListResponse,
-    summary="List incoming external leads for CR dashboard",
+    summary="List incoming external leads for CR dashboard or Sales Executive",
 )
 def list_incoming_leads(
     status: Optional[str] = Query(None, description="pending, activated, or rejected"),
@@ -82,16 +82,21 @@ def list_incoming_leads(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role not in (UserRole.cr, UserRole.admin, UserRole.subadmin):
-        raise ForbiddenException(detail="Only CR officers and Administrators can access incoming leads.")
+    if current_user.role not in (UserRole.cr, UserRole.admin, UserRole.subadmin, UserRole.sales):
+        raise ForbiddenException(detail="You do not have access to incoming leads.")
 
     offset = (page - 1) * limit
     service = IncomingLeadService(db)
+
+    # For sales person, filter specifically by their identity (employee_id, email, phone)
+    sales_filter = current_user if current_user.role == UserRole.sales else None
+
     items, total = service.list_incoming_leads(
         status=status,
         search=search,
         limit=limit,
         offset=offset,
+        sales_user=sales_filter,
     )
     return IncomingLeadListResponse(items=items, total=total)
 

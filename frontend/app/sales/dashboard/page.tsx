@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
-import { Application, Business } from '@/lib/types';
+import { Application, Business, IncomingLeadItem } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -24,6 +24,8 @@ export default function SalesDashboardPage() {
   const { user, isLoading: authLoading } = useAuth();
 
   const [applications, setApplications] = useState<Application[]>([]);
+  const [onboardedLeads, setOnboardedLeads] = useState<IncomingLeadItem[]>([]);
+  const [activeTab, setActiveTab] = useState<'applications' | 'leads'>('applications');
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -80,17 +82,22 @@ export default function SalesDashboardPage() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [appRes, bizRes] = await Promise.all([
+      const [appRes, bizRes, leadsRes] = await Promise.all([
         api.applications.list({
           business_id: bizFilter || undefined,
           status: statusFilter || undefined,
           search: search || undefined,
         }),
         api.businesses.list().catch(() => []),
+        api.leads.list({
+          search: search || undefined,
+          limit: 100,
+        }).catch(() => ({ items: [], total: 0 })),
       ]);
       const apps = Array.isArray(appRes) ? appRes : ((appRes as any)?.items || (appRes as any)?.data || []);
       setApplications(apps);
       setBusinesses(bizRes);
+      setOnboardedLeads(leadsRes.items || []);
       if (bizRes.length > 0 && !businessId) {
         setBusinessId(bizRes[0].id);
       }
@@ -128,11 +135,6 @@ export default function SalesDashboardPage() {
     const bdPhoneRegex = /^(?:\+?88)?01[3-9]\d{8}$/;
     if (!bdPhoneRegex.test(phone.trim())) {
       setModalError('Please enter a valid 11-digit Bangladeshi mobile number (e.g. 017XXXXXXXX).');
-      return;
-    }
-
-    if (!businessId) {
-      setModalError('Please select a project.');
       return;
     }
 
@@ -372,53 +374,160 @@ Investor Portal: ${window.location.origin}/login`;
 
         {/* Filter Bar */}
         <Card className="p-4">
-          <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-3">
-            <div className="flex-1 relative">
-              <input
-                type="text"
-                placeholder="Search by reference, applicant name, or phone number..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
-              />
-              <Icons.Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <form onSubmit={handleSearchSubmit} className="flex-1 flex flex-col sm:flex-row gap-3">
+              <div className="flex-1 relative">
+                <input
+                  type="text"
+                  placeholder="Search by reference, applicant name, or phone number..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                />
+                <Icons.Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              </div>
+
+              {activeTab === 'applications' && (
+                <>
+                  <select
+                    value={bizFilter}
+                    onChange={(e) => setBizFilter(e.target.value)}
+                    className="px-3 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                  >
+                    <option value="">All Divisions</option>
+                    {businesses.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.code} — {b.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="px-3 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="draft">Draft</option>
+                    <option value="submitted">Submitted</option>
+                    <option value="under_review">Under Review</option>
+                    <option value="action_required">Action Required</option>
+                    <option value="approved">Approved</option>
+                    <option value="returned">Returned</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </>
+              )}
+
+              <Button type="submit" variant="secondary" size="sm">
+                Search
+              </Button>
+            </form>
+
+            {/* View Mode Switcher */}
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab('applications')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  activeTab === 'applications'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Applications ({applications.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('leads')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
+                  activeTab === 'leads'
+                    ? 'bg-white text-[#008751] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                My Onboarded Leads ({onboardedLeads.length})
+              </button>
             </div>
-
-            <select
-              value={bizFilter}
-              onChange={(e) => setBizFilter(e.target.value)}
-              className="px-3 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
-            >
-              <option value="">All Divisions</option>
-              {businesses.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.code} — {b.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
-            >
-              <option value="">All Statuses</option>
-              <option value="draft">Draft</option>
-              <option value="submitted">Submitted</option>
-              <option value="under_review">Under Review</option>
-              <option value="action_required">Action Required</option>
-              <option value="approved">Approved</option>
-              <option value="returned">Returned</option>
-              <option value="rejected">Rejected</option>
-            </select>
-
-            <Button type="submit" variant="secondary" size="sm">
-              Search
-            </Button>
-          </form>
+          </div>
         </Card>
 
-        {/* Applications Directory */}
+        {/* Directory Content Based on Active Tab */}
+        {activeTab === 'leads' ? (
+          <Card
+            title="My Onboarded Leads"
+            subtitle={`Showing ${onboardedLeads.length} leads`}
+          >
+            {isLoading ? (
+              <div className="py-12 text-center text-xs text-slate-500">
+                <Icons.Spinner className="w-6 h-6 text-[#008751] mx-auto mb-2" />
+                Loading leads...
+              </div>
+            ) : onboardedLeads.length === 0 ? (
+              <div className="text-center py-10 text-xs text-slate-500">
+                <Icons.Users className="w-7 h-7 text-slate-300 mx-auto mb-1.5" />
+                <p>No onboarded leads found.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
+                    <tr>
+                      <th className="py-3 px-3 text-center w-12 font-mono">#</th>
+                      <th className="py-3 px-4">Lead Customer Name</th>
+                      <th className="py-3 px-4">Mobile Number</th>
+                      <th className="py-3 px-4">Lead Source</th>
+                      <th className="py-3 px-4">CR Activation Status</th>
+                      <th className="py-3 px-4">Onboarded Time</th>
+                      <th className="py-3 px-4 text-right">Application Reference</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {onboardedLeads.map((l, index) => (
+                      <tr key={l.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-3 text-center font-mono text-slate-500 font-semibold">{index + 1}</td>
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{l.name}</div>
+                          {l.email && <div className="text-[11px] text-slate-500">{l.email}</div>}
+                        </td>
+                        <td className="py-3 px-4 font-mono font-bold text-[#008751]">{l.phone}</td>
+                        <td className="py-3 px-4">
+                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200 capitalize">
+                            {l.source?.replace('_', ' ') || 'External'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          {l.activation_status === 'activated' ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded-full">
+                              <Icons.Check className="w-3 h-3" /> Activated by CR
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2.5 py-0.5 rounded-full">
+                              <Icons.Clock className="w-3 h-3" /> Pending CR Activation
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-slate-500 text-[11px]">
+                          {new Date(l.created_at).toLocaleString()}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono">
+                          {l.customer_id_number ? (
+                            <span className="font-bold text-emerald-700">{l.customer_id_number}</span>
+                          ) : l.application_id ? (
+                            <span className="text-slate-600 font-semibold">App #{l.application_id}</span>
+                          ) : (
+                            <span className="text-slate-400 italic">Not created yet</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        ) : (
+        /* Applications Directory */
         <Card
           title="Initiated Applications"
           subtitle={`Showing ${applications.length} applications registered by your sales desk`}
@@ -575,6 +684,7 @@ Investor Portal: ${window.location.origin}/login`;
             </div>
           )}
         </Card>
+        )}
       </div>
 
       {/* Modal: Register on Behalf */}
@@ -699,7 +809,6 @@ Investor Portal: ${window.location.origin}/login`;
 
             <Select
               label="Project"
-              required
               value={businessId}
               onChange={(e) => {
                 const newBizId = e.target.value;

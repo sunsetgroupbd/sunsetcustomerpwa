@@ -765,6 +765,10 @@
     margin-right: calc(var(--spacing) * -1);
   }
 
+  .mr-1 {
+    margin-right: var(--spacing);
+  }
+
   .mr-1\.5 {
     margin-right: calc(var(--spacing) * 1.5);
   }
@@ -3751,6 +3755,11 @@
     transition-duration: .5s;
   }
 
+  .select-all {
+    -webkit-user-select: all;
+    user-select: all;
+  }
+
   .select-none {
     -webkit-user-select: none;
     user-select: none;
@@ -3890,6 +3899,10 @@
 
     .hover\:border-slate-400:hover {
       border-color: var(--color-slate-400);
+    }
+
+    .hover\:bg-\[\#006B3E\]:hover {
+      background-color: #006b3e;
     }
 
     .hover\:bg-\[\#006B3E\]\/5:hover {

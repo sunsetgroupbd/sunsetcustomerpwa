@@ -154,8 +154,29 @@ class IncomingLeadService:
         search: Optional[str] = None,
         limit: int = 100,
         offset: int = 0,
+        sales_user: Optional[User] = None,
     ) -> Tuple[List[IncomingLeadListItem], int]:
         query = self.db.query(IncomingLead)
+
+        # If a sales user is querying, match their leads by employee_id, email, phone, or id
+        if sales_user:
+            conds = []
+            if sales_user.employee_id:
+                emp_str = str(sales_user.employee_id).strip()
+                conds.append(IncomingLead.owner_info["employee_id"].as_string() == emp_str)
+                conds.append(IncomingLead.onboarded_by_info["employee_id"].as_string() == emp_str)
+            if sales_user.email:
+                em = sales_user.email.strip().lower()
+                conds.append(IncomingLead.owner_info["email"].as_string().ilike(em))
+                conds.append(IncomingLead.onboarded_by_info["email"].as_string().ilike(em))
+            if sales_user.phone_number:
+                ph = normalize_bd_phone(sales_user.phone_number)
+                conds.append(IncomingLead.owner_info["phone"].as_string().like(f"%{ph}%"))
+            # External ID match if stored as string or int
+            conds.append(IncomingLead.owner_info["id"].as_string() == str(sales_user.id))
+
+            if conds:
+                query = query.filter(or_(*conds))
 
         if status:
             query = query.filter(IncomingLead.activation_status == status)
