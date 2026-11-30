@@ -13,7 +13,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Sunset Group — Official Ownership & Investment Portal",
+  title: "Sunset Group - Portal",
   description: "Unified digital platform for customer application, shareholding ownership, and automated document verification across all Sunset Group divisions.",
   manifest: "/manifest.json",
   appleWebApp: {
