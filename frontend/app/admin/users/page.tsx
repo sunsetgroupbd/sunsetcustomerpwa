@@ -311,7 +311,102 @@ export default function AdminUsersPage() {
           ) : users.length === 0 ? (
             <div className="text-center py-8 text-xs text-slate-500">No users found.</div>
           ) : (
-            <div className="overflow-x-auto">
+            <div>
+              {/* Mobile View - Full Responsive Card Feed */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {users.map((u, index) => (
+                  <div key={u.id} className="py-3.5 block hover:bg-slate-50 transition-colors">
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-slate-400 font-semibold">#{index + 1}</span>
+                        <div>
+                          <span className="font-bold text-sm text-slate-900 block">{u.full_name}</span>
+                          {(u.designation || u.employee_id) && (
+                            <div className="text-[10px] text-slate-500 flex items-center gap-1.5 mt-0.5">
+                              {u.employee_id && (
+                                <span className="font-mono bg-slate-100 px-1 py-0.2 rounded text-slate-700 font-medium">
+                                  ID: {u.employee_id}
+                                </span>
+                              )}
+                              {u.designation && <span className="truncate max-w-[150px]">{u.designation}</span>}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <Badge
+                        variant={
+                          u.role === 'admin'
+                            ? 'purple'
+                            : u.role === 'subadmin' || u.role === 'cr'
+                            ? 'info'
+                            : u.role === 'sales'
+                            ? 'warning'
+                            : 'default'
+                        }
+                        className="text-[10px] shrink-0"
+                      >
+                        {u.role.toUpperCase()}
+                      </Badge>
+                    </div>
+
+                    <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 my-2 space-y-1 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 font-medium">Mobile:</span>
+                        <span className="font-mono font-bold text-slate-800">{u.phone_number || (u as any).mobile}</span>
+                      </div>
+                      {u.email && (
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500 font-medium">Email:</span>
+                          <span className="text-slate-700 truncate max-w-[180px]">{u.email}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 font-medium">Status:</span>
+                        <span
+                          className={`inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold ${
+                            u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          {u.is_active ? 'Active' : 'Suspended'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(u.created_at).toLocaleDateString()}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {u.role !== 'admin' && (
+                          <Button
+                            variant={u.is_active ? 'outline' : 'primary'}
+                            size="sm"
+                            onClick={() => handleToggleStatus(u)}
+                            className={`text-xs px-2.5 py-1 h-7 ${u.is_active ? 'text-amber-700' : ''}`}
+                          >
+                            {u.is_active ? 'Suspend' : 'Activate'}
+                          </Button>
+                        )}
+                        {user?.role === 'admin' && String(u.id) !== String(user?.id) && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setUserToDelete(u)}
+                            className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1 h-7 border border-rose-200"
+                            title="Delete User"
+                          >
+                            <Icons.Trash className="w-3.5 h-3.5 mr-1" />
+                            <span>Delete</span>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
                   <tr>
@@ -419,7 +514,8 @@ export default function AdminUsersPage() {
                 </tbody>
               </table>
             </div>
-          )}
+          </div>
+        )}
         </Card>
       </div>
 

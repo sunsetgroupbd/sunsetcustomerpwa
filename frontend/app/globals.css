@@ -1237,6 +1237,10 @@
     max-width: 90%;
   }
 
+  .max-w-\[150px\] {
+    max-width: 150px;
+  }
+
   .max-w-\[170px\] {
     max-width: 170px;
   }
