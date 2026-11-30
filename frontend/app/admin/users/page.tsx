@@ -30,7 +30,7 @@ export default function AdminUsersPage() {
   const [newMobile, setNewMobile] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('Sunset@123');
-  const [newRole, setNewRole] = useState<'customer' | 'cr' | 'sales' | 'admin' | 'subadmin'>('customer');
+  const [newRole, setNewRole] = useState<'customer' | 'cr' | 'sales' | 'admin' | 'subadmin' | 'accounts'>('customer');
   const [newCustomRoleName, setNewCustomRoleName] = useState('');
   const [newEmployeeId, setNewEmployeeId] = useState('');
   const [newDesignation, setNewDesignation] = useState('');
@@ -255,6 +255,7 @@ export default function AdminUsersPage() {
                 <option value="customer">Customers</option>
                 <option value="sales">Sales Team</option>
                 <option value="cr">CR Team</option>
+                <option value="accounts">Accounts Team</option>
                 <option value="subadmin">Subadmins</option>
                 <option value="admin">Administrators</option>
               </select>
@@ -493,6 +494,7 @@ export default function AdminUsersPage() {
                 <option value="customer">Customer (Investor / Shareholder)</option>
                 <option value="sales">Sales Executive (Relationship Manager)</option>
                 <option value="cr">Customer Relations Officer (CR)</option>
+                <option value="accounts">Accounts Department (Payment Verification)</option>
                 {user?.role === 'admin' && (
                   <>
                     <option value="subadmin">Subadmin (Limited System Access)</option>
