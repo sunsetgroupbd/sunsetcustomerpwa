@@ -191,78 +191,93 @@ export default function AccountsDashboardPage() {
       }
     >
       <div className="space-y-6">
-        {/* KPI Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        {/* KPI Summary Cards - Mobile scroll / Grid */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div
             onClick={() => setActiveTab('pending')}
-            className={`p-4 rounded-xl border cursor-pointer transition-all ${
-              activeTab === 'pending' ? 'bg-amber-50 border-amber-300 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300'
+            className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
+              activeTab === 'pending' ? 'bg-amber-50 border-amber-300 shadow-xs ring-1 ring-amber-300' : 'bg-white border-slate-200 hover:border-slate-300'
             }`}
           >
-            <span className="text-xs text-amber-800 font-semibold block uppercase">Pending Verification</span>
-            <span className="text-2xl font-bold text-amber-900 mt-1 block">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs text-amber-800 font-bold uppercase tracking-wider">Pending</span>
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+            </div>
+            <span className="text-xl sm:text-2xl font-bold text-amber-950 mt-1 block">
               {applications.filter((a) => a.status === 'pending_accounts_verification' || (a.status === 'submitted' && !a.accounts_verified_at)).length}
             </span>
-            <span className="text-[11px] text-amber-700">Requires Money Receipt review</span>
+            <span className="text-[10px] sm:text-[11px] text-amber-700 font-medium block truncate">Awaiting Receipt Clearance</span>
           </div>
 
           <div
             onClick={() => setActiveTab('verified')}
-            className={`p-4 rounded-xl border cursor-pointer transition-all ${
-              activeTab === 'verified' ? 'bg-emerald-50 border-emerald-300 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300'
+            className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
+              activeTab === 'verified' ? 'bg-emerald-50 border-emerald-300 shadow-xs ring-1 ring-emerald-300' : 'bg-white border-slate-200 hover:border-slate-300'
             }`}
           >
-            <span className="text-xs text-emerald-800 font-semibold block uppercase">Accounts Cleared</span>
-            <span className="text-2xl font-bold text-emerald-900 mt-1 block">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs text-emerald-800 font-bold uppercase tracking-wider">Cleared</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            </div>
+            <span className="text-xl sm:text-2xl font-bold text-emerald-950 mt-1 block">
               {applications.filter((a) => a.accounts_verified_at).length}
             </span>
-            <span className="text-[11px] text-emerald-700">Cleared for Admin approval</span>
+            <span className="text-[10px] sm:text-[11px] text-emerald-700 font-medium block truncate">Cleared for Admin</span>
           </div>
 
           <div
             onClick={() => setActiveTab('correction_required')}
-            className={`p-4 rounded-xl border cursor-pointer transition-all ${
-              activeTab === 'correction_required' ? 'bg-rose-50 border-rose-300 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300'
+            className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
+              activeTab === 'correction_required' ? 'bg-rose-50 border-rose-300 shadow-xs ring-1 ring-rose-300' : 'bg-white border-slate-200 hover:border-slate-300'
             }`}
           >
-            <span className="text-xs text-rose-800 font-semibold block uppercase">Payment Corrections</span>
-            <span className="text-2xl font-bold text-rose-900 mt-1 block">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs text-rose-800 font-bold uppercase tracking-wider">Correction</span>
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+            </div>
+            <span className="text-xl sm:text-2xl font-bold text-rose-950 mt-1 block">
               {applications.filter((a) => a.status === 'payment_correction_required').length}
             </span>
-            <span className="text-[11px] text-rose-700">Returned to CR for fix</span>
+            <span className="text-[10px] sm:text-[11px] text-rose-700 font-medium block truncate">Returned to CR</span>
           </div>
 
           <div
             onClick={() => setActiveTab('all')}
-            className={`p-4 rounded-xl border cursor-pointer transition-all ${
-              activeTab === 'all' ? 'bg-blue-50 border-blue-300 shadow-sm' : 'bg-white border-slate-200 hover:border-slate-300'
+            className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
+              activeTab === 'all' ? 'bg-blue-50 border-blue-300 shadow-xs ring-1 ring-blue-300' : 'bg-white border-slate-200 hover:border-slate-300'
             }`}
           >
-            <span className="text-xs text-slate-600 font-semibold block uppercase">Total Inflow</span>
-            <span className="text-2xl font-bold text-slate-900 mt-1 block">{applications.length}</span>
-            <span className="text-[11px] text-slate-500">All submitted applications</span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] sm:text-xs text-slate-700 font-bold uppercase tracking-wider">All Applications</span>
+              <span className="w-2 h-2 rounded-full bg-blue-500" />
+            </div>
+            <span className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 block">{applications.length}</span>
+            <span className="text-[10px] sm:text-[11px] text-slate-500 font-medium block truncate">Total submitted</span>
           </div>
         </div>
 
-        {/* Filter bar */}
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+        {/* Filter bar - Mobile app look */}
+        <div className="bg-white p-3 sm:p-4 rounded-xl border border-slate-200 shadow-xs space-y-2.5 sm:space-y-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <input
-              type="text"
-              placeholder="Search by customer name, phone, or application #..."
-              className="text-xs px-3 py-2 border border-slate-300 rounded-lg w-full sm:w-80 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && loadData()}
-            />
-            <Button size="sm" variant="secondary" onClick={() => loadData()}>
+            <div className="relative flex-1 sm:w-80">
+              <input
+                type="text"
+                placeholder="Search name, phone, or application #..."
+                className="text-xs pl-8 pr-3 py-2 border border-slate-300 rounded-lg w-full focus:outline-none focus:ring-2 focus:ring-[#008751]/30 font-medium"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && loadData()}
+              />
+              <Icons.Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => loadData()} className="shrink-0">
               Search
             </Button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="w-full sm:w-auto">
             <select
-              className="text-xs px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-600"
+              className="w-full sm:w-auto text-xs px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#008751]/30 font-medium bg-white"
               value={selectedDivision}
               onChange={(e) => {
                 setSelectedDivision(e.target.value);
@@ -279,8 +294,8 @@ export default function AccountsDashboardPage() {
           </div>
         </div>
 
-        {/* Applications Table */}
-        <Card title="Applications for Payment Verification" subtitle="Click Inspect to review money receipt and grant accounts clearance">
+        {/* Mobile App Cards View (< md) + Desktop Table (>= md) */}
+        <Card title="Applications for Payment Verification" subtitle="Tap on any card to review money receipt & grant clearance">
           {isLoading ? (
             <div className="py-12 text-center text-xs text-slate-500">Loading queue...</div>
           ) : filteredApps.length === 0 ? (
@@ -288,71 +303,142 @@ export default function AccountsDashboardPage() {
               No applications found in this queue.
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-600 border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 uppercase font-semibold text-[11px]">
-                    <th className="p-3">Application #</th>
-                    <th className="p-3">Customer</th>
-                    <th className="p-3">Division</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">Accounts Clearance</th>
-                    <th className="p-3">Submitted</th>
-                    <th className="p-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredApps.map((app) => (
-                    <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="p-3 font-bold text-slate-900">
-                        {app.application_number || app.reference_number}
-                      </td>
-                      <td className="p-3">
-                        <div className="font-semibold text-slate-900">{app.customer?.full_name || '-'}</div>
-                        <div className="text-[11px] text-slate-500">{app.customer?.mobile || '-'}</div>
-                      </td>
-                      <td className="p-3 font-medium text-slate-800">
-                        {app.business?.name || app.business?.code || '-'}
-                      </td>
-                      <td className="p-3">
-                        <Badge status={app.status} />
-                      </td>
-                      <td className="p-3">
+            <>
+              {/* Mobile Card Feed (App Mode) */}
+              <div className="md:hidden space-y-3">
+                {filteredApps.map((app) => (
+                  <div
+                    key={app.id}
+                    onClick={() => handleInspectApp(app)}
+                    className="p-3.5 rounded-xl border border-slate-200 bg-white shadow-xs active:bg-slate-50 transition-colors flex flex-col gap-2.5 cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-slate-900 text-xs block">
+                          {app.application_number || app.reference_number}
+                        </span>
+                        <span className="text-[11px] text-slate-500 font-medium block">
+                          {app.business?.name || app.business?.code || 'Sunset Group'}
+                        </span>
+                      </div>
+                      <Badge status={app.status} className="shrink-0 text-[10px]" />
+                    </div>
+
+                    <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase block">Customer</span>
+                        <span className="text-xs font-bold text-slate-900 block truncate max-w-[170px]">
+                          {app.customer?.full_name || '-'}
+                        </span>
+                        <span className="text-[11px] text-slate-500">{app.customer?.mobile || '-'}</span>
+                      </div>
+
+                      <div className="text-right">
+                        <span className="text-[10px] text-slate-400 font-bold uppercase block">Clearance</span>
                         {app.accounts_verified_at ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                             <Icons.Check className="w-3 h-3 text-emerald-600" />
-                            Verified ({new Date(app.accounts_verified_at).toLocaleDateString()})
+                            Verified
                           </span>
                         ) : app.status === 'payment_correction_required' ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                            <Icons.X className="w-3 h-3 text-rose-600" />
-                            Payment Correction
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                            Correction
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                            <Icons.AlertCircle className="w-3 h-3 text-amber-600" />
-                            Pending Clearance
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                            Pending
                           </span>
                         )}
-                      </td>
-                      <td className="p-3 text-slate-500 text-[11px]">
-                        {app.submitted_at ? new Date(app.submitted_at).toLocaleDateString() : '-'}
-                      </td>
-                      <td className="p-3 text-right">
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={() => handleInspectApp(app)}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                        >
-                          Inspect Receipt
-                        </Button>
-                      </td>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[10px] text-slate-400">
+                        {app.submitted_at ? new Date(app.submitted_at).toLocaleDateString() : 'Draft'}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleInspectApp(app);
+                        }}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] py-1 px-3 h-7 font-bold rounded-lg shadow-xs"
+                      >
+                        Inspect Receipt
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-600 border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 uppercase font-semibold text-[11px]">
+                      <th className="p-3">Application #</th>
+                      <th className="p-3">Customer</th>
+                      <th className="p-3">Division</th>
+                      <th className="p-3">Status</th>
+                      <th className="p-3">Accounts Clearance</th>
+                      <th className="p-3">Submitted</th>
+                      <th className="p-3 text-right">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredApps.map((app) => (
+                      <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="p-3 font-bold text-slate-900">
+                          {app.application_number || app.reference_number}
+                        </td>
+                        <td className="p-3">
+                          <div className="font-semibold text-slate-900">{app.customer?.full_name || '-'}</div>
+                          <div className="text-[11px] text-slate-500">{app.customer?.mobile || '-'}</div>
+                        </td>
+                        <td className="p-3 font-medium text-slate-800">
+                          {app.business?.name || app.business?.code || '-'}
+                        </td>
+                        <td className="p-3">
+                          <Badge status={app.status} />
+                        </td>
+                        <td className="p-3">
+                          {app.accounts_verified_at ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                              <Icons.Check className="w-3 h-3 text-emerald-600" />
+                              Verified ({new Date(app.accounts_verified_at).toLocaleDateString()})
+                            </span>
+                          ) : app.status === 'payment_correction_required' ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                              <Icons.X className="w-3 h-3 text-rose-600" />
+                              Payment Correction
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                              <Icons.AlertCircle className="w-3 h-3 text-amber-600" />
+                              Pending Clearance
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-slate-500 text-[11px]">
+                          {app.submitted_at ? new Date(app.submitted_at).toLocaleDateString() : '-'}
+                        </td>
+                        <td className="p-3 text-right">
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => handleInspectApp(app)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                          >
+                            Inspect Receipt
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </Card>
       </div>

@@ -156,6 +156,14 @@ export const MobileNavBar: React.FC = () => {
       ];
     }
 
+    if (user.role === 'accounts') {
+      return [
+        { label: 'Accounts', href: '/accounts/dashboard', icon: Icons.CreditCard || Icons.FileText },
+        { label: 'Notifications', isNotif: true, icon: Icons.Bell, badge: unreadCount },
+        { label: 'Profile', href: '/profile', icon: Icons.User },
+      ];
+    }
+
     // Admin & Subadmin
     return [
       { label: 'Overview', href: '/admin/dashboard', icon: Icons.Building },
