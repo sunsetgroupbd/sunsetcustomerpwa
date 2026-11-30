@@ -1305,6 +1305,10 @@
     min-width: 720px;
   }
 
+  .min-w-full {
+    min-width: 100%;
+  }
+
   .min-w-max {
     min-width: max-content;
   }
@@ -2121,6 +2125,16 @@
   @supports (color: color-mix(in lab, red, red)) {
     .bg-amber-100\/80 {
       background-color: color-mix(in oklab, var(--color-amber-100) 80%, transparent);
+    }
+  }
+
+  .bg-amber-100\/90 {
+    background-color: #fef3c6e6;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-amber-100\/90 {
+      background-color: color-mix(in oklab, var(--color-amber-100) 90%, transparent);
     }
   }
 
@@ -4887,6 +4901,10 @@
 
     .sm\:px-3\.5 {
       padding-inline: calc(var(--spacing) * 3.5);
+    }
+
+    .sm\:px-4 {
+      padding-inline: calc(var(--spacing) * 4);
     }
 
     .sm\:px-5 {

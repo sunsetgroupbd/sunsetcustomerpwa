@@ -426,19 +426,19 @@ Investor Portal: ${window.location.origin}/login`;
 
             {/* Native-App Segmented View Mode Switcher */}
             <div className="w-full md:w-auto overflow-x-auto no-scrollbar py-0.5">
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl w-full sm:w-auto min-w-max sm:min-w-0">
+              <div className="inline-flex items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl min-w-full sm:min-w-0">
                 <button
                   type="button"
                   onClick={() => setActiveTab('applications')}
-                  className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                  className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
                     activeTab === 'applications'
                       ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-300/80 font-bold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
                   }`}
                 >
-                  <Icons.FileText className={`w-3.5 h-3.5 ${activeTab === 'applications' ? 'text-[#008751]' : 'text-slate-400'}`} />
-                  <span>Applications</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  <Icons.FileText className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'applications' ? 'text-[#008751]' : 'text-slate-400'}`} />
+                  <span className="whitespace-nowrap">Applications</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ${
                     activeTab === 'applications' ? 'bg-[#008751]/10 text-[#008751]' : 'bg-slate-200 text-slate-700'
                   }`}>
                     {applications.length}
@@ -447,15 +447,15 @@ Investor Portal: ${window.location.origin}/login`;
                 <button
                   type="button"
                   onClick={() => setActiveTab('leads')}
-                  className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                  className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all active:scale-[0.98] ${
                     activeTab === 'leads'
                       ? 'bg-white text-[#008751] shadow-xs ring-1 ring-[#008751]/30 font-bold'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
                   }`}
                 >
-                  <Icons.Users className={`w-3.5 h-3.5 ${activeTab === 'leads' ? 'text-[#008751]' : 'text-slate-400'}`} />
-                  <span>My Leads</span>
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  <Icons.Users className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'leads' ? 'text-[#008751]' : 'text-slate-400'}`} />
+                  <span className="whitespace-nowrap">My Leads</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold shrink-0 ${
                     activeTab === 'leads' ? 'bg-[#008751]/10 text-[#008751]' : 'bg-slate-200 text-slate-700'
                   }`}>
                     {onboardedLeads.length}
@@ -483,60 +483,120 @@ Investor Portal: ${window.location.origin}/login`;
                 <p>No onboarded leads found.</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
-                    <tr>
-                      <th className="py-3 px-3 text-center w-12 font-mono">#</th>
-                      <th className="py-3 px-4">Lead Customer Name</th>
-                      <th className="py-3 px-4">Mobile Number</th>
-                      <th className="py-3 px-4">Lead Source</th>
-                      <th className="py-3 px-4">CR Activation Status</th>
-                      <th className="py-3 px-4">Onboarded Time</th>
-                      <th className="py-3 px-4 text-right">Application Reference</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {onboardedLeads.map((l, index) => (
-                      <tr key={l.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="py-3 px-3 text-center font-mono text-slate-500 font-semibold">{index + 1}</td>
-                        <td className="py-3 px-4">
-                          <div className="font-bold text-slate-900">{l.name}</div>
-                          {l.email && <div className="text-[11px] text-slate-500">{l.email}</div>}
-                        </td>
-                        <td className="py-3 px-4 font-mono font-bold text-[#008751]">{l.phone}</td>
-                        <td className="py-3 px-4">
-                          <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200 capitalize">
-                            {l.source?.replace('_', ' ') || 'External'}
+              <div>
+                {/* Mobile View - Full Responsive Card Feed */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {onboardedLeads.map((l, index) => (
+                    <div key={l.id} className="py-3.5 block hover:bg-slate-50 transition-colors">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs text-slate-400 font-semibold">#{index + 1}</span>
+                          <span className="font-bold text-sm text-slate-900">{l.name}</span>
+                        </div>
+                        {l.activation_status === 'activated' ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full shrink-0">
+                            <Icons.Check className="w-3 h-3" /> Activated by CR
                           </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          {l.activation_status === 'activated' ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded-full">
-                              <Icons.Check className="w-3 h-3" /> Activated by CR
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2.5 py-0.5 rounded-full">
-                              <Icons.Clock className="w-3 h-3" /> Pending CR Activation
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-mono text-slate-500 text-[11px]">
-                          {new Date(l.created_at).toLocaleString()}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono">
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded-full shrink-0">
+                            <Icons.Clock className="w-3 h-3" /> Pending CR
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 my-2 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-medium">Mobile Phone:</span>
+                          <a href={`tel:${l.phone}`} className="font-mono font-bold text-[#008751] hover:underline">
+                            {l.phone}
+                          </a>
+                        </div>
+                        {l.email && (
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-slate-500 font-medium">Email:</span>
+                            <span className="text-slate-700 truncate max-w-[200px]">{l.email}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-medium">Lead Source:</span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white text-slate-800 border border-slate-200 capitalize">
+                            {l.source?.replace('_', ' ') || 'External CRM'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                        <span>{new Date(l.created_at).toLocaleDateString()}</span>
+                        <div className="font-mono">
                           {l.customer_id_number ? (
-                            <span className="font-bold text-emerald-700">{l.customer_id_number}</span>
+                            <span className="font-bold text-emerald-700">Ref: {l.customer_id_number}</span>
                           ) : l.application_id ? (
                             <span className="text-slate-600 font-semibold">App #{l.application_id}</span>
                           ) : (
-                            <span className="text-slate-400 italic">Not created yet</span>
+                            <span className="text-slate-400 italic">No app yet</span>
                           )}
-                        </td>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
+                      <tr>
+                        <th className="py-3 px-3 text-center w-12 font-mono">#</th>
+                        <th className="py-3 px-4">Lead Customer Name</th>
+                        <th className="py-3 px-4">Mobile Number</th>
+                        <th className="py-3 px-4">Lead Source</th>
+                        <th className="py-3 px-4">CR Activation Status</th>
+                        <th className="py-3 px-4">Onboarded Time</th>
+                        <th className="py-3 px-4 text-right">Application Reference</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {onboardedLeads.map((l, index) => (
+                        <tr key={l.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="py-3 px-3 text-center font-mono text-slate-500 font-semibold">{index + 1}</td>
+                          <td className="py-3 px-4">
+                            <div className="font-bold text-slate-900">{l.name}</div>
+                            {l.email && <div className="text-[11px] text-slate-500">{l.email}</div>}
+                          </td>
+                          <td className="py-3 px-4 font-mono font-bold text-[#008751]">{l.phone}</td>
+                          <td className="py-3 px-4">
+                            <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200 capitalize">
+                              {l.source?.replace('_', ' ') || 'External'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            {l.activation_status === 'activated' ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2.5 py-0.5 rounded-full">
+                                <Icons.Check className="w-3 h-3" /> Activated by CR
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2.5 py-0.5 rounded-full">
+                                <Icons.Clock className="w-3 h-3" /> Pending CR Activation
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 font-mono text-slate-500 text-[11px]">
+                            {new Date(l.created_at).toLocaleString()}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono">
+                            {l.customer_id_number ? (
+                              <span className="font-bold text-emerald-700">{l.customer_id_number}</span>
+                            ) : l.application_id ? (
+                              <span className="text-slate-600 font-semibold">App #{l.application_id}</span>
+                            ) : (
+                              <span className="text-slate-400 italic">Not created yet</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </Card>

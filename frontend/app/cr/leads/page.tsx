@@ -240,7 +240,101 @@ export default function CrLeadsPage() {
               No onboarded leads found in this queue.
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div>
+              {/* Mobile View - Full Responsive Card Feed */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {leads.map((l, index) => (
+                  <div key={l.id} className="py-3.5 block hover:bg-slate-50 transition-colors">
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-slate-400 font-semibold">#{index + 1}</span>
+                        <div>
+                          <div className="font-bold text-sm text-slate-900">{l.name}</div>
+                          {l.external_lead_id && (
+                            <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1 py-0.2 rounded inline-block mt-0.5">
+                              EXT ID: #{l.external_lead_id}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {l.activation_status === 'activated' ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full shrink-0">
+                          <Icons.Check className="w-3 h-3" /> Activated
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded-full shrink-0">
+                          <Icons.Clock className="w-3 h-3" /> Pending Activation
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 my-2 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-500 font-medium">Phone:</span>
+                        <a href={`tel:${l.phone}`} className="font-mono font-bold text-[#008751] hover:underline">
+                          {l.phone}
+                        </a>
+                      </div>
+                      {l.email && (
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-medium">Email:</span>
+                          <span className="text-slate-700 truncate max-w-[200px]">{l.email}</span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-500 font-medium">Sales Owner:</span>
+                        <span className="font-semibold text-slate-800">
+                          {l.owner_info?.name || 'Not Assigned'}
+                          {l.owner_info?.employee_id && ` (${l.owner_info.employee_id})`}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-500 font-medium">Lead Source:</span>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white text-slate-800 border border-slate-200 capitalize">
+                          {l.source?.replace('_', ' ') || 'External CRM'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2">
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(l.created_at).toLocaleDateString()}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedLead(l)}
+                          className="text-slate-600 hover:text-slate-900 text-xs px-2.5 py-1 h-7"
+                        >
+                          Details
+                        </Button>
+                        {l.activation_status === 'pending' ? (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => handleOpenActivateModal(l)}
+                            className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold text-xs px-3 py-1 h-7 shadow-xs"
+                          >
+                            Activate Lead
+                          </Button>
+                        ) : (
+                          l.application_id && (
+                            <Link href={`/cr/applications/${l.application_id}`}>
+                              <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
+                                View App
+                              </Button>
+                            </Link>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop View */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
                   <tr>
@@ -342,7 +436,8 @@ export default function CrLeadsPage() {
                 </tbody>
               </table>
             </div>
-          )}
+          </div>
+        )}
         </Card>
       </div>
 
