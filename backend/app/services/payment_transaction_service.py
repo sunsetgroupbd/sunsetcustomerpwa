@@ -7,7 +7,7 @@ from fastapi import UploadFile
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError, PermissionDeniedError, ValidationError
+from app.core.exceptions import ForbiddenException, NotFoundException, ValidationException
 from app.models.application import (
     Application,
     ApplicationRemark,
@@ -89,7 +89,7 @@ class PaymentTransactionService:
         """
         app = self.db.query(Application).filter(Application.id == application_id).first()
         if not app:
-            raise NotFoundError(f"Application {application_id} not found.")
+            raise NotFoundException(resource="Application", detail=f"Application {application_id} not found.")
 
         # Upload receipt if provided
         receipt_doc = None
@@ -169,7 +169,7 @@ class PaymentTransactionService:
         """
         app = self.db.query(Application).filter(Application.id == application_id).first()
         if not app:
-            raise NotFoundError(f"Application {application_id} not found.")
+            raise NotFoundException(resource="Application", detail=f"Application {application_id} not found.")
 
         # Ownership Total Price
         total_price = 0.0
@@ -236,7 +236,7 @@ class PaymentTransactionService:
         """
         role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
         if role_str not in ("accounts", "admin", "subadmin"):
-            raise PermissionDeniedError("Only Accounts department or Admin can verify payments.")
+            raise ForbiddenException(detail="Only Accounts department or Admin can verify payments.")
 
         tx = (
             self.db.query(PaymentTransaction)
@@ -247,7 +247,7 @@ class PaymentTransactionService:
             .first()
         )
         if not tx:
-            raise NotFoundError(f"Payment transaction {transaction_id} not found.")
+            raise NotFoundException(resource="PaymentTransaction", detail=f"Payment transaction {transaction_id} not found.")
 
         app = self.db.query(Application).filter(Application.id == application_id).first()
         action_clean = action.strip().lower()
@@ -319,7 +319,7 @@ class PaymentTransactionService:
             )
             self.db.add(remark)
         else:
-            raise ValidationError("Action must be 'verify' or 'reject'.")
+            raise ValidationException(detail="Action must be 'verify' or 'reject'.")
 
         self.db.commit()
         self.db.refresh(tx)

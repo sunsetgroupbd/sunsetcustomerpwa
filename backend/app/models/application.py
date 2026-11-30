@@ -204,7 +204,6 @@ class Application(Base):
         "PaymentTransaction",
         back_populates="application",
         cascade="all, delete-orphan",
-        order_by="PaymentTransaction.payment_date.desc(), PaymentTransaction.id.desc()",
     )
 
 
