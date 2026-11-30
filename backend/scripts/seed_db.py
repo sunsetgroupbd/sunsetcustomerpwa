@@ -667,7 +667,54 @@ def run_seed(skip_applications: bool = False) -> None:
     # Ensure all tables exist
     import app.models  # noqa: F401
     Base.metadata.create_all(bind=engine)
-    print("✓ Verified database tables.")
+    
+    # Auto-migrate any missing columns on existing tables
+    from sqlalchemy import inspect, text
+    with engine.connect() as conn:
+        insp = inspect(conn)
+        if "users" in insp.get_table_names():
+            user_cols = [c["name"] for c in insp.get_columns("users")]
+            if "username" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN username VARCHAR(100) UNIQUE"))
+                conn.commit()
+            if "employee_id" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN employee_id VARCHAR(50)"))
+                conn.commit()
+            if "customer_id_number" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN customer_id_number VARCHAR(50) UNIQUE"))
+                conn.commit()
+            if "designation" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN designation VARCHAR(150)"))
+                conn.commit()
+            if "custom_role_name" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN custom_role_name VARCHAR(100)"))
+                conn.commit()
+            if "avatar_url" not in user_cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN avatar_url VARCHAR(500)"))
+                conn.commit()
+        if "applications" in insp.get_table_names():
+            app_cols = [c["name"] for c in insp.get_columns("applications")]
+            if "accounts_verified_by_id" not in app_cols:
+                conn.execute(text("ALTER TABLE applications ADD COLUMN accounts_verified_by_id INTEGER REFERENCES users(id)"))
+                conn.commit()
+            if "accounts_verified_at" not in app_cols:
+                conn.execute(text("ALTER TABLE applications ADD COLUMN accounts_verified_at TIMESTAMP WITH TIME ZONE"))
+                conn.commit()
+            if "accounts_rejection_reason" not in app_cols:
+                conn.execute(text("ALTER TABLE applications ADD COLUMN accounts_rejection_reason TEXT"))
+                conn.commit()
+        if engine.dialect.name == "postgresql":
+            try:
+                conn.execute(text("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'subadmin'"))
+                conn.execute(text("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'accounts'"))
+                conn.execute(text("ALTER TYPE applicationstatus ADD VALUE IF NOT EXISTS 'pending_accounts_verification'"))
+                conn.execute(text("ALTER TYPE applicationstatus ADD VALUE IF NOT EXISTS 'payment_correction_required'"))
+                conn.execute(text("ALTER TYPE documenttype ADD VALUE IF NOT EXISTS 'money_receipt'"))
+                conn.execute(text("ALTER TYPE documenttype ADD VALUE IF NOT EXISTS 'payment_proof'"))
+                conn.commit()
+            except Exception:
+                pass
+    print("✓ Verified database tables & synced schema.")
 
     db: Session = SessionLocal()
     try:
