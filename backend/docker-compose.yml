@@ -1,3 +1,5 @@
+name: sunset_customer_portal
+
 services:
   # ----------------------------------------------------------------------------
   # Sunset Customer Backend (FastAPI + Uvicorn)
@@ -6,6 +8,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    image: sunset-customer-portal-backend:latest
     container_name: sunset_portal_backend
     restart: unless-stopped
     ports:
