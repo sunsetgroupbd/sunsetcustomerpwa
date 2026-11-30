@@ -22,7 +22,7 @@ export default function LoginPage() {
   const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!phoneNumber.trim()) {
-      setError('Please enter your mobile phone number');
+      setError('Please enter your mobile phone number, Employee ID, or email');
       return;
     }
 
@@ -63,10 +63,10 @@ export default function LoginPage() {
 
           <form onSubmit={handlePasswordLogin} className="space-y-4">
             <Input
-              label="Mobile Phone Number"
+              label="Mobile Phone / Employee ID / Email"
               required
               type="text"
-              placeholder="017XXXXXXXX"
+              placeholder="e.g. 017XXXXXXXX or Employee ID"
               value={phoneNumber}
               onChange={(e) => setPhoneNumber(e.target.value)}
             />

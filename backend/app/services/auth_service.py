@@ -163,13 +163,18 @@ class AuthService:
         # 1. First check by mobile number
         user = self.db.query(User).filter(User.mobile == identifier).first()
 
-        # 2. If not found by mobile, allow ONLY sales executives to authenticate via Employee ID
+        # 2. Also allow lookup by Employee ID, Email, or Username
         if not user and identifier:
+            from sqlalchemy import or_
+            id_lower = identifier.lower()
             user = (
                 self.db.query(User)
                 .filter(
-                    User.role == UserRole.sales,
-                    func.lower(User.employee_id) == identifier.lower(),
+                    or_(
+                        func.lower(User.employee_id) == id_lower,
+                        func.lower(User.email) == id_lower,
+                        func.lower(User.username) == id_lower,
+                    )
                 )
                 .first()
             )
