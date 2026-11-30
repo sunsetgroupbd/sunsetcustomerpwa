@@ -39,6 +39,7 @@ services:
         condition: service_healthy
     volumes:
       - uploads_data:/app/uploads
+      - .:/app
     networks:
       - sunset_net
 
