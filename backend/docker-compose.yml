@@ -6,7 +6,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: sunset_customer_backend
+    container_name: sunset_portal_backend
     restart: unless-stopped
     ports:
       - "${BACKEND_PORT:-8085}:8000"
@@ -22,8 +22,8 @@ services:
       - ACCESS_TOKEN_EXPIRE_MINUTES=1440
       - REFRESH_TOKEN_EXPIRE_DAYS=7
       - EXTERNAL_LEAD_API_KEY=${EXTERNAL_LEAD_API_KEY:-sunset_lead_secret_key_2026}
-      # CORS: Add your Vercel frontend URL here (and custom domain if any)
-      - CORS_ORIGINS=["https://${VERCEL_FRONTEND_DOMAIN:-your-app.vercel.app}","http://localhost:3000","http://localhost:3001"]
+      # CORS: Vercel frontend & custom domain
+      - CORS_ORIGINS=["https://portal.sunsetgroupbd.com","https://${VERCEL_FRONTEND_DOMAIN:-your-app.vercel.app}","http://localhost:3000","http://localhost:3001"]
       - CORS_ALLOW_CREDENTIALS=true
       # S3 / Uploads configuration
       - S3_BUCKET_NAME=${S3_BUCKET_NAME:-}
@@ -44,7 +44,7 @@ services:
   # ----------------------------------------------------------------------------
   db:
     image: postgres:16-alpine
-    container_name: sunset_customer_db
+    container_name: sunset_portal_db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sunsetuser}

@@ -67,13 +67,13 @@ sudo apt install -y nginx certbot python3-certbot-nginx
 
 Create Nginx site configuration:
 ```bash
-sudo nano /etc/nginx/sites-available/api.yourdomain.com
+sudo nano /etc/nginx/sites-available/portalapi.sunsetgroupbd.com
 ```
 
 Paste configuration:
 ```nginx
 server {
-    server_name api.yourdomain.com;
+    server_name portalapi.sunsetgroupbd.com;
 
     client_max_body_size 25M;
 
@@ -89,12 +89,12 @@ server {
 
 Enable and activate SSL:
 ```bash
-sudo ln -s /etc/nginx/sites-available/api.yourdomain.com /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/portalapi.sunsetgroupbd.com /etc/nginx/sites-enabled/
 sudo nginx -t
 sudo systemctl reload nginx
 
 # Issue free SSL Certificate
-sudo certbot --nginx -d api.yourdomain.com
+sudo certbot --nginx -d portalapi.sunsetgroupbd.com
 ```
 
 ---
@@ -106,8 +106,11 @@ sudo certbot --nginx -d api.yourdomain.com
 3. In **Root Directory**, click edit and select: `frontend`.
 4. In **Environment Variables**, add:
    - **Key:** `NEXT_PUBLIC_API_URL`
-   - **Value:** `https://api.yourdomain.com/api/v1`
+   - **Value:** `https://portalapi.sunsetgroupbd.com/api/v1`
 5. Click **Deploy**.
+6. In Vercel Project Settings -> **Domains**:
+   - Add Custom Domain: `portal.sunsetgroupbd.com`
+   - Add CNAME record in your DNS (e.g. Cloudflare / cPanel DNS) pointing `portal` to `cname.vercel-dns.com`.
 
 ---
 
