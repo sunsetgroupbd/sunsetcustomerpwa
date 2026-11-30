@@ -158,8 +158,8 @@ export default function AdminUsersPage() {
   const handleConfirmBulkDelete = async () => {
     if (selectedUserIds.size === 0) return;
     setIsBulkDeleting(true);
+    const ids = Array.from(selectedUserIds);
     try {
-      const ids = Array.from(selectedUserIds);
       const res = await api.admin.bulkDeleteUsers(ids);
       setStatusMsg({
         type: 'success',
@@ -169,7 +169,27 @@ export default function AdminUsersPage() {
       setIsBulkDeleteModalOpen(false);
       loadUsers();
     } catch (err: any) {
-      setStatusMsg({ type: 'error', text: err.message || 'Failed to bulk delete users.' });
+      console.warn('Batch endpoint failed, running fallback individual delete:', err);
+      try {
+        let deletedCount = 0;
+        for (const id of ids) {
+          try {
+            await api.admin.deleteUser(id);
+            deletedCount++;
+          } catch (innerErr) {
+            console.error(`Failed to delete user ${id}:`, innerErr);
+          }
+        }
+        setStatusMsg({
+          type: 'success',
+          text: `Successfully deleted ${deletedCount} of ${ids.length} user accounts.`,
+        });
+        setSelectedUserIds(new Set());
+        setIsBulkDeleteModalOpen(false);
+        loadUsers();
+      } catch (fallbackErr: any) {
+        setStatusMsg({ type: 'error', text: fallbackErr.message || 'Failed to delete users.' });
+      }
     } finally {
       setIsBulkDeleting(false);
     }
