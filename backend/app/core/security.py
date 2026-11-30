@@ -45,12 +45,17 @@ def create_access_token(
     """Create a signed JWT access token."""
     settings = get_settings()
     payload = data.copy()
-    expire = datetime.now(timezone.utc) + (
+    now_utc = datetime.now(timezone.utc)
+    expire = now_utc + (
         expires_delta
         if expires_delta is not None
         else timedelta(minutes=settings.access_token_expire_minutes)
     )
-    payload.update({"exp": expire, "type": "access"})
+    payload.update({
+        "exp": expire,
+        "iat": int(now_utc.timestamp()),
+        "type": "access",
+    })
     return jwt.encode(
         payload,
         settings.jwt_secret_key,
@@ -62,10 +67,15 @@ def create_refresh_token(data: dict) -> str:
     """Create a signed JWT refresh token with a longer lifetime."""
     settings = get_settings()
     payload = data.copy()
-    expire = datetime.now(timezone.utc) + timedelta(
+    now_utc = datetime.now(timezone.utc)
+    expire = now_utc + timedelta(
         days=settings.refresh_token_expire_days
     )
-    payload.update({"exp": expire, "type": "refresh"})
+    payload.update({
+        "exp": expire,
+        "iat": int(now_utc.timestamp()),
+        "type": "refresh",
+    })
     return jwt.encode(
         payload,
         settings.jwt_secret_key,

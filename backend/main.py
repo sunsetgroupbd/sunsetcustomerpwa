@@ -191,6 +191,9 @@ def create_app() -> FastAPI:
                 if "custom_role_name" not in cols:
                     conn.execute(text("ALTER TABLE users ADD COLUMN custom_role_name VARCHAR(100)"))
                     conn.commit()
+                if "password_changed_at" not in cols:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN password_changed_at TIMESTAMP WITH TIME ZONE"))
+                    conn.commit()
             if "applications" in insp.get_table_names():
                 app_cols = [c["name"] for c in insp.get_columns("applications")]
                 if "accounts_verified_by_id" not in app_cols:

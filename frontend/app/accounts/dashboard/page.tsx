@@ -455,96 +455,113 @@ export default function AccountsDashboardPage() {
             {actionSuccessMsg && <Alert type="success">{actionSuccessMsg}</Alert>}
             {actionErrorMsg && <Alert type="error">{actionErrorMsg}</Alert>}
 
-            {/* Applicant & Payment summary */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
-              <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Customer</span>
-                <span className="font-semibold text-slate-900">{selectedApp.customer?.full_name || '-'}</span>
+            {/* Applicant & Payment summary - Mobile responsive grid */}
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <div className="bg-white p-2.5 rounded-lg border border-slate-100">
+                <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Customer</span>
+                <span className="font-bold text-slate-900 block truncate text-xs mt-0.5">
+                  {selectedApp.applicant_info?.full_name_en || selectedApp.customer?.full_name || selectedApp.customer_name || 'Customer'}
+                </span>
               </div>
-              <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Mobile</span>
-                <span className="font-semibold text-slate-900">{selectedApp.customer?.mobile || '-'}</span>
+              <div className="bg-white p-2.5 rounded-lg border border-slate-100">
+                <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Mobile</span>
+                <span className="font-bold text-slate-900 block truncate text-xs mt-0.5">
+                  {selectedApp.applicant_info?.mobile_number || selectedApp.customer?.mobile || selectedApp.customer_phone || '-'}
+                </span>
               </div>
-              <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Division</span>
-                <span className="font-semibold text-slate-900">{selectedApp.business?.name || '-'}</span>
+              <div className="bg-white p-2.5 rounded-lg border border-slate-100">
+                <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Division</span>
+                <span className="font-bold text-slate-900 block truncate text-xs mt-0.5">
+                  {selectedApp.business?.name || selectedApp.business?.code || 'Sunset Group'}
+                </span>
               </div>
-              <div>
-                <span className="text-slate-400 block text-[10px] uppercase font-bold">Workflow Status</span>
-                <Badge status={selectedApp.status} />
+              <div className="bg-white p-2.5 rounded-lg border border-slate-100 flex flex-col justify-between">
+                <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Status</span>
+                <div className="mt-0.5">
+                  <Badge status={selectedApp.status} className="text-[10px] py-0.5 px-2" />
+                </div>
               </div>
             </div>
 
             {/* Money Receipt Visual Preview */}
-            <div className="border border-slate-200 rounded-xl p-4 bg-white">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
+            <div className="border border-slate-200 rounded-xl p-3.5 sm:p-4 bg-white shadow-xs">
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-1.5">
                   <Icons.CreditCard className="w-4 h-4 text-emerald-600" />
                   Money Receipt Document
                 </span>
                 {moneyReceiptDoc ? (
-                  <Badge status={moneyReceiptDoc.verification_status || 'pending'} />
+                  <Badge status={moneyReceiptDoc.verification_status || 'pending'} className="text-[10px]" />
                 ) : (
-                  <span className="text-rose-600 font-semibold text-[11px]">No Money Receipt Uploaded</span>
+                  <span className="text-rose-600 font-bold text-[10px] bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                    No Receipt Uploaded
+                  </span>
                 )}
               </div>
 
               {isLoadingDocs ? (
                 <div className="py-8 text-center text-slate-400">Loading receipt...</div>
               ) : moneyReceiptDoc ? (
-                <div className="space-y-3">
-                  <div className="w-full max-h-80 bg-slate-950 rounded-lg overflow-hidden flex items-center justify-center p-2">
+                <div className="space-y-2.5">
+                  <div className="w-full max-h-72 sm:max-h-80 bg-slate-950 rounded-lg overflow-hidden flex items-center justify-center p-2 border border-slate-800">
                     {(moneyReceiptDoc.mime_type || '').includes('pdf') || /\.pdf$/i.test(moneyReceiptDoc.original_filename) ? (
                       <iframe
                         src={getDocUrl(moneyReceiptDoc)}
-                        className="w-full h-72 rounded bg-white"
+                        className="w-full h-64 sm:h-72 rounded bg-white"
                         title="Money Receipt PDF"
                       />
                     ) : (
                       <img
                         src={getDocUrl(moneyReceiptDoc)}
                         alt="Money Receipt"
-                        className="max-h-72 w-auto object-contain rounded"
+                        className="max-h-64 sm:max-h-72 w-auto object-contain rounded"
                       />
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>{moneyReceiptDoc.original_filename || 'receipt.jpg'}</span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px] text-slate-500 pt-1">
+                    <span className="truncate max-w-[220px] font-medium">{moneyReceiptDoc.original_filename || 'receipt.jpg'}</span>
                     <a
                       href={getDocUrl(moneyReceiptDoc)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[#008751] font-bold hover:underline flex items-center gap-1"
+                      className="text-[#008751] font-bold hover:underline inline-flex items-center gap-1 shrink-0"
                     >
-                      <Icons.ExternalLink className="w-3.5 h-3.5" /> Open in New Tab
+                      <Icons.ExternalLink className="w-3.5 h-3.5" /> Full Size View
                     </a>
                   </div>
                 </div>
               ) : (
-                <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs">
-                  CR officer has not uploaded a Money Receipt yet. You can request payment correction to notify the CR officer.
+                <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl text-amber-900 text-xs space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-950">
+                    <Icons.AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>No Money Receipt uploaded yet</span>
+                  </div>
+                  <p className="text-[11px] text-amber-800 leading-relaxed">
+                    CR officer has not uploaded the payment proof or money receipt slip for this application. You can request payment correction to notify the CR desk to attach the slip.
+                  </p>
                 </div>
               )}
             </div>
 
-            {/* Actions */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+            {/* Actions: Full App-friendly Touch Layout */}
+            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <Link
                 href={`/cr/applications/${selectedApp.id}`}
                 target="_blank"
-                className="text-xs font-semibold text-slate-600 hover:text-slate-900 underline flex items-center gap-1"
+                className="text-xs font-bold text-[#008751] hover:underline inline-flex items-center justify-center sm:justify-start gap-1.5 py-2 px-3 rounded-lg bg-emerald-50/60 border border-emerald-200/80 active:bg-emerald-100 transition-colors"
               >
                 <span>Full Application Dossier</span>
-                <Icons.ExternalLink className="w-3 h-3" />
+                <Icons.ExternalLink className="w-3.5 h-3.5 text-[#008751]" />
               </Link>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <Button
                   variant="danger"
                   size="sm"
                   onClick={() => setRejectModalOpen(true)}
                   disabled={isVerifying}
+                  className="py-2 px-3 text-xs font-bold rounded-lg"
                 >
                   Reject &amp; Request Correction
                 </Button>
@@ -553,7 +570,8 @@ export default function AccountsDashboardPage() {
                   size="sm"
                   onClick={handleApproveReceipt}
                   isLoading={isVerifying}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  disabled={!moneyReceiptDoc}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-3 text-xs rounded-lg shadow-xs disabled:opacity-50"
                 >
                   Approve Money Receipt
                 </Button>

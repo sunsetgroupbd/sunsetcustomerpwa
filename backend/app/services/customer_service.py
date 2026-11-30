@@ -130,7 +130,9 @@ class CustomerService:
         current_password: str,
         new_password: str,
     ) -> None:
+        from datetime import datetime, timezone
         from app.core.security import get_password_hash, verify_password
+        from app.models.user import RefreshToken
 
         user = self.db.query(User).filter(User.id == user_id).first()
         if not user:
@@ -147,5 +149,13 @@ class CustomerService:
             raise ValidationError("New password cannot be the same as your current password.")
 
         user.password_hash = get_password_hash(new_password)
+        user.password_changed_at = datetime.now(timezone.utc)
+
+        # Invalidate / Revoke all existing sessions and refresh tokens on all devices
+        self.db.query(RefreshToken).filter(
+            RefreshToken.user_id == user.id,
+            RefreshToken.is_revoked == False,
+        ).update({"is_revoked": True})
+
         self.db.commit()
 

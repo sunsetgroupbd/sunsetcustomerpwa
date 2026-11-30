@@ -73,6 +73,15 @@ def get_current_user(
     if user is None:
         raise UnauthorizedException(detail="User not found")
 
+    # Invalidate session if password was changed after token issuance
+    token_iat = payload.get("iat")
+    if token_iat and user.password_changed_at:
+        from datetime import datetime, timezone
+        # If token was issued before the last password change, force re-login
+        pwd_changed_timestamp = int(user.password_changed_at.replace(tzinfo=timezone.utc).timestamp())
+        if int(token_iat) < pwd_changed_timestamp:
+            raise UnauthorizedException(detail="Session expired due to password change. Please log in again.")
+
     return user
 
 

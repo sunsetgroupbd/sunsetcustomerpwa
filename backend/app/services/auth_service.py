@@ -415,6 +415,7 @@ class AuthService:
             raise NotFoundError("User not found.")
 
         user.password_hash = get_password_hash(data.new_password)
+        user.password_changed_at = datetime.now(timezone.utc)
 
         # 4. Revoke all existing refresh tokens
         self.db.query(RefreshToken).filter(
