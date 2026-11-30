@@ -968,39 +968,6 @@ Investor Portal: ${window.location.origin}/login`;
                     value={totalAmount}
                     onChange={(e) => setTotalAmount(e.target.value)}
                   />
-
-                  {/* Active Package Specification Card */}
-                  {activeSpec && (
-                    <div className="bg-emerald-50/80 border border-emerald-200/90 rounded-xl p-3 text-xs space-y-1.5 shadow-2xs">
-                      <div className="flex items-center justify-between font-bold text-emerald-950">
-                        <span className="flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-[#008751]" />
-                          {selectedBiz?.name || 'Project'} — {activeSpec.name} Package
-                        </span>
-                        <span className="bg-[#008751] text-white px-2 py-0.5 rounded-full text-[10px] font-mono">
-                          {activeSpec.sharesText || `${activeSpec.units}x Units`}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200/60 text-[11px]">
-                        <div>
-                          <span className="text-slate-500 font-medium">Package Total:</span>{' '}
-                          <span className="font-bold text-[#008751]">৳ {activeSpec.price.toLocaleString('en-IN')}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500 font-medium">Booking Money:</span>{' '}
-                          <span className="font-bold text-slate-800">৳ {activeSpec.bookingMoney.toLocaleString('en-IN')}</span>
-                        </div>
-                      </div>
-                      {activeSpec.space && (
-                        <div className="text-[11px] text-slate-600">
-                          <span className="font-medium text-slate-500">Space Allocation:</span> {activeSpec.space}
-                        </div>
-                      )}
-                      <div className="text-[11px] text-emerald-900 font-medium bg-white/80 p-2 rounded-lg border border-emerald-100/80 leading-relaxed">
-                        ✨ {activeSpec.perks}
-                      </div>
-                    </div>
-                  )}
                 </>
               );
             })()}

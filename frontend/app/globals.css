@@ -1823,16 +1823,6 @@
     border-color: var(--color-emerald-200);
   }
 
-  .border-emerald-200\/60 {
-    border-color: #a4f4cf99;
-  }
-
-  @supports (color: color-mix(in lab, red, red)) {
-    .border-emerald-200\/60 {
-      border-color: color-mix(in oklab, var(--color-emerald-200) 60%, transparent);
-    }
-  }
-
   .border-emerald-200\/80 {
     border-color: #a4f4cfcc;
   }
