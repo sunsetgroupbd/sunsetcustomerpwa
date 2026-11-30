@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -54,6 +54,18 @@ class ExternalLeadWebhookPayload(BaseModel):
     event: Optional[str] = "lead.onboarded"
     timestamp: Optional[str] = None
     lead: ExternalLeadData
+
+    @model_validator(mode="before")
+    @classmethod
+    def wrap_flat_lead(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            if "lead" not in data and ("phone" in data or "name" in data):
+                return {
+                    "event": data.get("event", "lead.onboarded"),
+                    "timestamp": data.get("timestamp"),
+                    "lead": data,
+                }
+        return data
 
 
 class ExternalLeadWebhookResponse(BaseModel):
