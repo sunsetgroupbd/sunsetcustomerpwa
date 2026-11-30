@@ -66,16 +66,24 @@ export default function SalesDashboardPage() {
     setPhone('');
     setEmail('');
     setPackageType('Bronze');
-    setNumberOfShares(1);
-    setTotalAmount('');
     setLeadSource('Facebook');
     setCustomLeadSource('');
     setTempPassword('Sunset@123');
     setModalError(null);
     setCreatedResult(null);
     setIsCopied(false);
-    if (businesses.length > 0 && !businessId) {
-      setBusinessId(businesses[0].id);
+    const initialBiz = businesses.length > 0 ? businesses[0] : null;
+    if (initialBiz) {
+      setBusinessId(String(initialBiz.id));
+      const pkgs = getDivisionPackages(initialBiz.code);
+      const bronzePkg = pkgs.find((p) => p.name === 'Bronze') || pkgs[0];
+      if (bronzePkg) {
+        setNumberOfShares(bronzePkg.units || 1);
+        setTotalAmount(bronzePkg.price.toString());
+      }
+    } else {
+      setNumberOfShares(1);
+      setTotalAmount('350000');
     }
   };
 
@@ -99,7 +107,13 @@ export default function SalesDashboardPage() {
       setBusinesses(bizRes);
       setOnboardedLeads(leadsRes.items || []);
       if (bizRes.length > 0 && !businessId) {
-        setBusinessId(bizRes[0].id);
+        setBusinessId(String(bizRes[0].id));
+        const pkgs = getDivisionPackages(bizRes[0].code);
+        const bronzePkg = pkgs.find((p) => p.name === 'Bronze') || pkgs[0];
+        if (bronzePkg) {
+          setNumberOfShares(bronzePkg.units || 1);
+          setTotalAmount(bronzePkg.price.toString());
+        }
       }
     } catch (err) {
       console.error('Failed to load sales applications', err);
@@ -881,72 +895,115 @@ Investor Portal: ${window.location.origin}/login`;
               onChange={(e) => setEmail(e.target.value)}
             />
 
-            <Select
-              label="Project"
-              value={businessId}
-              onChange={(e) => {
-                const newBizId = e.target.value;
-                setBusinessId(newBizId);
-                const selectedBiz = businesses.find((b) => b.id === newBizId);
-                const pkgs = getDivisionPackages(selectedBiz?.code);
-                const currentPkg = pkgs.find((p) => p.name === packageType) || pkgs[0];
-                if (currentPkg) {
-                  setPackageType(currentPkg.name);
-                  // Keep user's chosen numberOfShares (do NOT auto-increase/override)
-                  setTotalAmount((currentPkg.price * numberOfShares).toString());
-                }
-              }}
-              options={businesses.map((b) => ({ value: b.id, label: `${b.code} — ${b.name}` }))}
-            />
+            {(() => {
+              const selectedBiz = businesses.find((b) => String(b.id) === String(businessId));
+              const pkgs = getDivisionPackages(selectedBiz?.code);
+              const activeSpec = pkgs.find((p) => p.name.toLowerCase() === packageType.toLowerCase()) || pkgs[0];
+              return (
+                <>
+                  <Select
+                    label="Project"
+                    value={String(businessId)}
+                    onChange={(e) => {
+                      const newBizId = e.target.value;
+                      setBusinessId(newBizId);
+                      const targetBiz = businesses.find((b) => String(b.id) === String(newBizId));
+                      const targetPkgs = getDivisionPackages(targetBiz?.code);
+                      const currentPkg = targetPkgs.find((p) => p.name.toLowerCase() === packageType.toLowerCase()) || targetPkgs[0];
+                      if (currentPkg) {
+                        setPackageType(currentPkg.name);
+                        setNumberOfShares(currentPkg.units || 1);
+                        setTotalAmount(currentPkg.price.toString());
+                      }
+                    }}
+                    options={businesses.map((b) => ({ value: String(b.id), label: `${b.code} — ${b.name}` }))}
+                  />
 
-            <div className="grid grid-cols-2 gap-3">
-              <Select
-                label="Package Tier"
-                value={packageType}
-                onChange={(e) => {
-                  const newPkg = e.target.value;
-                  setPackageType(newPkg);
-                  const selectedBiz = businesses.find((b) => b.id === businessId);
-                  const pkgs = getDivisionPackages(selectedBiz?.code);
-                  const matched = pkgs.find((p) => p.name === newPkg);
-                  if (matched) {
-                    // Keep user's chosen numberOfShares (do NOT auto-increase/override)
-                    setTotalAmount((matched.price * numberOfShares).toString());
-                  }
-                }}
-                options={[
-                  { value: 'Bronze', label: 'Bronze' },
-                  { value: 'Silver', label: 'Silver' },
-                  { value: 'Gold', label: 'Gold' },
-                  { value: 'Platinum', label: 'Platinum' },
-                ]}
-              />
+                  <div className="grid grid-cols-2 gap-3">
+                    <Select
+                      label="Package Tier"
+                      value={packageType}
+                      onChange={(e) => {
+                        const newPkg = e.target.value;
+                        setPackageType(newPkg);
+                        const targetBiz = businesses.find((b) => String(b.id) === String(businessId));
+                        const targetPkgs = getDivisionPackages(targetBiz?.code);
+                        const matched = targetPkgs.find((p) => p.name.toLowerCase() === newPkg.toLowerCase());
+                        if (matched) {
+                          setNumberOfShares(matched.units || 1);
+                          setTotalAmount(matched.price.toString());
+                        }
+                      }}
+                      options={[
+                        { value: 'Bronze', label: 'Bronze' },
+                        { value: 'Silver', label: 'Silver' },
+                        { value: 'Gold', label: 'Gold' },
+                        { value: 'Platinum', label: 'Platinum' },
+                      ]}
+                    />
 
-              <Input
-                label="Number of Shares / Units"
-                type="number"
-                min={1}
-                value={numberOfShares}
-                onChange={(e) => {
-                  const count = Math.max(1, parseInt(e.target.value) || 1);
-                  setNumberOfShares(count);
-                  const selectedBiz = businesses.find((b) => b.id === businessId);
-                  const pkgs = getDivisionPackages(selectedBiz?.code);
-                  const matched = pkgs.find((p) => p.name === packageType);
-                  if (matched) {
-                    setTotalAmount((matched.price * count).toString());
-                  }
-                }}
-              />
-            </div>
+                    <Input
+                      label="Number of Shares / Units"
+                      type="number"
+                      min={1}
+                      value={numberOfShares}
+                      onChange={(e) => {
+                        const count = Math.max(1, parseInt(e.target.value) || 1);
+                        setNumberOfShares(count);
+                        const targetBiz = businesses.find((b) => String(b.id) === String(businessId));
+                        const targetPkgs = getDivisionPackages(targetBiz?.code);
+                        const matched = targetPkgs.find((p) => p.name.toLowerCase() === packageType.toLowerCase());
+                        if (matched) {
+                          const unitPrice = Math.round(matched.price / (matched.units || 1));
+                          setTotalAmount((unitPrice * count).toString());
+                        }
+                      }}
+                    />
+                  </div>
 
-            <Input
-              label="Investment Amount (BDT)"
-              type="number"
-              placeholder="e.g. 500000"
-              value={totalAmount}
-              onChange={(e) => setTotalAmount(e.target.value)}
-            />
+                  <Input
+                    label="Investment Amount (BDT)"
+                    type="number"
+                    placeholder="e.g. 500000"
+                    value={totalAmount}
+                    onChange={(e) => setTotalAmount(e.target.value)}
+                  />
+
+                  {/* Active Package Specification Card */}
+                  {activeSpec && (
+                    <div className="bg-emerald-50/80 border border-emerald-200/90 rounded-xl p-3 text-xs space-y-1.5 shadow-2xs">
+                      <div className="flex items-center justify-between font-bold text-emerald-950">
+                        <span className="flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[#008751]" />
+                          {selectedBiz?.name || 'Project'} — {activeSpec.name} Package
+                        </span>
+                        <span className="bg-[#008751] text-white px-2 py-0.5 rounded-full text-[10px] font-mono">
+                          {activeSpec.sharesText || `${activeSpec.units}x Units`}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200/60 text-[11px]">
+                        <div>
+                          <span className="text-slate-500 font-medium">Package Total:</span>{' '}
+                          <span className="font-bold text-[#008751]">৳ {activeSpec.price.toLocaleString('en-IN')}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 font-medium">Booking Money:</span>{' '}
+                          <span className="font-bold text-slate-800">৳ {activeSpec.bookingMoney.toLocaleString('en-IN')}</span>
+                        </div>
+                      </div>
+                      {activeSpec.space && (
+                        <div className="text-[11px] text-slate-600">
+                          <span className="font-medium text-slate-500">Space Allocation:</span> {activeSpec.space}
+                        </div>
+                      )}
+                      <div className="text-[11px] text-emerald-900 font-medium bg-white/80 p-2 rounded-lg border border-emerald-100/80 leading-relaxed">
+                        ✨ {activeSpec.perks}
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Source of Lead */}
             <div className="space-y-2">
