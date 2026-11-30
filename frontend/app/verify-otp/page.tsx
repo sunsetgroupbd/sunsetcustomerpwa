@@ -36,6 +36,8 @@ function VerifyOtpContent() {
     try {
       const user = await verifyOtp(phoneNumber.trim(), otpCode.trim());
       if (user.role === 'admin' || user.role === 'subadmin') router.push('/admin/dashboard');
+      else if (user.role === 'accounts') router.push('/accounts/dashboard');
+      else if (user.role === 'sales') router.push('/sales/dashboard');
       else if (user.role === 'cr') router.push('/cr/dashboard');
       else router.push('/customer/dashboard');
     } catch (err: any) {

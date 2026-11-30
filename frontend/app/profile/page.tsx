@@ -52,6 +52,7 @@ export default function ProfilePage() {
   const getDashboardLink = () => {
     if (!user) return '/login';
     if (user.role === 'admin' || user.role === 'subadmin') return '/admin/dashboard';
+    if (user.role === 'accounts') return '/accounts/dashboard';
     if (user.role === 'sales') return '/sales/dashboard';
     if (user.role === 'cr') return '/cr/dashboard';
     return '/customer/dashboard';

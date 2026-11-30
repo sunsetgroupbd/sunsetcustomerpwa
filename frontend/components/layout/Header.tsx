@@ -20,6 +20,7 @@ export const Header: React.FC = () => {
   const getDashboardLink = () => {
     if (!user) return '/login';
     if (user.role === 'admin' || user.role === 'subadmin') return '/admin/dashboard';
+    if (user.role === 'accounts') return '/accounts/dashboard';
     if (user.role === 'sales') return '/sales/dashboard';
     if (user.role === 'cr') return '/cr/dashboard';
     return '/customer/dashboard';
@@ -100,15 +101,29 @@ export const Header: React.FC = () => {
                           ? 'purple'
                           : user.role === 'subadmin'
                           ? 'info'
+                          : user.role === 'accounts'
+                          ? 'warning'
                           : user.role === 'sales'
                           ? 'warning'
                           : user.role === 'cr'
                           ? 'info'
                           : 'success'
                       }
-                      className={user.role === 'subadmin' ? 'bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] py-0 px-1.5' : 'text-[10px] py-0 px-1.5'}
+                      className={
+                        user.role === 'subadmin'
+                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200 text-[10px] py-0 px-1.5'
+                          : user.role === 'accounts'
+                          ? 'bg-amber-50 text-amber-800 border-amber-300 text-[10px] py-0 px-1.5 font-bold'
+                          : 'text-[10px] py-0 px-1.5'
+                      }
                     >
-                      {user.role === 'subadmin' ? 'SUBADMIN' : user.role === 'sales' ? 'SALES' : user.role.toUpperCase()}
+                      {user.role === 'subadmin'
+                        ? 'SUBADMIN'
+                        : user.role === 'accounts'
+                        ? 'ACCOUNTS'
+                        : user.role === 'sales'
+                        ? 'SALES'
+                        : user.role.toUpperCase()}
                     </Badge>
                   </div>
 
