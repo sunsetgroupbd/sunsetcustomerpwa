@@ -30,6 +30,13 @@ export default function CrLeadsPage() {
   // Lead Details Modal
   const [selectedLead, setSelectedLead] = useState<IncomingLeadItem | null>(null);
 
+  // Lead Deletion State
+  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<number>>(new Set());
+  const [deletingLead, setDeletingLead] = useState<IncomingLeadItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+
   // Lead Activation Modal
   const [activatingLead, setActivatingLead] = useState<IncomingLeadItem | null>(null);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string>('');
@@ -131,6 +138,83 @@ export default function CrLeadsPage() {
     }
   };
 
+  // Selection & Deletion Helpers
+  const deletableLeads = leads.filter(
+    (l) => l.activation_status === 'pending' || user?.role === 'admin' || user?.role === 'subadmin'
+  );
+
+  const isAllSelected = deletableLeads.length > 0 && deletableLeads.every((l) => selectedLeadIds.has(l.id));
+
+  const toggleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedLeadIds(new Set());
+    } else {
+      setSelectedLeadIds(new Set(deletableLeads.map((l) => l.id)));
+    }
+  };
+
+  const toggleSelectLead = (id: number) => {
+    setSelectedLeadIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleConfirmSingleDelete = async () => {
+    if (!deletingLead) return;
+    setIsDeleting(true);
+    try {
+      await api.leads.delete(deletingLead.id);
+      setStatusMsg({ type: 'success', text: `Lead "${deletingLead.name}" was successfully deleted.` });
+      setDeletingLead(null);
+      setSelectedLeadIds((prev) => {
+        const next = new Set(prev);
+        next.delete(deletingLead.id);
+        return next;
+      });
+      loadData();
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err.message || 'Failed to delete lead.' });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (selectedLeadIds.size === 0) return;
+    setIsBulkDeleting(true);
+    const ids = Array.from(selectedLeadIds);
+    try {
+      const res = await api.leads.bulkDelete(ids);
+      setStatusMsg({ type: 'success', text: res.message || `Successfully deleted ${ids.length} lead(s).` });
+      setSelectedLeadIds(new Set());
+      setIsBulkDeleteModalOpen(false);
+      loadData();
+    } catch (err: any) {
+      // Fallback to individual deletes
+      try {
+        let deletedCount = 0;
+        for (const id of ids) {
+          await api.leads.delete(id);
+          deletedCount++;
+        }
+        setStatusMsg({ type: 'success', text: `Successfully deleted ${deletedCount} lead(s).` });
+        setSelectedLeadIds(new Set());
+        setIsBulkDeleteModalOpen(false);
+        loadData();
+      } catch (fallbackErr: any) {
+        setStatusMsg({ type: 'error', text: fallbackErr.message || 'Failed to delete selected leads.' });
+      }
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
+
   return (
     <DashboardShell
       title="Onboarded Leads"
@@ -229,6 +313,19 @@ export default function CrLeadsPage() {
         <Card
           title="Onboarded Lead Roster"
           subtitle={leads.length > 0 ? `Showing ${leads.length} lead records` : 'No leads matching current criteria'}
+          action={
+            selectedLeadIds.size > 0 ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setIsBulkDeleteModalOpen(true)}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs"
+              >
+                <Icons.Trash className="w-3.5 h-3.5" />
+                <span>Delete Selected ({selectedLeadIds.size})</span>
+              </Button>
+            ) : undefined
+          }
         >
           {isLoading ? (
             <div className="py-12 text-center text-xs text-slate-500">
@@ -243,94 +340,115 @@ export default function CrLeadsPage() {
             <div>
               {/* Mobile View - Full Responsive Card Feed */}
               <div className="md:hidden divide-y divide-slate-100">
-                {leads.map((l, index) => (
-                  <div key={l.id} className="py-3.5 block hover:bg-slate-50 transition-colors">
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs text-slate-400 font-semibold">#{index + 1}</span>
-                        <div>
-                          <div className="font-bold text-sm text-slate-900">{l.name}</div>
-                          {l.external_lead_id && (
-                            <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1 py-0.2 rounded inline-block mt-0.5">
-                              EXT ID: #{l.external_lead_id}
-                            </span>
+                {leads.map((l, index) => {
+                  const canDelete = l.activation_status === 'pending' || user?.role === 'admin' || user?.role === 'subadmin';
+                  return (
+                    <div key={l.id} className="py-3.5 block hover:bg-slate-50 transition-colors">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedLeadIds.has(l.id)}
+                            onChange={() => toggleSelectLead(l.id)}
+                            disabled={!canDelete}
+                            className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-20 shrink-0"
+                          />
+                          <span className="font-mono text-xs text-slate-400 font-semibold">#{index + 1}</span>
+                          <div>
+                            <div className="font-bold text-sm text-slate-900">{l.name}</div>
+                            {l.external_lead_id && (
+                              <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1 py-0.2 rounded inline-block mt-0.5">
+                                EXT ID: #{l.external_lead_id}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        {l.activation_status === 'activated' ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full shrink-0">
+                            <Icons.Check className="w-3 h-3" /> Activated
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded-full shrink-0">
+                            <Icons.Clock className="w-3 h-3" /> Pending Activation
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 my-2 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-medium">Phone:</span>
+                          <a href={`tel:${l.phone}`} className="font-mono font-bold text-[#008751] hover:underline">
+                            {l.phone}
+                          </a>
+                        </div>
+                        {l.email && (
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-slate-500 font-medium">Email:</span>
+                            <span className="text-slate-700 truncate max-w-[200px]">{l.email}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-medium">Sales Owner:</span>
+                          <span className="font-semibold text-slate-800">
+                            {l.owner_info?.name || 'Not Assigned'}
+                            {l.owner_info?.employee_id && ` (${l.owner_info.employee_id})`}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-slate-500 font-medium">Lead Source:</span>
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white text-slate-800 border border-slate-200 capitalize">
+                            {l.source?.replace('_', ' ') || 'External CRM'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2">
+                        <span className="text-[11px] text-slate-400">
+                          {new Date(l.created_at).toLocaleDateString()}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {canDelete && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setDeletingLead(l)}
+                              className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 text-xs px-2 py-1 h-7"
+                              title="Delete Lead"
+                            >
+                              <Icons.Trash className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setSelectedLead(l)}
+                            className="text-slate-600 hover:text-slate-900 text-xs px-2.5 py-1 h-7"
+                          >
+                            Details
+                          </Button>
+                          {l.activation_status === 'pending' ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => handleOpenActivateModal(l)}
+                              className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold text-xs px-3 py-1 h-7 shadow-xs"
+                            >
+                              Activate Lead
+                            </Button>
+                          ) : (
+                            l.application_id && (
+                              <Link href={`/cr/applications/${l.application_id}`}>
+                                <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
+                                  View App
+                                </Button>
+                              </Link>
+                            )
                           )}
                         </div>
                       </div>
-                      {l.activation_status === 'activated' ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full shrink-0">
-                          <Icons.Check className="w-3 h-3" /> Activated
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded-full shrink-0">
-                          <Icons.Clock className="w-3 h-3" /> Pending Activation
-                        </span>
-                      )}
                     </div>
-
-                    <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 my-2 space-y-1.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-500 font-medium">Phone:</span>
-                        <a href={`tel:${l.phone}`} className="font-mono font-bold text-[#008751] hover:underline">
-                          {l.phone}
-                        </a>
-                      </div>
-                      {l.email && (
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-500 font-medium">Email:</span>
-                          <span className="text-slate-700 truncate max-w-[200px]">{l.email}</span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-500 font-medium">Sales Owner:</span>
-                        <span className="font-semibold text-slate-800">
-                          {l.owner_info?.name || 'Not Assigned'}
-                          {l.owner_info?.employee_id && ` (${l.owner_info.employee_id})`}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-500 font-medium">Lead Source:</span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-white text-slate-800 border border-slate-200 capitalize">
-                          {l.source?.replace('_', ' ') || 'External CRM'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2">
-                      <span className="text-[11px] text-slate-400">
-                        {new Date(l.created_at).toLocaleDateString()}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setSelectedLead(l)}
-                          className="text-slate-600 hover:text-slate-900 text-xs px-2.5 py-1 h-7"
-                        >
-                          Details
-                        </Button>
-                        {l.activation_status === 'pending' ? (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => handleOpenActivateModal(l)}
-                            className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold text-xs px-3 py-1 h-7 shadow-xs"
-                          >
-                            Activate Lead
-                          </Button>
-                        ) : (
-                          l.application_id && (
-                            <Link href={`/cr/applications/${l.application_id}`}>
-                              <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
-                                View App
-                              </Button>
-                            </Link>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Desktop View */}
@@ -338,7 +456,16 @@ export default function CrLeadsPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
                   <tr>
-                    <th className="py-3 px-3 text-center w-12 font-mono">#</th>
+                    <th className="py-3 px-3 text-center w-10">
+                      <input
+                        type="checkbox"
+                        checked={isAllSelected}
+                        onChange={toggleSelectAll}
+                        className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                        title="Select All Pending Leads"
+                      />
+                    </th>
+                    <th className="py-3 px-2 text-center w-10 font-mono">#</th>
                     <th className="py-3 px-4">Lead Particulars</th>
                     <th className="py-3 px-4">Phone / Contact</th>
                     <th className="py-3 px-4">Sales Owner</th>
@@ -349,90 +476,113 @@ export default function CrLeadsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {leads.map((l, index) => (
-                    <tr key={l.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3 px-3 text-center font-mono text-slate-500 font-semibold">{index + 1}</td>
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{l.name}</div>
-                        {l.email && <div className="text-[11px] text-slate-500 truncate max-w-[170px]">{l.email}</div>}
-                        {l.external_lead_id && (
-                          <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1 py-0.2 rounded inline-block mt-0.5">
-                            EXT ID: #{l.external_lead_id}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="font-bold font-mono text-[#008751] text-xs">{l.phone}</div>
-                      </td>
-                      <td className="py-3 px-4">
-                        {l.owner_info?.name ? (
-                          <div className="space-y-0.5">
-                            <div className="font-bold text-slate-800">{l.owner_info.name}</div>
-                            <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-mono">
-                              {l.owner_info.employee_id && (
-                                <span className="bg-slate-100 border border-slate-200 px-1 py-0.2 rounded font-semibold text-slate-700">
-                                  ID: {l.owner_info.employee_id}
-                                </span>
-                              )}
-                              {l.owner_info.phone && <span>{l.owner_info.phone}</span>}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 italic">Not Assigned</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200 capitalize">
-                          {l.source?.replace('_', ' ') || 'External'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        {l.activation_status === 'activated' ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full">
-                            <Icons.Check className="w-3 h-3" /> Activated
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-full">
-                            <Icons.Clock className="w-3 h-3" /> Pending Activation
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                        {new Date(l.created_at).toLocaleString()}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedLead(l)}
-                            className="text-slate-600 hover:text-slate-900"
-                          >
-                            Details
-                          </Button>
-
-                          {l.activation_status === 'pending' ? (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => handleOpenActivateModal(l)}
-                              className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold"
-                            >
-                              Activate Lead
-                            </Button>
-                          ) : (
-                            l.application_id && (
-                              <Link href={`/cr/applications/${l.application_id}`}>
-                                <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
-                                  View App
-                                </Button>
-                              </Link>
-                            )
+                  {leads.map((l, index) => {
+                    const canDelete = l.activation_status === 'pending' || user?.role === 'admin' || user?.role === 'subadmin';
+                    return (
+                      <tr key={l.id} className={`hover:bg-slate-50/80 transition-colors ${selectedLeadIds.has(l.id) ? 'bg-rose-50/40' : ''}`}>
+                        <td className="py-3 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedLeadIds.has(l.id)}
+                            onChange={() => toggleSelectLead(l.id)}
+                            disabled={!canDelete}
+                            className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed"
+                          />
+                        </td>
+                        <td className="py-3 px-2 text-center font-mono text-slate-500 font-semibold">{index + 1}</td>
+                        <td className="py-3 px-4">
+                          <div className="font-bold text-slate-900">{l.name}</div>
+                          {l.email && <div className="text-[11px] text-slate-500 truncate max-w-[170px]">{l.email}</div>}
+                          {l.external_lead_id && (
+                            <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1 py-0.2 rounded inline-block mt-0.5">
+                              EXT ID: #{l.external_lead_id}
+                            </span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-bold font-mono text-[#008751] text-xs">{l.phone}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          {l.owner_info?.name ? (
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-slate-800">{l.owner_info.name}</div>
+                              <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-mono">
+                                {l.owner_info.employee_id && (
+                                  <span className="bg-slate-100 border border-slate-200 px-1 py-0.2 rounded font-semibold text-slate-700">
+                                    ID: {l.owner_info.employee_id}
+                                  </span>
+                                )}
+                                {l.owner_info.phone && <span>{l.owner_info.phone}</span>}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic">Not Assigned</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200 capitalize">
+                            {l.source?.replace('_', ' ') || 'External'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          {l.activation_status === 'activated' ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full">
+                              <Icons.Check className="w-3 h-3" /> Activated
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-full">
+                              <Icons.Clock className="w-3 h-3" /> Pending Activation
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
+                          {new Date(l.created_at).toLocaleString()}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            {canDelete && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDeletingLead(l)}
+                                className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2 py-1 h-7"
+                                title="Delete Lead"
+                              >
+                                <Icons.Trash className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setSelectedLead(l)}
+                              className="text-slate-600 hover:text-slate-900"
+                            >
+                              Details
+                            </Button>
+
+                            {l.activation_status === 'pending' ? (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => handleOpenActivateModal(l)}
+                                className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold"
+                              >
+                                Activate Lead
+                              </Button>
+                            ) : (
+                              l.application_id && (
+                                <Link href={`/cr/applications/${l.application_id}`}>
+                                  <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+                                    View App
+                                  </Button>
+                                </Link>
+                              )
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -613,6 +763,130 @@ export default function CrLeadsPage() {
             </form>
           )
         )}
+      </Modal>
+
+      {/* Floating Bulk Action Bar */}
+      {selectedLeadIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 sm:gap-4 border border-slate-700 animate-in fade-in slide-in-from-bottom-4">
+          <div className="flex items-center gap-2 text-xs font-semibold whitespace-nowrap">
+            <span className="w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center font-bold text-[11px]">
+              {selectedLeadIds.size}
+            </span>
+            <span>Selected</span>
+          </div>
+          <div className="h-4 w-px bg-slate-700" />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedLeadIds(new Set())}
+              className="text-xs text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap"
+            >
+              Clear
+            </button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsBulkDeleteModalOpen(true)}
+              className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl shadow-md whitespace-nowrap"
+            >
+              <Icons.Trash className="w-3.5 h-3.5" />
+              <span>Delete Selected ({selectedLeadIds.size})</span>
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Single Lead Delete Confirmation */}
+      <Modal
+        isOpen={!!deletingLead}
+        onClose={() => {
+          if (!isDeleting) setDeletingLead(null);
+        }}
+        title="Delete Pending Lead"
+        description="Remove this lead record permanently from the onboarded leads queue."
+        maxWidth="sm"
+      >
+        {deletingLead && (
+          <div className="space-y-4">
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-3">
+              <Icons.AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div className="text-xs text-rose-800 space-y-1">
+                <p className="font-bold">Are you sure you want to delete this lead?</p>
+                <p>
+                  <span className="font-semibold text-slate-900">{deletingLead.name}</span> ({deletingLead.phone})
+                </p>
+                <p className="text-[11px] text-rose-600">
+                  This will remove the lead record permanently from the roster. This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setDeletingLead(null)}
+                disabled={isDeleting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleConfirmSingleDelete}
+                isLoading={isDeleting}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs"
+              >
+                Yes, Delete Lead
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal: Bulk Lead Delete Confirmation */}
+      <Modal
+        isOpen={isBulkDeleteModalOpen}
+        onClose={() => {
+          if (!isBulkDeleting) setIsBulkDeleteModalOpen(false);
+        }}
+        title={`Bulk Delete ${selectedLeadIds.size} Leads`}
+        description="Permanently remove selected leads from the roster."
+        maxWidth="sm"
+      >
+        <div className="space-y-4">
+          <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-3">
+            <Icons.AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div className="text-xs text-rose-800 space-y-1">
+              <p className="font-bold">
+                Are you sure you want to delete {selectedLeadIds.size} selected leads?
+              </p>
+              <p className="text-[11px] text-rose-600">
+                This will permanently purge the selected lead records from the queue. This action cannot be undone.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsBulkDeleteModalOpen(false)}
+              disabled={isBulkDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleConfirmBulkDelete}
+              isLoading={isBulkDeleting}
+              className="bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs"
+            >
+              Yes, Delete {selectedLeadIds.size} Leads
+            </Button>
+          </div>
+        </div>
       </Modal>
     </DashboardShell>
   );

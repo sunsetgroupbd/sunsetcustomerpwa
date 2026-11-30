@@ -134,3 +134,8 @@ class ActivateLeadResponse(BaseModel):
     application_id: int
     reference_number: str
     sms_sent: bool = False
+
+
+class BulkDeleteLeadsRequest(BaseModel):
+    lead_ids: List[int]
+

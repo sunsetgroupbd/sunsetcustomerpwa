@@ -2605,6 +2605,10 @@
     background-color: var(--color-slate-400);
   }
 
+  .bg-slate-700 {
+    background-color: var(--color-slate-700);
+  }
+
   .bg-slate-800 {
     background-color: var(--color-slate-800);
   }
@@ -4453,6 +4457,10 @@
 
     .hover\:text-rose-700:hover {
       color: var(--color-rose-700);
+    }
+
+    .hover\:text-rose-800:hover {
+      color: var(--color-rose-800);
     }
 
     .hover\:text-slate-600:hover {

@@ -13,6 +13,7 @@ from app.models.user import User, UserRole
 from app.schemas.incoming_lead import (
     ActivateLeadRequest,
     ActivateLeadResponse,
+    BulkDeleteLeadsRequest,
     ExternalLeadWebhookPayload,
     ExternalLeadWebhookResponse,
     IncomingLeadListResponse,
@@ -120,3 +121,42 @@ async def activate_incoming_lead(
 
     service = IncomingLeadService(db)
     return await service.activate_lead(req, current_user)
+
+
+# ---------------------------------------------------------------------------
+# 4. Bulk Delete Incoming Leads (Placed before single delete to avoid clash)
+# ---------------------------------------------------------------------------
+@router.post(
+    "/bulk-delete",
+    status_code=status.HTTP_200_OK,
+    summary="Bulk delete incoming leads",
+)
+def bulk_delete_incoming_leads(
+    req: BulkDeleteLeadsRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role not in (UserRole.admin, UserRole.subadmin, UserRole.cr):
+        raise ForbiddenException(detail="You do not have permission to delete leads.")
+    service = IncomingLeadService(db)
+    return service.bulk_delete_incoming_leads(req.lead_ids, current_user)
+
+
+# ---------------------------------------------------------------------------
+# 5. Delete Single Incoming Lead
+# ---------------------------------------------------------------------------
+@router.delete(
+    "/{lead_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Delete a single incoming lead",
+)
+def delete_incoming_lead(
+    lead_id: int,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role not in (UserRole.admin, UserRole.subadmin, UserRole.cr):
+        raise ForbiddenException(detail="You do not have permission to delete leads.")
+    service = IncomingLeadService(db)
+    return service.delete_incoming_lead(lead_id, current_user)
+

@@ -593,6 +593,15 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+    delete: (id: number) =>
+      request<{ success: boolean; message: string }>(`/leads/${id}`, {
+        method: 'DELETE',
+      }),
+    bulkDelete: (ids: number[]) =>
+      request<{ success: boolean; deleted_count: number; message: string }>('/leads/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ lead_ids: ids }),
+      }),
   },
 };
 
