@@ -181,12 +181,6 @@ export default function HomePage() {
           </div>
 
           <div className="relative z-10 max-w-3xl">
-            {/* Official Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold bg-white/15 text-white border border-white/25 mb-4 shadow-xs">
-              <Icons.Shield className="w-3.5 h-3.5 text-amber-300 shrink-0" size={14} />
-              <span className="truncate">Official Sunset Group Ownership &amp; Registration Portal</span>
-            </div>
-
             {/* Headline */}
             <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-tight mb-3 drop-shadow-sm">
               Invest in Bangladesh&apos;s Leading Hospitality &amp; Healthcare Projects
