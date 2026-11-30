@@ -52,7 +52,9 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 VALID_TRANSITIONS: dict[str, list[str]] = {
     "draft": ["submitted", "cancelled"],
-    "submitted": ["under_review", "approved", "correction_required", "documents_required", "rejected", "cancelled"],
+    "submitted": ["pending_accounts_verification", "under_review", "approved", "correction_required", "documents_required", "rejected", "cancelled"],
+    "pending_accounts_verification": ["under_review", "payment_correction_required", "cancelled", "rejected"],
+    "payment_correction_required": ["pending_accounts_verification", "submitted", "cancelled"],
     "under_review": ["documents_required", "correction_required", "approved", "rejected", "cancelled"],
     "documents_required": ["under_review", "submitted", "cancelled"],
     "correction_required": ["submitted", "cancelled"],
@@ -64,12 +66,14 @@ VALID_TRANSITIONS: dict[str, list[str]] = {
 # Roles permitted to trigger each target transition
 TRANSITION_PERMISSIONS: dict[str, list[str]] = {
     "submitted": ["customer", "cr", "admin", "subadmin"],
+    "pending_accounts_verification": ["cr", "customer", "admin"],
+    "payment_correction_required": ["accounts", "admin"],
     "cancelled": ["customer", "cr", "admin", "subadmin"],
-    "under_review": ["cr", "admin", "subadmin"],
+    "under_review": ["cr", "accounts", "admin", "subadmin"],
     "documents_required": ["cr", "admin", "subadmin"],
     "correction_required": ["cr", "admin", "subadmin"],
     "approved": ["admin", "subadmin"],
-    "rejected": ["admin", "cr", "subadmin"],
+    "rejected": ["admin", "cr", "subadmin", "accounts"],
 }
 
 
@@ -425,9 +429,11 @@ class ApplicationService:
 
         user_role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
         has_user_approved = (user.id in {a.approved_by_id for a in approvals_list})
+        accounts_cleared = app.accounts_verified_at is not None
 
         can_user_approve = False
-        if not is_fully_approved and status_val in ("submitted", "under_review", "documents_required", "correction_required"):
+        # Admin / Subadmin can ONLY approve if accounts have verified the payment and application is in an active review state
+        if not is_fully_approved and accounts_cleared and status_val in ("under_review", "documents_required", "correction_required", "submitted"):
             if user_role_str == "admin":
                 can_user_approve = True
             elif user_role_str == "subadmin" and not has_user_approved:
@@ -438,6 +444,8 @@ class ApplicationService:
                 status_label = "Approved (Super Admin 1-Click Master Approval)"
             else:
                 status_label = f"Approved ({current_subadmin_approvals} of {required_subadmin_approvals} Subadmin Quorum)"
+        elif not accounts_cleared:
+            status_label = "Awaiting Accounts Department Payment Verification"
         elif required_subadmin_approvals > 0:
             status_label = f"{current_subadmin_approvals} of {required_subadmin_approvals} Subadmin Approvals Received"
         else:
@@ -446,6 +454,9 @@ class ApplicationService:
         app.approval_progress = {
             "is_fully_approved": is_fully_approved,
             "approved_by_superadmin": superadmin_approved,
+            "accounts_cleared": accounts_cleared,
+            "accounts_verified_at": app.accounts_verified_at,
+            "accounts_verified_by_name": app.accounts_verified_by.full_name if app.accounts_verified_by else None,
             "active_subadmins_count": active_subadmins_count,
             "required_subadmin_approvals": required_subadmin_approvals,
             "current_subadmin_approvals": current_subadmin_approvals,
@@ -486,6 +497,11 @@ class ApplicationService:
         elif user_role_str == "sales":
             # Sales executive sees applications they initiated on behalf
             query = query.filter(Application.sales_agent_id == user.id)
+        elif user_role_str == "accounts":
+            # Accounts department reviews applications with payment verification
+            # They can view all applications submitted, pending accounts verification, or past verification
+            if filters.get("pending_only"):
+                query = query.filter(Application.application_status == ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION)
         elif user_role_str == "cr":
             # If not assigned to specific, CR can view business applications or their assigned ones
             if filters.get("assigned_only"):
@@ -918,6 +934,12 @@ class ApplicationService:
         approval_log_msg = data.reason
 
         if target_status_val == "approved":
+            # Strict enforcement: Cannot approve application until Accounts Department has verified the money receipt
+            if not app.accounts_verified_at:
+                raise ValidationError(
+                    "Application cannot be approved yet. Accounts Department clearance/verification of the Money Receipt is required first."
+                )
+
             if user_role_str == "admin":
                 # Super Admin 1-Click Master Approval - always approves immediately!
                 is_fully_approved_now = True
@@ -983,6 +1005,15 @@ class ApplicationService:
             # Other transitions (under_review, correction_required, etc.)
             new_status_enum = ApplicationStatus(target_status_val)
             app.application_status = new_status_enum
+
+            # If accounts approves (moving to under_review from pending_accounts_verification)
+            if current_status_val == "pending_accounts_verification" and target_status_val == "under_review":
+                app.accounts_verified_by_id = user.id
+                app.accounts_verified_at = datetime.now(timezone.utc)
+                app.accounts_rejection_reason = None
+            elif target_status_val == "payment_correction_required":
+                app.accounts_rejection_reason = data.reason or "Payment correction required by Accounts."
+                app.accounts_verified_at = None
 
         if target_status_val == "approved":
             if is_fully_approved_now:

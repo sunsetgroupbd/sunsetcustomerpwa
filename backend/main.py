@@ -191,9 +191,25 @@ def create_app() -> FastAPI:
                 if "custom_role_name" not in cols:
                     conn.execute(text("ALTER TABLE users ADD COLUMN custom_role_name VARCHAR(100)"))
                     conn.commit()
+            if "applications" in insp.get_table_names():
+                app_cols = [c["name"] for c in insp.get_columns("applications")]
+                if "accounts_verified_by_id" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN accounts_verified_by_id INTEGER REFERENCES users(id)"))
+                    conn.commit()
+                if "accounts_verified_at" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN accounts_verified_at TIMESTAMP WITH TIME ZONE"))
+                    conn.commit()
+                if "accounts_rejection_reason" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN accounts_rejection_reason TEXT"))
+                    conn.commit()
             if engine.dialect.name == "postgresql":
                 try:
                     conn.execute(text("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'subadmin'"))
+                    conn.execute(text("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'accounts'"))
+                    conn.execute(text("ALTER TYPE applicationstatus ADD VALUE IF NOT EXISTS 'pending_accounts_verification'"))
+                    conn.execute(text("ALTER TYPE applicationstatus ADD VALUE IF NOT EXISTS 'payment_correction_required'"))
+                    conn.execute(text("ALTER TYPE documenttype ADD VALUE IF NOT EXISTS 'money_receipt'"))
+                    conn.execute(text("ALTER TYPE documenttype ADD VALUE IF NOT EXISTS 'payment_proof'"))
                     conn.commit()
                 except Exception:
                     pass

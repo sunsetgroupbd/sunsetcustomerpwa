@@ -456,23 +456,23 @@ async def assign_cr(
 @router.post(
     "/{application_id}/status",
     status_code=status.HTTP_200_OK,
-    summary="Update application status (CR / admin)",
+    summary="Update application status (CR / admin / accounts / subadmin)",
 )
 @router.patch(
     "/{application_id}/status",
     status_code=status.HTTP_200_OK,
-    summary="Update application status via PATCH (CR / admin)",
+    summary="Update application status via PATCH",
 )
 @router.put(
     "/{application_id}/status",
     status_code=status.HTTP_200_OK,
-    summary="Update application status via PUT (CR / admin)",
+    summary="Update application status via PUT",
 )
 async def update_status(
     application_id: int,
     payload: StatusUpdateRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(require_roles(["cr", "admin"])),
+    current_user=Depends(require_roles(["cr", "admin", "subadmin", "accounts"])),
 ):
     """Transition the application's status per valid state machine transitions."""
     try:
@@ -671,14 +671,24 @@ async def delete_document(
 @router.post(
     "/{application_id}/documents/{document_id}/verify",
     status_code=status.HTTP_200_OK,
-    summary="Verify or reject a document (CR / admin)",
+    summary="Verify or reject a document (CR / admin / accounts)",
+)
+@router.patch(
+    "/{application_id}/documents/{document_id}/verify",
+    status_code=status.HTTP_200_OK,
+    summary="Verify document via PATCH",
+)
+@router.put(
+    "/{application_id}/documents/{document_id}/verify",
+    status_code=status.HTTP_200_OK,
+    summary="Verify document via PUT",
 )
 async def verify_document(
     application_id: int,
     document_id: int,
     payload: DocumentVerifyRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(require_roles(["cr", "admin"])),
+    current_user=Depends(require_roles(["cr", "admin", "accounts"])),
 ):
     """Mark a document as verified or rejected."""
     try:

@@ -25,8 +25,9 @@ function NavTabs() {
   const isAdmin = user?.role === 'admin' || user?.role === 'subadmin';
   const isCr = user?.role === 'cr';
   const isSales = user?.role === 'sales';
+  const isAccounts = user?.role === 'accounts';
 
-  if (!isAdmin && !isCr && !isSales) return null;
+  if (!isAdmin && !isCr && !isSales && !isAccounts) return null;
 
   const adminNav = [
     { label: 'Overview', href: '/admin/dashboard', icon: Icons.Building },
@@ -42,6 +43,11 @@ function NavTabs() {
     { label: 'Onboarded Leads', href: '/cr/leads', icon: Icons.Users },
   ];
 
+  const accountsNav = [
+    { label: 'Payment Clearances', href: '/accounts/dashboard', icon: Icons.CreditCard || Icons.FileText },
+    { label: 'All Applications', href: '/accounts/dashboard?tab=all', icon: Icons.FileText },
+  ];
+
   const salesNav = [
     { label: 'Sales Desk', href: '/sales/dashboard', icon: Icons.FileText },
   ];
@@ -49,15 +55,15 @@ function NavTabs() {
   const checkIsActive = (href: string) => {
     if (href.includes('?tab=')) {
       const tabName = href.split('?tab=')[1];
-      return pathname === '/admin/dashboard' && currentTab === tabName;
+      return (pathname === '/admin/dashboard' || pathname === '/accounts/dashboard') && currentTab === tabName;
     }
-    if (href === '/admin/dashboard') {
-      return pathname === '/admin/dashboard' && !currentTab;
+    if (href === '/admin/dashboard' || href === '/accounts/dashboard') {
+      return pathname === href && !currentTab;
     }
     return pathname === href;
   };
 
-  const currentNav = isAdmin ? adminNav : isCr ? crNav : salesNav;
+  const currentNav = isAdmin ? adminNav : isAccounts ? accountsNav : isCr ? crNav : salesNav;
 
   return (
     <div className="mb-6 relative">

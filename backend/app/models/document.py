@@ -20,6 +20,8 @@ class DocumentType(str, enum.Enum):
     TIN_CERTIFICATE = "tin_certificate"
     UTILITY_BILL = "utility_bill"
     BANK_STATEMENT = "bank_statement"
+    MONEY_RECEIPT = "money_receipt"
+    PAYMENT_PROOF = "payment_proof"
     OTHER = "other"
     PROFILE_PHOTO = "profile_photo"
 

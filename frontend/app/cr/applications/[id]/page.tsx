@@ -88,6 +88,31 @@ export default function CrApplicationDetailPage({
   const [editReason, setEditReason] = useState('');
   const [isSubmittingEditReq, setIsSubmittingEditReq] = useState(false);
 
+  // Money Receipt Upload state
+  const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+
+  const handleUploadMoneyReceipt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!application || !receiptFile) return;
+
+    setIsUploadingReceipt(true);
+    setStatusMsg(null);
+    try {
+      await api.applications.uploadDocument(String(application.id), 'money_receipt', receiptFile);
+      setReceiptFile(null);
+      setStatusMsg({
+        type: 'success',
+        text: 'Money receipt uploaded successfully! Application transitioned to Pending Accounts Verification.',
+      });
+      loadData();
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err.message || 'Failed to upload money receipt.' });
+    } finally {
+      setIsUploadingReceipt(false);
+    }
+  };
+
   const getDocumentUrl = (doc: any) => {
     const rawUrl = doc?.download_url || doc?.file_path || doc?.url || '';
     if (!rawUrl) return '';
@@ -392,6 +417,19 @@ export default function CrApplicationDetailPage({
           </Alert>
         )}
 
+        {/* Accounts Verification & Payment Correction Notice */}
+        {application.status === 'payment_correction_required' && (
+          <Alert type="error" title="Accounts Department Rejected Money Receipt">
+            The Accounts Department requires payment correction: <strong>{application.accounts_rejection_reason || 'Please upload a valid money receipt/payment slip.'}</strong>
+          </Alert>
+        )}
+
+        {application.status === 'pending_accounts_verification' && (
+          <Alert type="warning" title="Awaiting Accounts Department Clearance">
+            Money receipt has been uploaded and is currently pending clearance by the Accounts Department. Final Admin/Subadmin approval will be unlocked once Accounts verifies the payment.
+          </Alert>
+        )}
+
         {/* Status & Review Header */}
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
           <div>
@@ -418,11 +456,13 @@ export default function CrApplicationDetailPage({
               <Button
                 variant="primary"
                 size="sm"
+                disabled={!application.accounts_verified_at}
                 onClick={() => {
                   setNewStatus('approved');
                   setIsStatusModalOpen(true);
                 }}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm disabled:opacity-50"
+                title={!application.accounts_verified_at ? 'Requires Accounts Department clearance of Money Receipt first' : 'Approve application'}
               >
                 1-Click Master Approval (Admin)
               </Button>
@@ -432,12 +472,16 @@ export default function CrApplicationDetailPage({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={application.approval_progress?.approvals?.some((a: any) => String(a.approved_by_id) === String(user.id))}
+                disabled={
+                  !application.accounts_verified_at ||
+                  application.approval_progress?.approvals?.some((a: any) => String(a.approved_by_id) === String(user.id))
+                }
                 onClick={() => {
                   setNewStatus('approved');
                   setIsStatusModalOpen(true);
                 }}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-sm disabled:opacity-50"
+                title={!application.accounts_verified_at ? 'Requires Accounts Department clearance of Money Receipt first' : 'Approve application'}
               >
                 {application.approval_progress?.approvals?.some((a: any) => String(a.approved_by_id) === String(user.id))
                   ? 'Already Approved by You'
@@ -785,6 +829,71 @@ export default function CrApplicationDetailPage({
 
           {/* Right Column: Financial, Bank, Nominees, Ownership */}
           <div className="space-y-6">
+            {/* Accounts Clearance & Money Receipt Section */}
+            <Card
+              title="Accounts Clearance & Money Receipt"
+              subtitle="CR must submit customer money receipt for Accounts Department clearance."
+            >
+              <div className="space-y-3 text-xs">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <span className="text-slate-500 font-medium">Clearance Status</span>
+                  {application.accounts_verified_at ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      <Icons.Check className="w-3.5 h-3.5 text-emerald-600" />
+                      Approved by Accounts
+                    </span>
+                  ) : application.status === 'payment_correction_required' ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                      <Icons.X className="w-3.5 h-3.5 text-rose-600" />
+                      Payment Correction Required
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                      <Icons.AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+                      Pending Accounts Verification
+                    </span>
+                  )}
+                </div>
+
+                {application.accounts_verified_by_name && (
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Verified By:</span>
+                    <strong className="text-slate-900">{application.accounts_verified_by_name}</strong>
+                  </div>
+                )}
+
+                {application.accounts_rejection_reason && (
+                  <div className="p-2.5 rounded bg-rose-50 border border-rose-200 text-rose-800 text-[11px]">
+                    <strong>Accounts Note:</strong> {application.accounts_rejection_reason}
+                  </div>
+                )}
+
+                {/* Upload Money Receipt Form for CR */}
+                <form onSubmit={handleUploadMoneyReceipt} className="pt-2 border-t border-slate-100 space-y-2">
+                  <label className="block text-slate-700 font-semibold text-[11px]">
+                    Upload Money Receipt / Bank Slip
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    required
+                    onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+                    className="block w-full text-xs text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    variant="primary"
+                    disabled={!receiptFile}
+                    isLoading={isUploadingReceipt}
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                  >
+                    Submit Money Receipt to Accounts
+                  </Button>
+                </form>
+              </div>
+            </Card>
+
             {/* 4. Financial & Payment Breakdown */}
             <Card title="Financial Breakdown" subtitle="Pricing, down payment, and installment terms">
               <div className="space-y-3 text-xs">

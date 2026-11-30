@@ -24,6 +24,8 @@ from app.db.base import Base
 class ApplicationStatus(str, enum.Enum):
     DRAFT = "draft"
     SUBMITTED = "submitted"
+    PENDING_ACCOUNTS_VERIFICATION = "pending_accounts_verification"
+    PAYMENT_CORRECTION_REQUIRED = "payment_correction_required"
     UNDER_REVIEW = "under_review"
     DOCUMENTS_REQUIRED = "documents_required"
     CORRECTION_REQUIRED = "correction_required"
@@ -75,6 +77,11 @@ class Application(Base):
     is_edit_unlocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     declaration_accepted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    accounts_verified_by_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    accounts_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    accounts_rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
@@ -103,6 +110,9 @@ class Application(Base):
     )
     approvals: Mapped[list["ApplicationApproval"]] = sa_relationship(
         "ApplicationApproval", back_populates="application", cascade="all, delete-orphan"
+    )
+    accounts_verified_by: Mapped["User | None"] = sa_relationship(  # noqa: F821
+        "User", foreign_keys=[accounts_verified_by_id]
     )
 
     @property
@@ -150,6 +160,10 @@ class Application(Base):
     @property
     def business_name(self) -> str | None:
         return self.business.name if self.business else None
+
+    @property
+    def accounts_verified_by_name(self) -> str | None:
+        return self.accounts_verified_by.full_name if self.accounts_verified_by else None
 
     @property
     def reference_number(self) -> str:

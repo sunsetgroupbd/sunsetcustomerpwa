@@ -1,10 +1,12 @@
 // TypeScript interfaces for Sunset Customer Application Platform
 
-export type UserRole = 'customer' | 'cr' | 'sales' | 'admin' | 'subadmin';
+export type UserRole = 'customer' | 'cr' | 'sales' | 'admin' | 'subadmin' | 'accounts';
 
 export type ApplicationStatus =
   | 'draft'
   | 'submitted'
+  | 'pending_accounts_verification'
+  | 'payment_correction_required'
   | 'under_review'
   | 'action_required'
   | 'correction_required'
@@ -25,6 +27,8 @@ export type DocumentType =
   | 'nominee_nid'
   | 'nominee_nid_back'
   | 'payment_proof'
+  | 'money_receipt'
+  | 'bank_statement'
   | 'other';
 
 export type DocumentVerificationStatus = 'pending' | 'verified' | 'rejected';
@@ -198,10 +202,18 @@ export interface ApplicationApprovalItem {
 
 export interface ApprovalProgressInfo {
   is_approved: boolean;
+  is_fully_approved?: boolean;
+  approved_by_superadmin?: boolean;
+  accounts_cleared?: boolean;
+  accounts_verified_at?: string | null;
+  accounts_verified_by_name?: string | null;
   total_approvals: number;
   subadmin_approvals_count: number;
   required_subadmins: number;
   active_subadmin_count: number;
+  can_user_approve?: boolean;
+  has_user_approved?: boolean;
+  status_label?: string;
   approvals: ApplicationApprovalItem[];
 }
 
@@ -219,6 +231,10 @@ export interface Application {
   status: ApplicationStatus;
   submission_date?: string | null;
   submitted_at?: string | null;
+  accounts_verified_by_id?: number | null;
+  accounts_verified_by_name?: string | null;
+  accounts_verified_at?: string | null;
+  accounts_rejection_reason?: string | null;
   application_date?: string | null;
   current_step: number;
   is_submitted: boolean;

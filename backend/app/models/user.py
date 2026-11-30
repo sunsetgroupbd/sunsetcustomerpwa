@@ -21,6 +21,7 @@ class UserRole(str, enum.Enum):
     subadmin = "subadmin"
     cr = "cr"
     sales = "sales"
+    accounts = "accounts"
     customer = "customer"
 
 

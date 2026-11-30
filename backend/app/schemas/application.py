@@ -274,6 +274,10 @@ class ApplicationListItem(BaseModel):
     lead_source: str | None = None
     declaration_accepted: bool
     submitted_at: datetime | None = None
+    accounts_verified_by_id: int | None = None
+    accounts_verified_by_name: str | None = None
+    accounts_verified_at: datetime | None = None
+    accounts_rejection_reason: str | None = None
     created_at: datetime
     current_step: int = 1
 
@@ -304,6 +308,9 @@ class ApplicationApprovalItem(BaseModel):
 class ApprovalProgressInfo(BaseModel):
     is_fully_approved: bool = False
     approved_by_superadmin: bool = False
+    accounts_cleared: bool = False
+    accounts_verified_at: datetime | None = None
+    accounts_verified_by_name: str | None = None
     active_subadmins_count: int = 0
     required_subadmin_approvals: int = 0
     current_subadmin_approvals: int = 0

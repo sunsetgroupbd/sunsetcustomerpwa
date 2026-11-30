@@ -69,6 +69,11 @@ class DocumentService:
             "nid_back": "nid_back",
             "passport": "passport",
             "tin_certificate": "tin_certificate",
+            "money_receipt": "money_receipt",
+            "payment_proof": "money_receipt",
+            "receipt": "money_receipt",
+            "bank_statement": "bank_statement",
+            "other": "other",
         }
         normalized_doc_type = alias_map.get(doc_type_str, doc_type_str)
         try:
@@ -180,6 +185,14 @@ class DocumentService:
             verification_status=VerificationStatus.PENDING,
         )
         self.db.add(doc)
+
+        # If uploading a money receipt on a submitted application, transition status to pending_accounts_verification
+        if doc_type_enum in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
+            if app.application_status in (ApplicationStatus.SUBMITTED, ApplicationStatus.PAYMENT_CORRECTION_REQUIRED):
+                app.application_status = ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION
+                app.accounts_rejection_reason = None
+                app.updated_at = datetime.now(timezone.utc)
+                self.db.add(app)
         self.db.commit()
         self.db.refresh(doc)
 
@@ -305,13 +318,20 @@ class DocumentService:
         data: DocumentVerifyRequest,
         verifier: User,
     ) -> Document:
-        """Verify or reject a document (CR or Admin only)."""
-        if verifier.role not in ("admin", "cr"):
-            raise AuthorizationError("Only CR employees or Admins can verify documents")
-
+        """Verify or reject a document (CR, Admin, or Accounts for Money Receipt)."""
         doc = self.db.query(Document).filter(Document.id == document_id).first()
         if not doc:
             raise NotFoundError(f"Document {document_id} not found")
+
+        doc_type_val = doc.document_type.value if hasattr(doc.document_type, "value") else str(doc.document_type)
+        verifier_role = verifier.role.value if hasattr(verifier.role, "value") else str(verifier.role)
+
+        if doc_type_val in ("money_receipt", "payment_proof"):
+            if verifier_role not in ("admin", "accounts"):
+                raise AuthorizationError("Only Accounts department or Admins can verify Money Receipts")
+        else:
+            if verifier_role not in ("admin", "cr"):
+                raise AuthorizationError("Only CR employees or Admins can verify customer documents")
 
         new_status = data.status.lower()
         if new_status not in ("verified", "rejected"):
@@ -324,6 +344,24 @@ class DocumentService:
             doc.rejection_reason = data.rejection_reason
         else:
             doc.rejection_reason = None
+
+        # If this is a money receipt, also reflect on application state
+        if doc.application_id and doc_type_val in ("money_receipt", "payment_proof"):
+            app = self.db.query(Application).filter(Application.id == doc.application_id).first()
+            if app:
+                if new_status == "verified":
+                    app.accounts_verified_by_id = verifier.id
+                    app.accounts_verified_at = datetime.now(timezone.utc)
+                    app.accounts_rejection_reason = None
+                    # Automatically advance to under_review if pending accounts verification
+                    if app.application_status == ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION:
+                        app.application_status = ApplicationStatus.UNDER_REVIEW
+                elif new_status == "rejected":
+                    app.accounts_verified_at = None
+                    app.accounts_rejection_reason = data.rejection_reason or "Money receipt rejected by Accounts."
+                    app.application_status = ApplicationStatus.PAYMENT_CORRECTION_REQUIRED
+                app.updated_at = datetime.now(timezone.utc)
+                self.db.add(app)
 
         self.db.commit()
         self.db.refresh(doc)
