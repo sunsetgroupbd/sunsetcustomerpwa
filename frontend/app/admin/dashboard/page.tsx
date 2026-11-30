@@ -57,6 +57,12 @@ function AdminDashboardContent() {
   const [isAssigning, setIsAssigning] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Lead Integrations copy / reveal states
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [copiedKey, setCopiedKey] = useState(false);
+  const [copiedCurl, setCopiedCurl] = useState(false);
+  const [showSecretKey, setShowSecretKey] = useState(false);
+
   const loadData = async () => {
     setIsLoading(true);
     try {
@@ -466,24 +472,24 @@ function AdminDashboardContent() {
           : "Real-time monitoring and analytics across all Sunset Group business divisions."
       }
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {isApplicationsTab || isEditRequestsTab ? (
-            <Link href="/admin/dashboard">
-              <Button variant="outline" size="sm" className="flex items-center gap-1.5">
+            <Link href="/admin/dashboard" className="flex-1 sm:flex-none">
+              <Button variant="outline" size="sm" className="w-full flex items-center justify-center gap-1.5">
                 <Icons.Building className="w-4 h-4" />
                 <span>Overview Dashboard</span>
               </Button>
             </Link>
           ) : (
-            <Link href="/admin/dashboard?tab=applications">
-              <Button variant="outline" size="sm" className="flex items-center gap-1.5">
+            <Link href="/admin/dashboard?tab=applications" className="flex-1 sm:flex-none">
+              <Button variant="outline" size="sm" className="w-full flex items-center justify-center gap-1.5">
                 <Icons.FileText className="w-4 h-4" />
                 <span>All Applications</span>
               </Button>
             </Link>
           )}
-          <Link href="/admin/exports">
-            <Button variant="outline" size="sm" className="flex items-center gap-1.5">
+          <Link href="/admin/exports" className="flex-1 sm:flex-none">
+            <Button variant="outline" size="sm" className="w-full flex items-center justify-center gap-1.5">
               <Icons.Download className="w-4 h-4" />
               <span>Export Center</span>
             </Button>
@@ -496,82 +502,178 @@ function AdminDashboardContent() {
 
         {/* ---------------- LEAD INTEGRATIONS TAB VIEW ---------------- */}
         {isLeadIntegrationsTab ? (
-          <div className="space-y-6">
-            <Card
-              title="Webhook API Integration (External Lead Onboarding)"
-              subtitle="Use this webhook URL and secret key in your external web app or sales CRM to automatically sync onboarded leads into Sunset Customer Platform."
-            >
-              <div className="space-y-6 max-w-3xl text-xs">
-                {/* Endpoint details */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Target Webhook URL (POST Endpoint)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      readOnly
-                      value={typeof window !== 'undefined' ? `${window.location.origin.replace(':3000', ':8000')}/api/v1/leads/webhook` : 'http://localhost:8000/api/v1/leads/webhook'}
-                      className="flex-1 px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs text-slate-900 select-all"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const url = typeof window !== 'undefined' ? `${window.location.origin.replace(':3000', ':8000')}/api/v1/leads/webhook` : 'http://localhost:8000/api/v1/leads/webhook';
-                        navigator.clipboard.writeText(url);
-                        setStatusMsg({ type: 'success', text: 'Webhook URL copied to clipboard!' });
-                      }}
-                    >
-                      Copy URL
-                    </Button>
-                  </div>
-                  <p className="text-[11px] text-slate-500">
-                    When deploying on live domain, replace host with your live API domain (e.g. <code className="bg-slate-100 px-1 py-0.5 rounded font-mono">https://api.yourdomain.com/api/v1/leads/webhook</code>).
-                  </p>
-                </div>
+          (() => {
+            const webhookUrl = typeof window !== 'undefined'
+              ? (window.location.origin.includes('localhost')
+                  ? `${window.location.origin.replace(':3000', ':8000')}/api/v1/leads/webhook`
+                  : `${window.location.origin}/api/v1/leads/webhook`)
+              : 'https://portal.sunsetgroupbd.com/api/v1/leads/webhook';
+            const secretKey = 'sunset_lead_secret_key_2026';
+            const curlSample = `curl -X POST "${webhookUrl}" \\
+  -H "Content-Type: application/json" \\
+  -H "X-API-Key: ${secretKey}" \\
+  -d '{
+    "name": "Mohammad Rahim",
+    "phone": "01720420331",
+    "email": "rahim@example.com",
+    "source": "External Sales CRM",
+    "notes": "Interested in Sunset Bay Luxury Suite"
+  }'`;
 
-                {/* Secret Key */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    API Secret Key / Bearer Token
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      readOnly
-                      value="sunset_lead_secret_key_2026"
-                      className="flex-1 px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-lg font-mono text-xs text-emerald-800 font-bold select-all"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        navigator.clipboard.writeText('sunset_lead_secret_key_2026');
-                        setStatusMsg({ type: 'success', text: 'API Secret Key copied to clipboard!' });
-                      }}
-                    >
-                      Copy Key
-                    </Button>
+            return (
+              <div className="space-y-6">
+                {/* Active Webhook Status Banner */}
+                <div className="p-4 sm:p-5 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200/90 rounded-2xl shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="flex items-start sm:items-center gap-3">
+                    <span className="relative flex h-3.5 w-3.5 mt-0.5 sm:mt-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500"></span>
+                    </span>
+                    <div>
+                      <h4 className="font-bold text-xs sm:text-sm text-emerald-950">Webhook Receiver Service is Active &amp; Ready</h4>
+                      <p className="text-[11px] text-emerald-700 mt-0.5">Listening for real-time lead onboarding data from external CRMs &amp; web apps</p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-slate-500">
-                    Send in headers as either <code className="bg-slate-100 px-1 py-0.5 rounded font-mono">X-API-Key: sunset_lead_secret_key_2026</code> or <code className="bg-slate-100 px-1 py-0.5 rounded font-mono">Authorization: Bearer sunset_lead_secret_key_2026</code>.
-                  </p>
-                </div>
-
-                {/* Status indicator */}
-                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span className="font-bold text-emerald-950">Webhook Receiver Service is Active &amp; Ready</span>
-                  </div>
-                  <Link href="/cr/leads">
-                    <Button variant="primary" size="sm" className="bg-[#008751] hover:bg-[#006B3E] text-white">
-                      View Onboarded Leads Queue
+                  <Link href="/cr/leads" className="w-full sm:w-auto">
+                    <Button variant="primary" size="sm" className="w-full sm:w-auto justify-center bg-[#008751] hover:bg-[#006B3E] text-white flex items-center gap-1.5 shadow-xs py-2 px-4 text-xs font-semibold">
+                      <span>View Onboarded Leads Queue</span>
+                      <Icons.ArrowRight className="w-3.5 h-3.5" />
                     </Button>
                   </Link>
                 </div>
+
+                {/* Main Webhook Configuration Card */}
+                <Card
+                  title="Webhook API Integration (External Lead Onboarding)"
+                  subtitle="Use this webhook URL and secret key in your external web app or sales CRM to automatically sync onboarded leads into Sunset Customer Platform."
+                >
+                  <div className="space-y-6 text-xs">
+                    {/* Endpoint URL Field */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white font-mono text-[10px] font-bold">POST</span>
+                          <span>Target Webhook URL (POST Endpoint)</span>
+                        </label>
+                        <span className="text-[10px] font-semibold text-slate-500">HTTPS Inbound</span>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <div className="flex-1 bg-slate-900 rounded-xl p-3 border border-slate-800 text-emerald-400 font-mono text-xs sm:text-sm break-all select-all flex items-center justify-between gap-2">
+                          <span className="font-semibold break-all">{webhookUrl}</span>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            navigator.clipboard.writeText(webhookUrl);
+                            setCopiedUrl(true);
+                            setStatusMsg({ type: 'success', text: 'Webhook URL copied to clipboard!' });
+                            setTimeout(() => setCopiedUrl(false), 2000);
+                          }}
+                          className="w-full sm:w-auto flex items-center justify-center gap-1.5 py-2.5 sm:py-3 px-4 font-semibold text-xs border-slate-300 hover:bg-slate-100 shrink-0"
+                        >
+                          {copiedUrl ? <Icons.Check className="w-4 h-4 text-emerald-600" /> : <Icons.Copy className="w-4 h-4 text-slate-500" />}
+                          <span>{copiedUrl ? 'Copied URL!' : 'Copy Webhook URL'}</span>
+                        </Button>
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 leading-relaxed">
+                        When deploying on live domain, replace host with your live API domain (e.g. <code className="bg-slate-100 text-slate-700 px-1 py-0.5 rounded font-mono break-all font-semibold">https://portal.sunsetgroupbd.com/api/v1/leads/webhook</code>).
+                      </p>
+                    </div>
+
+                    {/* Secret Key Field */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                          <Icons.Lock className="w-3.5 h-3.5 text-amber-600" />
+                          <span>API Secret Key / Bearer Token</span>
+                        </label>
+                        <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                          Keep Confidential
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <div className="flex-1 flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl font-mono text-xs sm:text-sm text-slate-900 select-all overflow-hidden">
+                          <span className="font-bold text-emerald-800 truncate mr-2">
+                            {showSecretKey ? secretKey : '••••••••••••••••••••••••••••'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowSecretKey(!showSecretKey)}
+                            className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline px-1 py-0.5 shrink-0"
+                          >
+                            {showSecretKey ? 'Hide' : 'Reveal'}
+                          </button>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            navigator.clipboard.writeText(secretKey);
+                            setCopiedKey(true);
+                            setStatusMsg({ type: 'success', text: 'API Secret Key copied to clipboard!' });
+                            setTimeout(() => setCopiedKey(false), 2000);
+                          }}
+                          className="w-full sm:w-auto flex items-center justify-center gap-1.5 py-2.5 sm:py-3 px-4 font-semibold text-xs border-slate-300 hover:bg-slate-100 shrink-0"
+                        >
+                          {copiedKey ? <Icons.Check className="w-4 h-4 text-emerald-600" /> : <Icons.Copy className="w-4 h-4 text-slate-500" />}
+                          <span>{copiedKey ? 'Copied Key!' : 'Copy Secret Key'}</span>
+                        </Button>
+                      </div>
+
+                      <div className="text-[11px] text-slate-500 space-y-1">
+                        <p className="font-medium text-slate-600">Send in HTTP request headers as either:</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
+                          <div className="p-2.5 bg-slate-100/80 border border-slate-200 rounded-lg font-mono text-[11px] text-slate-700 break-all select-all">
+                            <span className="text-slate-500 font-semibold block text-[10px] uppercase font-sans">Option 1: API Key Header</span>
+                            <span className="text-emerald-700 font-semibold">X-API-Key:</span> {secretKey}
+                          </div>
+                          <div className="p-2.5 bg-slate-100/80 border border-slate-200 rounded-lg font-mono text-[11px] text-slate-700 break-all select-all">
+                            <span className="text-slate-500 font-semibold block text-[10px] uppercase font-sans">Option 2: Bearer Token</span>
+                            <span className="text-emerald-700 font-semibold">Authorization:</span> Bearer {secretKey}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Developer Integration Snippet */}
+                    <div className="space-y-2 pt-2 border-t border-slate-100">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                          Sample cURL &amp; JSON Payload (Quick Integration)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(curlSample);
+                            setCopiedCurl(true);
+                            setStatusMsg({ type: 'success', text: 'cURL command copied to clipboard!' });
+                            setTimeout(() => setCopiedCurl(false), 2000);
+                          }}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#008751] hover:text-[#006B3E] active:scale-95 transition-transform"
+                        >
+                          {copiedCurl ? <Icons.Check className="w-3.5 h-3.5 text-emerald-600" /> : <Icons.Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedCurl ? 'Copied cURL!' : 'Copy cURL Command'}</span>
+                        </button>
+                      </div>
+
+                      <div className="relative bg-slate-900 rounded-xl p-3.5 sm:p-4 text-slate-200 font-mono text-xs overflow-x-auto border border-slate-800 shadow-inner">
+                        <pre className="whitespace-pre overflow-x-auto text-[11px] sm:text-xs leading-relaxed text-emerald-300">
+                          {curlSample}
+                        </pre>
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Required fields: <span className="font-semibold text-slate-600">name</span>, <span className="font-semibold text-slate-600">phone</span>. Optional: <span className="text-slate-500">email, source, notes, owner, onboarded_by</span>.
+                      </p>
+                    </div>
+                  </div>
+                </Card>
               </div>
-            </Card>
-          </div>
+            );
+          })()
         ) : isEditRequestsTab ? (
           <div className="space-y-6">
             <Card className="p-4">
