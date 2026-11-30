@@ -11,6 +11,8 @@ import {
   InAppNotification,
   NotificationListResponse,
   PackagePricing,
+  PaymentLedgerSummary,
+  PaymentTransaction,
   TermsAndConditions,
   User,
 } from './types';
@@ -349,6 +351,24 @@ export const api = {
 
     getEditRequests: (id: string) =>
       request<ApplicationEditRequest[]>(`/applications/${id}/edit-requests`),
+
+    getPaymentLedger: (id: string) =>
+      request<PaymentLedgerSummary>(`/applications/${id}/payments`),
+
+    recordPayment: (id: string, formData: FormData) =>
+      request<PaymentTransaction>(`/applications/${id}/payments`, {
+        method: 'POST',
+        body: formData,
+      }),
+
+    verifyPayment: (id: string, transactionId: number | string, action: 'verify' | 'reject', rejectionReason?: string, notes?: string) =>
+      request<PaymentTransaction>(`/applications/${id}/payments/${transactionId}/verify`, {
+        method: 'POST',
+        body: JSON.stringify({ action, rejection_reason: rejectionReason, notes }),
+      }),
+
+    getPaymentQueue: (status?: string) =>
+      request<PaymentTransaction[]>(`/applications/payments/queue${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   },
 
   // CR Team

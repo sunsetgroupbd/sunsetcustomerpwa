@@ -16,6 +16,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Textarea } from '@/components/ui/Textarea';
 import { ApplicationReceiptModal } from '@/components/application-form/ApplicationReceiptModal';
 import { ProjectTransferModal } from '@/components/customer/ProjectTransferModal';
+import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
 
 interface PreviewDocState {
   id: string | number;
@@ -560,6 +561,9 @@ export default function CustomerApplicationDetailPage({
 
           {/* Right Column: Pricing & Banking */}
           <div className="space-y-6">
+            {/* Live Payment & EMI Ledger */}
+            <PaymentLedgerTracker applicationId={application.id} canRecordPayment={false} />
+
             <Card title="Ownership &amp; Payment Summary">
               <div className="space-y-3 text-xs">
                 <div className="flex justify-between py-1 border-b border-slate-100">

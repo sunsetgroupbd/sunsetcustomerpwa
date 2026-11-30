@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import List, Optional
+from pydantic import BaseModel, Field
+
+
+class PaymentTransactionCreate(BaseModel):
+    category: str = Field(default="installment", description="booking_money | down_payment | installment | one_time_full | other")
+    installment_number: Optional[int] = Field(default=None, description="Installment # (e.g. 1, 2, 3...)")
+    amount: float = Field(..., gt=0, description="Amount in BDT")
+    payment_method: str = Field(default="bank_transfer", description="bank_transfer | cheque | bkash | nagad | cash | pay_order")
+    bank_name: Optional[str] = None
+    branch_name: Optional[str] = None
+    transaction_reference: Optional[str] = None
+    company_bank_account: Optional[str] = None
+    payment_date: date = Field(default_factory=date.today)
+    notes: Optional[str] = None
+
+
+class PaymentTransactionVerifyRequest(BaseModel):
+    action: str = Field(..., description="'verify' or 'reject'")
+    rejection_reason: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class PaymentTransactionResponse(BaseModel):
+    id: int
+    application_id: int
+    recorded_by_id: Optional[int] = None
+    recorded_by_name: Optional[str] = None
+    verified_by_id: Optional[int] = None
+    verified_by_name: Optional[str] = None
+    category: str
+    installment_number: Optional[int] = None
+    amount: float
+    payment_method: str
+    bank_name: Optional[str] = None
+    branch_name: Optional[str] = None
+    transaction_reference: Optional[str] = None
+    company_bank_account: Optional[str] = None
+    payment_date: date
+    receipt_document_id: Optional[int] = None
+    receipt_url: Optional[str] = None
+    receipt_filename: Optional[str] = None
+    verification_status: str
+    accounts_verified_at: Optional[datetime] = None
+    rejection_reason: Optional[str] = None
+    notes: Optional[str] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class PaymentLedgerSummary(BaseModel):
+    total_price: float
+    total_paid: float
+    total_pending_verification: float
+    total_due: float
+    paid_percentage: float
+    payment_status: str
+    total_installments_count: Optional[int] = None
+    cleared_installments_count: int = 0
+    transactions: List[PaymentTransactionResponse] = []

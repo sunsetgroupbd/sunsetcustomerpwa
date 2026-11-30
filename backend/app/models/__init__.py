@@ -23,6 +23,11 @@ from app.models.terms import TermsAndConditions  # noqa: F401
 from app.models.audit import AuditLog  # noqa: F401
 from app.models.notification import Notification  # noqa: F401
 from app.models.incoming_lead import IncomingLead, LeadActivationStatus  # noqa: F401
+from app.models.payment_transaction import (  # noqa: F401
+    PaymentTransaction,
+    PaymentCategory,
+    PaymentTransactionStatus,
+)
 
 __all__ = [
     "User",
@@ -42,6 +47,9 @@ __all__ = [
     "BankDetail",
     "OwnershipDetail",
     "PaymentDetail",
+    "PaymentTransaction",
+    "PaymentCategory",
+    "PaymentTransactionStatus",
     "ApplicationRemark",
     "ApplicationStatusHistory",
     "CRAssignment",

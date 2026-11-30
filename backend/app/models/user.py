@@ -11,7 +11,7 @@ from sqlalchemy import (
     String,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from app.db.base import Base
 
@@ -37,6 +37,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     mobile: Mapped[str] = mapped_column(String(20), unique=True, nullable=False, index=True)
+    phone_number = synonym("mobile")
     email: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True, index=True)
     username: Mapped[str | None] = mapped_column(String(100), unique=True, nullable=True, index=True)
     employee_id: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)

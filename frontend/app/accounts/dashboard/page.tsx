@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
 import { NotificationBell } from '@/components/layout/NotificationBell';
+import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
 
 type AccountsTab = 'pending' | 'verified' | 'correction_required' | 'all';
 
@@ -541,6 +542,13 @@ function AccountsDashboardContent() {
                 </div>
               </div>
             </div>
+
+            {/* Live Payment & Installment Ledger with 1-Click Verification */}
+            <PaymentLedgerTracker
+              applicationId={selectedApp.id}
+              canVerifyPayment={true}
+              onPaymentUpdated={loadData}
+            />
 
             {/* Money Receipt Visual Preview */}
             <div className="border border-slate-200 rounded-xl p-3.5 sm:p-4 bg-white shadow-xs">

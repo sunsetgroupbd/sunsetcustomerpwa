@@ -166,6 +166,44 @@ export interface PaymentDetail {
   bank_name?: string | null;
 }
 
+export interface PaymentTransaction {
+  id: number;
+  application_id: number;
+  recorded_by_id?: number | null;
+  recorded_by_name?: string | null;
+  verified_by_id?: number | null;
+  verified_by_name?: string | null;
+  category: 'booking_money' | 'down_payment' | 'installment' | 'one_time_full' | 'other' | string;
+  installment_number?: number | null;
+  amount: number;
+  payment_method: string;
+  bank_name?: string | null;
+  branch_name?: string | null;
+  transaction_reference?: string | null;
+  company_bank_account?: string | null;
+  payment_date: string;
+  receipt_document_id?: number | null;
+  receipt_url?: string | null;
+  receipt_filename?: string | null;
+  verification_status: 'pending_verification' | 'verified' | 'rejected' | string;
+  accounts_verified_at?: string | null;
+  rejection_reason?: string | null;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface PaymentLedgerSummary {
+  total_price: number;
+  total_paid: number;
+  total_pending_verification: number;
+  total_due: number;
+  paid_percentage: number;
+  payment_status: string;
+  total_installments_count?: number | null;
+  cleared_installments_count: number;
+  transactions: PaymentTransaction[];
+}
+
 export interface ApplicationDocument {
   id: string;
   application_id: string;

@@ -42,7 +42,12 @@ from app.schemas.application import (
     ApplicationTrackStatus,
 )
 from app.schemas.document import DocumentVerifyRequest
+from app.schemas.payment_transaction import (
+    PaymentTransactionCreate,
+    PaymentTransactionVerifyRequest,
+)
 from app.services.application_service import ApplicationService
+from app.services.payment_transaction_service import PaymentTransactionService
 from app.services.document_service import DocumentService
 
 logger = logging.getLogger(__name__)
@@ -765,4 +770,159 @@ async def get_remarks(
         raise
     except Exception as exc:
         logger.error("Failed to retrieve remarks for application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+# ---------------------------------------------------------------------------
+# Payment Transactions & Ledger Routes
+# ---------------------------------------------------------------------------
+
+@router.get(
+    "/payments/queue",
+    status_code=status.HTTP_200_OK,
+    summary="Get all payment transactions queue (Accounts / Admin)",
+)
+async def get_payment_queue(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    limit: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["accounts", "admin", "subadmin"])),
+):
+    """
+    Retrieve all payment transactions across applications for Accounts clearance.
+    """
+    try:
+        service = PaymentTransactionService(db)
+        txs = service.list_all_transactions(status=status_filter, limit=limit)
+        return success_response(data=txs, message="Payment queue retrieved successfully.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to retrieve payment queue: %s", exc, exc_info=True)
+        raise
+
+
+@router.get(
+    "/{application_id}/payments",
+    status_code=status.HTTP_200_OK,
+    summary="Get payment ledger summary and history for an application",
+)
+async def get_payment_ledger(
+    application_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_active_user),
+):
+    """
+    Get full payment ledger, total paid, remaining dues, and all recorded transactions.
+    """
+    try:
+        service = PaymentTransactionService(db)
+        ledger = service.get_ledger(application_id, current_user)
+        return success_response(data=ledger, message="Payment ledger retrieved successfully.")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to get payment ledger for application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+@router.post(
+    "/{application_id}/payments",
+    status_code=status.HTTP_201_CREATED,
+    summary="Record a payment / installment transaction (CR / Sales / Admin)",
+)
+async def record_payment(
+    application_id: int,
+    category: str = Form("installment"),
+    installment_number: Optional[int] = Form(None),
+    amount: float = Form(...),
+    payment_method: str = Form("bank_transfer"),
+    bank_name: Optional[str] = Form(None),
+    branch_name: Optional[str] = Form(None),
+    transaction_reference: Optional[str] = Form(None),
+    company_bank_account: Optional[str] = Form(None),
+    payment_date: Optional[str] = Form(None),
+    notes: Optional[str] = Form(None),
+    receipt_file: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["cr", "sales", "admin", "subadmin"])),
+):
+    """
+    Record payment or installment entry, with optional receipt attachment.
+    """
+    try:
+        from datetime import date as dt_date
+        p_date = dt_date.today()
+        if payment_date and payment_date.strip():
+            try:
+                p_date = datetime.strptime(payment_date.strip()[:10], "%Y-%m-%d").date()
+            except Exception:
+                p_date = dt_date.today()
+
+        data = PaymentTransactionCreate(
+            category=category,
+            installment_number=installment_number,
+            amount=amount,
+            payment_method=payment_method,
+            bank_name=bank_name,
+            branch_name=branch_name,
+            transaction_reference=transaction_reference,
+            company_bank_account=company_bank_account,
+            payment_date=p_date,
+            notes=notes,
+        )
+
+        service = PaymentTransactionService(db)
+        tx = await service.record_payment(
+            application_id=application_id,
+            data=data,
+            user=current_user,
+            receipt_file=receipt_file,
+        )
+        return success_response(
+            data=tx,
+            message="Payment recorded successfully and queued for Accounts verification.",
+            status_code=status.HTTP_201_CREATED,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to record payment for application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+@router.post(
+    "/{application_id}/payments/{transaction_id}/verify",
+    status_code=status.HTTP_200_OK,
+    summary="Verify or reject a payment transaction (Accounts / Admin)",
+)
+async def verify_payment(
+    application_id: int,
+    transaction_id: int,
+    payload: PaymentTransactionVerifyRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["accounts", "admin", "subadmin"])),
+):
+    """
+    Accounts department verifies or rejects an individual payment transaction.
+    """
+    try:
+        service = PaymentTransactionService(db)
+        tx = service.verify_transaction(
+            application_id=application_id,
+            transaction_id=transaction_id,
+            action=payload.action,
+            user=current_user,
+            rejection_reason=payload.rejection_reason,
+            notes=payload.notes,
+        )
+        action_msg = "approved and cleared" if payload.action.lower() == "verify" else "rejected"
+        return success_response(
+            data=tx,
+            message=f"Payment transaction {transaction_id} {action_msg}.",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to verify payment transaction %s for application %s: %s", transaction_id, application_id, exc, exc_info=True)
         raise

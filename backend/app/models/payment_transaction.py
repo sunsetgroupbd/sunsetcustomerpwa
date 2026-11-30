@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import enum
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Optional
+
+from sqlalchemy import (
+    Date,
+    DateTime,
+    Enum as SAEnum,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.models.application import Application
+    from app.models.document import Document
+    from app.models.user import User
+
+
+class PaymentCategory(str, enum.Enum):
+    BOOKING_MONEY = "booking_money"
+    DOWN_PAYMENT = "down_payment"
+    INSTALLMENT = "installment"
+    ONE_TIME_FULL = "one_time_full"
+    OTHER = "other"
+
+
+class PaymentTransactionStatus(str, enum.Enum):
+    PENDING_VERIFICATION = "pending_verification"
+    VERIFIED = "verified"
+    REJECTED = "rejected"
+
+
+class PaymentTransaction(Base):
+    __tablename__ = "payment_transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    application_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("applications.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    recorded_by_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    verified_by_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+
+    category: Mapped[PaymentCategory] = mapped_column(
+        SAEnum(PaymentCategory, name="paymentcategory", native_enum=False),
+        nullable=False,
+        default=PaymentCategory.INSTALLMENT,
+    )
+    installment_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    amount: Mapped[Numeric] = mapped_column(Numeric(12, 2), nullable=False)  # type: ignore[type-arg]
+    payment_method: Mapped[str] = mapped_column(String(50), nullable=False, default="bank_transfer")
+    
+    # Banking / Reference Details
+    bank_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    branch_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    transaction_reference: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    company_bank_account: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    payment_date: Mapped[date] = mapped_column(Date, nullable=False, default=date.today)
+
+    # Document (Money Receipt / Bank Deposit Slip)
+    receipt_document_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+
+    # Accounts Verification
+    verification_status: Mapped[PaymentTransactionStatus] = mapped_column(
+        SAEnum(PaymentTransactionStatus, name="paymenttransactionstatus", native_enum=False),
+        nullable=False,
+        default=PaymentTransactionStatus.PENDING_VERIFICATION,
+        index=True,
+    )
+    accounts_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), onupdate=func.now(), nullable=True
+    )
+
+    # Relationships
+    application: Mapped[Application] = relationship("Application", back_populates="payment_transactions")
+    recorded_by: Mapped[Optional[User]] = relationship("User", foreign_keys=[recorded_by_id])
+    verified_by: Mapped[Optional[User]] = relationship("User", foreign_keys=[verified_by_id])
+    receipt_document: Mapped[Optional[Document]] = relationship("Document", foreign_keys=[receipt_document_id])

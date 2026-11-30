@@ -17,6 +17,7 @@ import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
 import { openSmsWithCredentials } from '@/lib/sms';
 import { ApplicationReceiptModal } from '@/components/application-form/ApplicationReceiptModal';
+import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
 
 interface PreviewDocState {
   id: string | number;
@@ -894,8 +895,15 @@ export default function CrApplicationDetailPage({
               </div>
             </Card>
 
-            {/* 4. Financial & Payment Breakdown */}
-            <Card title="Financial Breakdown" subtitle="Pricing, down payment, and installment terms">
+            {/* 4. Payment & EMI Installment Ledger Tracker */}
+            <PaymentLedgerTracker
+              applicationId={application.id}
+              canRecordPayment={true}
+              onPaymentUpdated={loadData}
+            />
+
+            {/* 5. Financial & Payment Terms */}
+            <Card title="Contract Payment Terms" subtitle="Initial pricing agreement and installment plan">
               <div className="space-y-3 text-xs">
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">Package Type</span>

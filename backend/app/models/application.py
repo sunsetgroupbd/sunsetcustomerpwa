@@ -200,6 +200,12 @@ class Application(Base):
         foreign_keys="CRAssignment.application_id",
         cascade="all, delete-orphan",
     )
+    payment_transactions: Mapped[list["PaymentTransaction"]] = sa_relationship(
+        "PaymentTransaction",
+        back_populates="application",
+        cascade="all, delete-orphan",
+        order_by="PaymentTransaction.payment_date.desc(), PaymentTransaction.id.desc()",
+    )
 
 
 class ApplicantInfo(Base):
