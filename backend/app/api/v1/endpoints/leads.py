@@ -136,8 +136,8 @@ def bulk_delete_incoming_leads(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role not in (UserRole.admin, UserRole.subadmin):
-        raise ForbiddenException(detail="Only Administrators can delete leads.")
+    if current_user.role != UserRole.admin:
+        raise ForbiddenException(detail="Only Super Administrators can delete leads.")
     service = IncomingLeadService(db)
     return service.bulk_delete_incoming_leads(req.lead_ids, current_user)
 
@@ -155,8 +155,8 @@ def delete_incoming_lead(
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
 ):
-    if current_user.role not in (UserRole.admin, UserRole.subadmin):
-        raise ForbiddenException(detail="Only Administrators can delete leads.")
+    if current_user.role != UserRole.admin:
+        raise ForbiddenException(detail="Only Super Administrators can delete leads.")
     service = IncomingLeadService(db)
     return service.delete_incoming_lead(lead_id, current_user)
 

@@ -138,8 +138,8 @@ export default function CrLeadsPage() {
     }
   };
 
-  // Role Checks
-  const isAdmin = user?.role === 'admin' || user?.role === 'subadmin';
+  // Role Checks - Exclusively Super Admin
+  const isAdmin = user?.role === 'admin';
 
   // Selection & Deletion Helpers (Admin Only)
   const deletableLeads = isAdmin ? leads : [];

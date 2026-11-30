@@ -447,8 +447,8 @@ class IncomingLeadService:
     # 4. Delete & Bulk Delete Incoming Leads (Admin Only)
     # -----------------------------------------------------------------------
     def delete_incoming_lead(self, lead_id: int, current_user: User) -> dict:
-        if current_user.role not in (UserRole.admin, UserRole.subadmin):
-            raise ForbiddenException("Only Administrators can delete incoming leads.")
+        if current_user.role != UserRole.admin:
+            raise ForbiddenException("Only Super Administrators can delete incoming leads.")
 
         lead = self.db.query(IncomingLead).filter(IncomingLead.id == lead_id).first()
         if not lead:
@@ -456,12 +456,12 @@ class IncomingLeadService:
 
         self.db.delete(lead)
         self.db.commit()
-        logger.info("Incoming lead #%s deleted by Admin #%s (%s)", lead_id, current_user.id, current_user.email)
+        logger.info("Incoming lead #%s deleted by Super Admin #%s (%s)", lead_id, current_user.id, current_user.email)
         return {"success": True, "message": f"Lead #{lead_id} deleted successfully."}
 
     def bulk_delete_incoming_leads(self, lead_ids: List[int], current_user: User) -> dict:
-        if current_user.role not in (UserRole.admin, UserRole.subadmin):
-            raise ForbiddenException("Only Administrators can delete incoming leads.")
+        if current_user.role != UserRole.admin:
+            raise ForbiddenException("Only Super Administrators can delete incoming leads.")
 
         if not lead_ids:
             return {"success": True, "deleted_count": 0, "message": "No leads selected."}
