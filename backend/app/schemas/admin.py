@@ -88,6 +88,10 @@ class UserUpdate(BaseModel):
     custom_role_name: str | None = None
 
 
+class BulkDeleteUsersRequest(BaseModel):
+    user_ids: list[int]
+
+
 class AuditLogResponse(BaseModel):
     id: int
     user_id: int | None

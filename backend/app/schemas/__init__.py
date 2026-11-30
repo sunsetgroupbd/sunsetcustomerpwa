@@ -4,7 +4,7 @@ app/schemas/__init__.py
 Exports all public schema classes for convenient importing.
 """
 
-from app.schemas.admin import AuditLogResponse, DashboardStats, UserCreate, UserUpdate
+from app.schemas.admin import AuditLogResponse, BulkDeleteUsersRequest, DashboardStats, UserCreate, UserUpdate
 from app.schemas.application import (
     ApplicantInfoCreate,
     ApplicantInfoResponse,

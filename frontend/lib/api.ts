@@ -456,6 +456,15 @@ export const api = {
       request<{ success: boolean; message: string }>(`/admin/users/${userId}`, {
         method: 'DELETE',
       }),
+    bulkDeleteUsers: (userIds: (string | number)[]) =>
+      request<{
+        success: boolean;
+        message: string;
+        data?: { deleted_count: number; deleted_users: any[] };
+      }>('/admin/users/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ user_ids: userIds.map(Number) }),
+      }),
     importSalesCsv: async (file?: File, csvText?: string) => {
       const formData = new FormData();
       if (file) formData.append('file', file);

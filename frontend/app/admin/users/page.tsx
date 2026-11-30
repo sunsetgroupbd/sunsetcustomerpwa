@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
@@ -60,6 +60,11 @@ export default function AdminUsersPage() {
   // Delete User Modal state
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Bulk Selection & Delete state
+  const [selectedUserIds, setSelectedUserIds] = useState<Set<number>>(new Set());
+  const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   const loadUsers = async () => {
     setIsLoading(true);
@@ -121,6 +126,52 @@ export default function AdminUsersPage() {
       setStatusMsg({ type: 'error', text: err.message || 'Failed to delete user.' });
     } finally {
       setIsDeleting(false);
+    }
+  };
+
+  const deletableUsers = useMemo(() => {
+    return users.filter((u) => u.role !== 'admin' && String(u.id) !== String(user?.id));
+  }, [users, user]);
+
+  const isAllSelected = deletableUsers.length > 0 && deletableUsers.every((u) => selectedUserIds.has(Number(u.id)));
+
+  const toggleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedUserIds(new Set());
+    } else {
+      setSelectedUserIds(new Set(deletableUsers.map((u) => Number(u.id))));
+    }
+  };
+
+  const toggleSelectUser = (id: number) => {
+    setSelectedUserIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleConfirmBulkDelete = async () => {
+    if (selectedUserIds.size === 0) return;
+    setIsBulkDeleting(true);
+    try {
+      const ids = Array.from(selectedUserIds);
+      const res = await api.admin.bulkDeleteUsers(ids);
+      setStatusMsg({
+        type: 'success',
+        text: res.message || `Successfully deleted ${ids.length} user accounts.`,
+      });
+      setSelectedUserIds(new Set());
+      setIsBulkDeleteModalOpen(false);
+      loadUsers();
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err.message || 'Failed to bulk delete users.' });
+    } finally {
+      setIsBulkDeleting(false);
     }
   };
 
@@ -302,6 +353,31 @@ export default function AdminUsersPage() {
         <Card
           title="User Directory"
           subtitle={users.length > 0 ? `Showing all ${users.length} registered accounts serial-wise` : 'Showing 0 registered accounts'}
+          action={
+            user?.role === 'admin' && deletableUsers.length > 0 ? (
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={toggleSelectAll}
+                  className="text-xs font-semibold"
+                >
+                  {isAllSelected ? 'Deselect All' : `Select All (${deletableUsers.length})`}
+                </Button>
+                {selectedUserIds.size > 0 && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setIsBulkDeleteModalOpen(true)}
+                    className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs"
+                  >
+                    <Icons.Trash className="w-3.5 h-3.5" />
+                    <span>Delete ({selectedUserIds.size})</span>
+                  </Button>
+                )}
+              </div>
+            ) : undefined
+          }
         >
           {isLoading ? (
             <div className="py-12 text-center text-xs text-slate-500">
@@ -317,7 +393,15 @@ export default function AdminUsersPage() {
                 {users.map((u, index) => (
                   <div key={u.id} className="py-3.5 block hover:bg-slate-50 transition-colors">
                     <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5">
+                        {user?.role === 'admin' && u.role !== 'admin' && String(u.id) !== String(user?.id) && (
+                          <input
+                            type="checkbox"
+                            checked={selectedUserIds.has(Number(u.id))}
+                            onChange={() => toggleSelectUser(Number(u.id))}
+                            className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer shrink-0"
+                          />
+                        )}
                         <span className="font-mono text-xs text-slate-400 font-semibold">#{index + 1}</span>
                         <div>
                           <span className="font-bold text-sm text-slate-900 block">{u.full_name}</span>
@@ -410,6 +494,17 @@ export default function AdminUsersPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
                   <tr>
+                    {user?.role === 'admin' && (
+                      <th className="py-3 px-3 text-center w-10">
+                        <input
+                          type="checkbox"
+                          checked={isAllSelected}
+                          onChange={toggleSelectAll}
+                          title="Select / Deselect All Deletable Users"
+                          className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                        />
+                      </th>
+                    )}
                     <th className="py-3 px-3 text-center w-12 font-mono">#</th>
                     <th className="py-3 px-4">Full Name</th>
                     <th className="py-3 px-4">Mobile Phone</th>
@@ -423,6 +518,17 @@ export default function AdminUsersPage() {
                 <tbody className="divide-y divide-slate-100">
                   {users.map((u, index) => (
                     <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
+                      {user?.role === 'admin' && (
+                        <td className="py-3 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedUserIds.has(Number(u.id))}
+                            onChange={() => toggleSelectUser(Number(u.id))}
+                            disabled={u.role === 'admin' || String(u.id) === String(user?.id)}
+                            className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed"
+                          />
+                        </td>
+                      )}
                       <td className="py-3 px-3 text-center font-mono text-slate-500 font-semibold">{index + 1}</td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-900">{u.full_name}</div>
@@ -865,6 +971,88 @@ export default function AdminUsersPage() {
             </div>
           </form>
         )}
+      </Modal>
+
+      {/* Floating Bulk Action Bar */}
+      {selectedUserIds.size > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 sm:gap-4 border border-slate-700 animate-in fade-in slide-in-from-bottom-4">
+          <div className="flex items-center gap-2 text-xs font-semibold whitespace-nowrap">
+            <span className="w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center font-bold text-[11px]">
+              {selectedUserIds.size}
+            </span>
+            <span>Selected</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedUserIds(new Set())}
+              className="text-xs text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap"
+            >
+              Clear
+            </button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => setIsBulkDeleteModalOpen(true)}
+              className="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl shadow-md whitespace-nowrap"
+            >
+              <Icons.Trash className="w-3.5 h-3.5" />
+              <span>Delete Selected ({selectedUserIds.size})</span>
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Delete Users Confirmation Modal */}
+      <Modal
+        isOpen={isBulkDeleteModalOpen}
+        onClose={() => {
+          if (!isBulkDeleting) setIsBulkDeleteModalOpen(false);
+        }}
+        title={`Bulk Delete ${selectedUserIds.size} Users`}
+        description="Permanently remove selected employee / user accounts."
+        maxWidth="sm"
+      >
+        <div className="space-y-4">
+          <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center shrink-0 mt-0.5">
+              <Icons.Trash className="w-5 h-5" />
+            </div>
+            <div className="text-xs text-rose-900 leading-relaxed space-y-1.5">
+              <p className="font-semibold text-rose-800">
+                Are you sure you want to permanently delete {selectedUserIds.size} selected accounts?
+              </p>
+              <p className="text-slate-600">
+                This will permanently purge their employee records, login credentials, and all associated permissions from the system.
+              </p>
+              <p className="text-[11px] text-rose-600 font-semibold">
+                This action is irreversible and cannot be undone.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsBulkDeleteModalOpen(false)}
+              disabled={isBulkDeleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={handleConfirmBulkDelete}
+              isLoading={isBulkDeleting}
+              className="bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs"
+            >
+              Yes, Delete {selectedUserIds.size} Accounts
+            </Button>
+          </div>
+        </div>
       </Modal>
     </DashboardShell>
   );

@@ -21,7 +21,7 @@ from app.models.application import (
     ApplicationStatus,
     ApplicantInfo,
 )
-from app.schemas.admin import UserCreate, UserUpdate
+from app.schemas.admin import BulkDeleteUsersRequest, UserCreate, UserUpdate
 from app.schemas.application import EditRequestReview
 from app.services.audit_service import AuditService
 from app.services.dashboard_service import DashboardService
@@ -286,32 +286,8 @@ async def update_user(
     return success_response(data=user, message="User updated successfully.")
 
 
-@router.delete(
-    "/users/{user_id}",
-    status_code=status.HTTP_200_OK,
-    summary="Delete user (Admin only)",
-)
-async def delete_user(
-    user_id: int,
-    db: Session = Depends(get_db),
-    admin_user: User = Depends(require_roles(["admin"])),
-):
-    """Delete a user account and cleanly cascade any related records."""
-    current_role = admin_user.role.value if hasattr(admin_user.role, "value") else str(admin_user.role)
-    if current_role != "admin":
-        from app.core.exceptions import ForbiddenException
-        raise ForbiddenException("Only full administrators can delete user accounts.")
-
-    if admin_user.id == user_id:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="You cannot delete your own admin account.",
-        )
-
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
-
+def _execute_user_purge(db: Session, user: User, admin_user: User) -> dict:
+    user_id = user.id
     deleted_mobile = user.mobile
     deleted_role = user.role.value if hasattr(user.role, "value") else str(user.role)
     deleted_name = user.full_name
@@ -369,6 +345,36 @@ async def delete_user(
     db.query(OTPVerification).filter(OTPVerification.user_id == user_id).delete(synchronize_session=False)
 
     db.delete(user)
+    return {"id": user_id, "name": deleted_name, "mobile": deleted_mobile, "role": deleted_role}
+
+
+@router.delete(
+    "/users/{user_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Delete user (Admin only)",
+)
+async def delete_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_roles(["admin"])),
+):
+    """Delete a user account and cleanly cascade any related records."""
+    current_role = admin_user.role.value if hasattr(admin_user.role, "value") else str(admin_user.role)
+    if current_role != "admin":
+        from app.core.exceptions import ForbiddenException
+        raise ForbiddenException("Only full administrators can delete user accounts.")
+
+    if admin_user.id == user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You cannot delete your own admin account.",
+        )
+
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    info = _execute_user_purge(db, user, admin_user)
     db.commit()
 
     audit = AuditService(db)
@@ -377,11 +383,65 @@ async def delete_user(
         action="admin.user_deleted",
         entity_type="user",
         entity_id=str(user_id),
-        metadata={"mobile": deleted_mobile, "name": deleted_name, "role": deleted_role},
+        metadata={"mobile": info["mobile"], "name": info["name"], "role": info["role"]},
     )
     db.commit()
 
-    return success_response(message=f"Account for {deleted_name} ({deleted_mobile}) was deleted successfully.")
+    return success_response(message=f"Account for {info['name']} ({info['mobile']}) was deleted successfully.")
+
+
+@router.post(
+    "/users/bulk-delete",
+    status_code=status.HTTP_200_OK,
+    summary="Bulk delete users (Admin only)",
+)
+async def bulk_delete_users(
+    payload: BulkDeleteUsersRequest,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_roles(["admin"])),
+):
+    """Bulk delete selected user accounts and cleanly cascade any related records."""
+    current_role = admin_user.role.value if hasattr(admin_user.role, "value") else str(admin_user.role)
+    if current_role != "admin":
+        from app.core.exceptions import ForbiddenException
+        raise ForbiddenException("Only full administrators can delete user accounts.")
+
+    # Never delete current admin account
+    target_ids = [uid for uid in payload.user_ids if uid != admin_user.id]
+    if not target_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No valid user accounts selected for deletion.",
+        )
+
+    users = db.query(User).filter(User.id.in_(target_ids)).all()
+    if not users:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="None of the selected users were found.",
+        )
+
+    deleted_list = []
+    for user in users:
+        info = _execute_user_purge(db, user, admin_user)
+        deleted_list.append(info)
+
+    db.commit()
+
+    audit = AuditService(db)
+    audit.log(
+        user_id=admin_user.id,
+        action="admin.users_bulk_deleted",
+        entity_type="user",
+        entity_id="bulk",
+        metadata={"deleted_count": len(deleted_list), "deleted_users": [u["id"] for u in deleted_list]},
+    )
+    db.commit()
+
+    return success_response(
+        data={"deleted_count": len(deleted_list), "deleted_users": deleted_list},
+        message=f"Successfully deleted {len(deleted_list)} user accounts.",
+    )
 
 
 # ---------------------------------------------------------------------------
