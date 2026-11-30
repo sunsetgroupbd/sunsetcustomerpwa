@@ -138,14 +138,16 @@ export default function CrLeadsPage() {
     }
   };
 
-  // Selection & Deletion Helpers
-  const deletableLeads = leads.filter(
-    (l) => l.activation_status === 'pending' || user?.role === 'admin' || user?.role === 'subadmin'
-  );
+  // Role Checks
+  const isAdmin = user?.role === 'admin' || user?.role === 'subadmin';
 
-  const isAllSelected = deletableLeads.length > 0 && deletableLeads.every((l) => selectedLeadIds.has(l.id));
+  // Selection & Deletion Helpers (Admin Only)
+  const deletableLeads = isAdmin ? leads : [];
+
+  const isAllSelected = isAdmin && deletableLeads.length > 0 && deletableLeads.every((l) => selectedLeadIds.has(l.id));
 
   const toggleSelectAll = () => {
+    if (!isAdmin) return;
     if (isAllSelected) {
       setSelectedLeadIds(new Set());
     } else {
@@ -154,6 +156,7 @@ export default function CrLeadsPage() {
   };
 
   const toggleSelectLead = (id: number) => {
+    if (!isAdmin) return;
     setSelectedLeadIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -314,7 +317,7 @@ export default function CrLeadsPage() {
           title="Onboarded Lead Roster"
           subtitle={leads.length > 0 ? `Showing ${leads.length} lead records` : 'No leads matching current criteria'}
           action={
-            selectedLeadIds.size > 0 ? (
+            isAdmin && selectedLeadIds.size > 0 ? (
               <Button
                 variant="primary"
                 size="sm"
@@ -341,18 +344,18 @@ export default function CrLeadsPage() {
               {/* Mobile View - Full Responsive Card Feed */}
               <div className="md:hidden divide-y divide-slate-100">
                 {leads.map((l, index) => {
-                  const canDelete = l.activation_status === 'pending' || user?.role === 'admin' || user?.role === 'subadmin';
                   return (
                     <div key={l.id} className="py-3.5 block hover:bg-slate-50 transition-colors">
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={selectedLeadIds.has(l.id)}
-                            onChange={() => toggleSelectLead(l.id)}
-                            disabled={!canDelete}
-                            className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-20 shrink-0"
-                          />
+                          {isAdmin && (
+                            <input
+                              type="checkbox"
+                              checked={selectedLeadIds.has(l.id)}
+                              onChange={() => toggleSelectLead(l.id)}
+                              className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer shrink-0"
+                            />
+                          )}
                           <span className="font-mono text-xs text-slate-400 font-semibold">#{index + 1}</span>
                           <div>
                             <div className="font-bold text-sm text-slate-900">{l.name}</div>
@@ -407,13 +410,13 @@ export default function CrLeadsPage() {
                           {new Date(l.created_at).toLocaleDateString()}
                         </span>
                         <div className="flex items-center gap-1.5">
-                          {canDelete && (
+                          {isAdmin && (
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => setDeletingLead(l)}
                               className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 text-xs px-2 py-1 h-7"
-                              title="Delete Lead"
+                              title="Delete Lead (Admin Only)"
                             >
                               <Icons.Trash className="w-3.5 h-3.5" />
                             </Button>
@@ -456,15 +459,17 @@ export default function CrLeadsPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
                   <tr>
-                    <th className="py-3 px-3 text-center w-10">
-                      <input
-                        type="checkbox"
-                        checked={isAllSelected}
-                        onChange={toggleSelectAll}
-                        className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
-                        title="Select All Pending Leads"
-                      />
-                    </th>
+                    {isAdmin && (
+                      <th className="py-3 px-3 text-center w-10">
+                        <input
+                          type="checkbox"
+                          checked={isAllSelected}
+                          onChange={toggleSelectAll}
+                          className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                          title="Select All Leads"
+                        />
+                      </th>
+                    )}
                     <th className="py-3 px-2 text-center w-10 font-mono">#</th>
                     <th className="py-3 px-4">Lead Particulars</th>
                     <th className="py-3 px-4">Phone / Contact</th>
@@ -477,18 +482,18 @@ export default function CrLeadsPage() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {leads.map((l, index) => {
-                    const canDelete = l.activation_status === 'pending' || user?.role === 'admin' || user?.role === 'subadmin';
                     return (
-                      <tr key={l.id} className={`hover:bg-slate-50/80 transition-colors ${selectedLeadIds.has(l.id) ? 'bg-rose-50/40' : ''}`}>
-                        <td className="py-3 px-3 text-center">
-                          <input
-                            type="checkbox"
-                            checked={selectedLeadIds.has(l.id)}
-                            onChange={() => toggleSelectLead(l.id)}
-                            disabled={!canDelete}
-                            className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer disabled:opacity-20 disabled:cursor-not-allowed"
-                          />
-                        </td>
+                      <tr key={l.id} className={`hover:bg-slate-50/80 transition-colors ${isAdmin && selectedLeadIds.has(l.id) ? 'bg-rose-50/40' : ''}`}>
+                        {isAdmin && (
+                          <td className="py-3 px-3 text-center">
+                            <input
+                              type="checkbox"
+                              checked={selectedLeadIds.has(l.id)}
+                              onChange={() => toggleSelectLead(l.id)}
+                              className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer"
+                            />
+                          </td>
+                        )}
                         <td className="py-3 px-2 text-center font-mono text-slate-500 font-semibold">{index + 1}</td>
                         <td className="py-3 px-4">
                           <div className="font-bold text-slate-900">{l.name}</div>
@@ -540,13 +545,13 @@ export default function CrLeadsPage() {
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {canDelete && (
+                            {isAdmin && (
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setDeletingLead(l)}
                                 className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2 py-1 h-7"
-                                title="Delete Lead"
+                                title="Delete Lead (Admin Only)"
                               >
                                 <Icons.Trash className="w-3.5 h-3.5" />
                               </Button>
@@ -765,8 +770,8 @@ export default function CrLeadsPage() {
         )}
       </Modal>
 
-      {/* Floating Bulk Action Bar */}
-      {selectedLeadIds.size > 0 && (
+      {/* Floating Bulk Action Bar (Admin Only) */}
+      {isAdmin && selectedLeadIds.size > 0 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 sm:gap-4 border border-slate-700 animate-in fade-in slide-in-from-bottom-4">
           <div className="flex items-center gap-2 text-xs font-semibold whitespace-nowrap">
             <span className="w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center font-bold text-[11px]">

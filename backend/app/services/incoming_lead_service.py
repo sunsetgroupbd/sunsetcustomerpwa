@@ -444,36 +444,33 @@ class IncomingLeadService:
         )
 
     # -----------------------------------------------------------------------
-    # 4. Delete & Bulk Delete Incoming Leads
+    # 4. Delete & Bulk Delete Incoming Leads (Admin Only)
     # -----------------------------------------------------------------------
     def delete_incoming_lead(self, lead_id: int, current_user: User) -> dict:
+        if current_user.role not in (UserRole.admin, UserRole.subadmin):
+            raise ForbiddenException("Only Administrators can delete incoming leads.")
+
         lead = self.db.query(IncomingLead).filter(IncomingLead.id == lead_id).first()
         if not lead:
             raise NotFoundException(f"Lead #{lead_id} not found.")
 
-        # If already activated, only admin/subadmin can delete
-        if lead.activation_status == LeadActivationStatus.activated and current_user.role not in (UserRole.admin, UserRole.subadmin):
-            raise ForbiddenException("Activated leads cannot be deleted by CR officers. Please contact an Administrator.")
-
         self.db.delete(lead)
         self.db.commit()
-        logger.info("Incoming lead #%s deleted by User #%s (%s)", lead_id, current_user.id, current_user.email)
+        logger.info("Incoming lead #%s deleted by Admin #%s (%s)", lead_id, current_user.id, current_user.email)
         return {"success": True, "message": f"Lead #{lead_id} deleted successfully."}
 
     def bulk_delete_incoming_leads(self, lead_ids: List[int], current_user: User) -> dict:
+        if current_user.role not in (UserRole.admin, UserRole.subadmin):
+            raise ForbiddenException("Only Administrators can delete incoming leads.")
+
         if not lead_ids:
             return {"success": True, "deleted_count": 0, "message": "No leads selected."}
 
-        query = self.db.query(IncomingLead).filter(IncomingLead.id.in_(lead_ids))
-        if current_user.role not in (UserRole.admin, UserRole.subadmin):
-            # CR can only delete pending leads
-            query = query.filter(IncomingLead.activation_status == LeadActivationStatus.pending)
-
-        leads = query.all()
+        leads = self.db.query(IncomingLead).filter(IncomingLead.id.in_(lead_ids)).all()
         count = len(leads)
         for lead in leads:
             self.db.delete(lead)
         self.db.commit()
-        logger.info("Bulk deleted %s incoming leads by User #%s (%s)", count, current_user.id, current_user.email)
+        logger.info("Bulk deleted %s incoming leads by Admin #%s (%s)", count, current_user.id, current_user.email)
         return {"success": True, "deleted_count": count, "message": f"{count} lead(s) deleted successfully."}
 
