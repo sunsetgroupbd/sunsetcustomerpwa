@@ -192,6 +192,83 @@ export default function CrDashboardPage() {
           </button>
         </div>
 
+        {/* Mobile App Segmented Tab Bar */}
+        <div className="w-full overflow-x-auto no-scrollbar py-0.5">
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl min-w-max">
+            <button
+              type="button"
+              onClick={() => setActiveTab('all')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                activeTab === 'all'
+                  ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-300 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <Icons.Layers className={`w-3.5 h-3.5 ${activeTab === 'all' ? 'text-slate-800' : 'text-slate-400'}`} />
+              <span>All</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                activeTab === 'all' ? 'bg-slate-200 text-slate-900' : 'bg-slate-200/80 text-slate-600'
+              }`}>
+                {applications.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('pending_sales')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                activeTab === 'pending_sales'
+                  ? 'bg-white text-amber-950 shadow-xs ring-1 ring-amber-400/30 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${activeTab === 'pending_sales' ? 'bg-amber-500 animate-pulse' : 'bg-amber-400'}`} />
+              <span>Pending</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                activeTab === 'pending_sales' ? 'bg-amber-100 text-amber-900' : 'bg-slate-200/80 text-slate-600'
+              }`}>
+                {pendingCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('submitted')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                activeTab === 'submitted'
+                  ? 'bg-white text-blue-950 shadow-xs ring-1 ring-blue-400/30 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <Icons.FileText className={`w-3.5 h-3.5 ${activeTab === 'submitted' ? 'text-blue-600' : 'text-slate-400'}`} />
+              <span>Submitted</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                activeTab === 'submitted' ? 'bg-blue-100 text-blue-900' : 'bg-slate-200/80 text-slate-600'
+              }`}>
+                {submittedCount}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('approved')}
+              className={`flex items-center gap-1.5 px-3.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                activeTab === 'approved'
+                  ? 'bg-white text-emerald-950 shadow-xs ring-1 ring-emerald-400/30 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <Icons.CheckCircle className={`w-3.5 h-3.5 ${activeTab === 'approved' ? 'text-emerald-600' : 'text-slate-400'}`} />
+              <span>Approved</span>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                activeTab === 'approved' ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200/80 text-slate-600'
+              }`}>
+                {approvedCount}
+              </span>
+            </button>
+          </div>
+        </div>
+
         {/* Customer Phone Search & Division Filter */}
         <Card className="p-4">
           <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-3">

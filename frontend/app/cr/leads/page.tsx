@@ -166,41 +166,61 @@ export default function CrLeadsPage() {
               </Button>
             </form>
 
-            {/* Filter Tabs */}
-            <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-lg">
-              <button
-                type="button"
-                onClick={() => setStatusFilter('pending')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                  statusFilter === 'pending'
-                    ? 'bg-white text-amber-800 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Pending Activation
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('activated')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                  statusFilter === 'activated'
-                    ? 'bg-white text-emerald-800 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Activated
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('all')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                  statusFilter === 'all'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                All Leads
-              </button>
+            {/* Modern Native-App Segmented Filter Tabs */}
+            <div className="w-full md:w-auto overflow-x-auto no-scrollbar py-0.5">
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl min-w-max md:min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('pending')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 md:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                    statusFilter === 'pending'
+                      ? 'bg-white text-amber-900 shadow-xs ring-1 ring-amber-400/30 font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  }`}
+                >
+                  <Icons.Clock className={`w-3.5 h-3.5 ${statusFilter === 'pending' ? 'text-amber-600' : 'text-slate-400'}`} />
+                  <span>Pending Activation</span>
+                  {statusFilter === 'pending' && leads.length > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                      {leads.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('activated')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 md:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                    statusFilter === 'activated'
+                      ? 'bg-white text-emerald-900 shadow-xs ring-1 ring-emerald-400/30 font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  }`}
+                >
+                  <Icons.CheckCircle className={`w-3.5 h-3.5 ${statusFilter === 'activated' ? 'text-emerald-600' : 'text-slate-400'}`} />
+                  <span>Activated</span>
+                  {statusFilter === 'activated' && leads.length > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                      {leads.length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 md:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                    statusFilter === 'all'
+                      ? 'bg-white text-slate-950 shadow-xs ring-1 ring-slate-300 font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  }`}
+                >
+                  <Icons.Users className={`w-3.5 h-3.5 ${statusFilter === 'all' ? 'text-slate-700' : 'text-slate-400'}`} />
+                  <span>All Leads</span>
+                  {statusFilter === 'all' && leads.length > 0 && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-slate-200 text-slate-800">
+                      {leads.length}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </Card>

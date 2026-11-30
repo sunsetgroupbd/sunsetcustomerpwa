@@ -424,30 +424,44 @@ Investor Portal: ${window.location.origin}/login`;
               </Button>
             </form>
 
-            {/* View Mode Switcher */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveTab('applications')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                  activeTab === 'applications'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Applications ({applications.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('leads')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                  activeTab === 'leads'
-                    ? 'bg-white text-[#008751] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                My Onboarded Leads ({onboardedLeads.length})
-              </button>
+            {/* Native-App Segmented View Mode Switcher */}
+            <div className="w-full md:w-auto overflow-x-auto no-scrollbar py-0.5">
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl w-full sm:w-auto min-w-max sm:min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('applications')}
+                  className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                    activeTab === 'applications'
+                      ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-300/80 font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  }`}
+                >
+                  <Icons.FileText className={`w-3.5 h-3.5 ${activeTab === 'applications' ? 'text-[#008751]' : 'text-slate-400'}`} />
+                  <span>Applications</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                    activeTab === 'applications' ? 'bg-[#008751]/10 text-[#008751]' : 'bg-slate-200 text-slate-700'
+                  }`}>
+                    {applications.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('leads')}
+                  className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                    activeTab === 'leads'
+                      ? 'bg-white text-[#008751] shadow-xs ring-1 ring-[#008751]/30 font-bold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                  }`}
+                >
+                  <Icons.Users className={`w-3.5 h-3.5 ${activeTab === 'leads' ? 'text-[#008751]' : 'text-slate-400'}`} />
+                  <span>My Leads</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                    activeTab === 'leads' ? 'bg-[#008751]/10 text-[#008751]' : 'bg-slate-200 text-slate-700'
+                  }`}>
+                    {onboardedLeads.length}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         </Card>

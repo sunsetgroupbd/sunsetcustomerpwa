@@ -879,6 +879,35 @@ function AdminDashboardContent() {
               </form>
             </Card>
 
+            {/* Quick Status Filter Pills (Native App Mode) */}
+            <div className="w-full overflow-x-auto no-scrollbar py-0.5">
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 border border-slate-200/80 rounded-xl min-w-max">
+                {[
+                  { id: '', label: 'All Statuses' },
+                  { id: 'submitted', label: 'Submitted' },
+                  { id: 'under_review', label: 'Under Review' },
+                  { id: 'action_required', label: 'Action Required' },
+                  { id: 'approved', label: 'Approved' },
+                  { id: 'rejected', label: 'Rejected' },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter(st.id);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-[0.98] ${
+                      statusFilter === st.id
+                        ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-300 font-bold'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Applications Table */}
             <Card
               title="All Registered Applications"
