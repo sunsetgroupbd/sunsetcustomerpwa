@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { Application, Business } from '@/lib/types';
@@ -18,16 +18,47 @@ import { NotificationBell } from '@/components/layout/NotificationBell';
 
 type AccountsTab = 'pending' | 'verified' | 'correction_required' | 'all';
 
-export default function AccountsDashboardPage() {
+function AccountsDashboardContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const tabParam = searchParams ? searchParams.get('tab') : null;
   const { user, isLoading: authLoading } = useAuth();
 
   const [applications, setApplications] = useState<Application[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState<AccountsTab>('pending');
+  const [activeTab, setActiveTab] = useState<AccountsTab>(() => {
+    if (tabParam === 'all') return 'all';
+    if (tabParam === 'verified') return 'verified';
+    if (tabParam === 'correction_required') return 'correction_required';
+    return 'pending';
+  });
   const [selectedDivision, setSelectedDivision] = useState('');
+
+  // Keep activeTab in sync with URL searchParams (e.g. when clicking top nav "All Applications" / ?tab=all)
+  useEffect(() => {
+    if (tabParam === 'all') {
+      setActiveTab('all');
+    } else if (tabParam === 'verified') {
+      setActiveTab('verified');
+    } else if (tabParam === 'correction_required') {
+      setActiveTab('correction_required');
+    } else if (!tabParam) {
+      setActiveTab('pending');
+    }
+  }, [tabParam]);
+
+  const handleTabChange = (tab: AccountsTab) => {
+    setActiveTab(tab);
+    if (tab === 'all') {
+      router.push('/accounts/dashboard?tab=all');
+    } else if (tab === 'pending') {
+      router.push('/accounts/dashboard');
+    } else {
+      router.push(`/accounts/dashboard?tab=${tab}`);
+    }
+  };
 
   // Receipt Verification & Inspection modal
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
@@ -160,6 +191,34 @@ export default function AccountsDashboardPage() {
     return `${backendBase}${rawUrl.startsWith('/') ? '' : '/'}${rawUrl}`;
   };
 
+  const cardTitle = useMemo(() => {
+    switch (activeTab) {
+      case 'all':
+        return 'All Applications Master Directory';
+      case 'verified':
+        return 'Accounts-Cleared Applications';
+      case 'correction_required':
+        return 'Payment Correction Required Applications';
+      case 'pending':
+      default:
+        return 'Applications for Payment Verification';
+    }
+  }, [activeTab]);
+
+  const cardSubtitle = useMemo(() => {
+    switch (activeTab) {
+      case 'all':
+        return 'Browsing all submitted, cleared, and under-review applications across divisions';
+      case 'verified':
+        return 'Applications with verified money receipts cleared for Admin sign-off';
+      case 'correction_required':
+        return 'Applications returned to CR officers due to receipt discrepancies';
+      case 'pending':
+      default:
+        return 'Tap on any card to review money receipt & grant clearance';
+    }
+  }, [activeTab]);
+
   const filteredApps = useMemo(() => {
     return applications.filter((app) => {
       const st = (app.status || '').toLowerCase();
@@ -194,7 +253,7 @@ export default function AccountsDashboardPage() {
         {/* KPI Summary Cards - Mobile scroll / Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div
-            onClick={() => setActiveTab('pending')}
+            onClick={() => handleTabChange('pending')}
             className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
               activeTab === 'pending' ? 'bg-amber-50 border-amber-300 shadow-xs ring-1 ring-amber-300' : 'bg-white border-slate-200 hover:border-slate-300'
             }`}
@@ -210,7 +269,7 @@ export default function AccountsDashboardPage() {
           </div>
 
           <div
-            onClick={() => setActiveTab('verified')}
+            onClick={() => handleTabChange('verified')}
             className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
               activeTab === 'verified' ? 'bg-emerald-50 border-emerald-300 shadow-xs ring-1 ring-emerald-300' : 'bg-white border-slate-200 hover:border-slate-300'
             }`}
@@ -226,7 +285,7 @@ export default function AccountsDashboardPage() {
           </div>
 
           <div
-            onClick={() => setActiveTab('correction_required')}
+            onClick={() => handleTabChange('correction_required')}
             className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
               activeTab === 'correction_required' ? 'bg-rose-50 border-rose-300 shadow-xs ring-1 ring-rose-300' : 'bg-white border-slate-200 hover:border-slate-300'
             }`}
@@ -242,7 +301,7 @@ export default function AccountsDashboardPage() {
           </div>
 
           <div
-            onClick={() => setActiveTab('all')}
+            onClick={() => handleTabChange('all')}
             className={`p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-all ${
               activeTab === 'all' ? 'bg-blue-50 border-blue-300 shadow-xs ring-1 ring-blue-300' : 'bg-white border-slate-200 hover:border-slate-300'
             }`}
@@ -295,7 +354,7 @@ export default function AccountsDashboardPage() {
         </div>
 
         {/* Mobile App Cards View (< md) + Desktop Table (>= md) */}
-        <Card title="Applications for Payment Verification" subtitle="Tap on any card to review money receipt & grant clearance">
+        <Card title={cardTitle} subtitle={cardSubtitle}>
           {isLoading ? (
             <div className="py-12 text-center text-xs text-slate-500">Loading queue...</div>
           ) : filteredApps.length === 0 ? (
@@ -615,5 +674,19 @@ export default function AccountsDashboardPage() {
         </div>
       </Modal>
     </DashboardShell>
+  );
+}
+
+export default function AccountsDashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+          <Icons.Spinner className="w-8 h-8 text-[#008751]" />
+        </div>
+      }
+    >
+      <AccountsDashboardContent />
+    </Suspense>
   );
 }
