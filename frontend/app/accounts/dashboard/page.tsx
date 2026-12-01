@@ -586,6 +586,7 @@ function AccountsDashboardContent() {
         onClose={() => setSelectedApp(null)}
         title={`Accounts Review: Application #${selectedApp?.application_number || selectedApp?.reference_number}`}
         description="Inspect uploaded Money Receipt / Payment Proof and verify payment before final approval."
+        maxWidth="4xl"
       >
         {selectedApp && (
           <div className="space-y-4 text-xs">
@@ -620,72 +621,77 @@ function AccountsDashboardContent() {
               </div>
             </div>
 
-            {/* Live Payment & Installment Ledger with 1-Click Verification */}
-            <PaymentLedgerTracker
-              applicationId={selectedApp.id}
-              canVerifyPayment={true}
-              onPaymentUpdated={loadData}
-            />
-
-            {/* Money Receipt Visual Preview */}
-            <div className="border border-slate-200 rounded-xl p-3.5 sm:p-4 bg-white shadow-xs">
-              <div className="flex items-center justify-between mb-2.5">
-                <span className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-1.5">
-                  <Icons.CreditCard className="w-4 h-4 text-emerald-600" />
-                  Money Receipt Document
-                </span>
-                {moneyReceiptDoc ? (
-                  <Badge status={moneyReceiptDoc.verification_status || 'pending'} className="text-[10px]" />
-                ) : (
-                  <span className="text-rose-600 font-bold text-[10px] bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
-                    No Receipt Uploaded
-                  </span>
-                )}
+            {/* Desktop 2-Column Split (Mobile Stacked) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              {/* Left Column: Live Payment & Installment Ledger */}
+              <div className="lg:col-span-7 min-w-0">
+                <PaymentLedgerTracker
+                  applicationId={selectedApp.id}
+                  canVerifyPayment={true}
+                  onPaymentUpdated={loadData}
+                />
               </div>
 
-              {isLoadingDocs ? (
-                <div className="py-8 text-center text-slate-400">Loading receipt...</div>
-              ) : moneyReceiptDoc ? (
-                <div className="space-y-2.5">
-                  <div className="w-full max-h-72 sm:max-h-80 bg-slate-950 rounded-lg overflow-hidden flex items-center justify-center p-2 border border-slate-800">
-                    {(moneyReceiptDoc.mime_type || '').includes('pdf') || /\.pdf$/i.test(moneyReceiptDoc.original_filename) ? (
-                      <iframe
-                        src={getDocUrl(moneyReceiptDoc)}
-                        className="w-full h-64 sm:h-72 rounded bg-white"
-                        title="Money Receipt PDF"
-                      />
-                    ) : (
-                      <img
-                        src={getDocUrl(moneyReceiptDoc)}
-                        alt="Money Receipt"
-                        className="max-h-64 sm:max-h-72 w-auto object-contain rounded"
-                      />
-                    )}
-                  </div>
+              {/* Right Column: Money Receipt Visual Preview */}
+              <div className="lg:col-span-5 border border-slate-200 rounded-xl p-3.5 sm:p-4 bg-white shadow-xs">
+                <div className="flex items-center justify-between mb-2.5">
+                  <span className="font-bold text-slate-800 text-xs sm:text-sm flex items-center gap-1.5">
+                    <Icons.CreditCard className="w-4 h-4 text-emerald-600" />
+                    Money Receipt Document
+                  </span>
+                  {moneyReceiptDoc ? (
+                    <Badge status={moneyReceiptDoc.verification_status || 'pending'} className="text-[10px]" />
+                  ) : (
+                    <span className="text-rose-600 font-bold text-[10px] bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                      No Receipt Uploaded
+                    </span>
+                  )}
+                </div>
 
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px] text-slate-500 pt-1">
-                    <span className="truncate max-w-[220px] font-medium">{moneyReceiptDoc.original_filename || 'receipt.jpg'}</span>
-                    <a
-                      href={getDocUrl(moneyReceiptDoc)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[#008751] font-bold hover:underline inline-flex items-center gap-1 shrink-0"
-                    >
-                      <Icons.ExternalLink className="w-3.5 h-3.5" /> Full Size View
-                    </a>
+                {isLoadingDocs ? (
+                  <div className="py-8 text-center text-slate-400">Loading receipt...</div>
+                ) : moneyReceiptDoc ? (
+                  <div className="space-y-2.5">
+                    <div className="w-full max-h-72 sm:max-h-80 bg-slate-950 rounded-lg overflow-hidden flex items-center justify-center p-2 border border-slate-800">
+                      {(moneyReceiptDoc.mime_type || '').includes('pdf') || /\.pdf$/i.test(moneyReceiptDoc.original_filename) ? (
+                        <iframe
+                          src={getDocUrl(moneyReceiptDoc)}
+                          className="w-full h-64 sm:h-72 rounded bg-white"
+                          title="Money Receipt PDF"
+                        />
+                      ) : (
+                        <img
+                          src={getDocUrl(moneyReceiptDoc)}
+                          alt="Money Receipt"
+                          className="max-h-64 sm:max-h-72 w-auto object-contain rounded"
+                        />
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-[11px] text-slate-500 pt-1">
+                      <span className="truncate max-w-[220px] font-medium">{moneyReceiptDoc.original_filename || 'receipt.jpg'}</span>
+                      <a
+                        href={getDocUrl(moneyReceiptDoc)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#008751] font-bold hover:underline inline-flex items-center gap-1 shrink-0"
+                      >
+                        <Icons.ExternalLink className="w-3.5 h-3.5" /> Full Size View
+                      </a>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl text-amber-900 text-xs space-y-1">
-                  <div className="flex items-center gap-1.5 font-bold text-amber-950">
-                    <Icons.AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>No Money Receipt uploaded yet</span>
+                ) : (
+                  <div className="p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl text-amber-900 text-xs space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-950">
+                      <Icons.AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>No Money Receipt uploaded yet</span>
+                    </div>
+                    <p className="text-[11px] text-amber-800 leading-relaxed">
+                      CR officer has not uploaded the payment proof or money receipt slip for this application. You can request payment correction to notify the CR desk to attach the slip.
+                    </p>
                   </div>
-                  <p className="text-[11px] text-amber-800 leading-relaxed">
-                    CR officer has not uploaded the payment proof or money receipt slip for this application. You can request payment correction to notify the CR desk to attach the slip.
-                  </p>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* Actions: Full App-friendly Touch Layout */}
