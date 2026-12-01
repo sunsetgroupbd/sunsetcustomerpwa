@@ -845,7 +845,7 @@ async def record_payment(
     payment_date: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
     receipt_file: Optional[UploadFile] = File(None),
-    receipt_files: list[UploadFile] = File(default=[]),
+    receipt_files: Optional[list[UploadFile]] = File(None),
     db: Session = Depends(get_db),
     current_user=Depends(require_roles(["cr", "sales", "admin", "subadmin"])),
 ):

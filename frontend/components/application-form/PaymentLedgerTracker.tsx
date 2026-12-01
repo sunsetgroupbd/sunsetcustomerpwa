@@ -345,6 +345,9 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
 
                     <div className="flex items-center gap-3 text-[11px] text-slate-500 flex-wrap">
                       <span>Date: <strong className="text-slate-700">{new Date(tx.payment_date).toLocaleDateString()}</strong></span>
+                      {tx.recorded_by_name && (
+                        <span>Sent by: <strong className="text-slate-800">{tx.recorded_by_name}</strong></span>
+                      )}
                       {tx.transaction_reference && (
                         <span>Ref / Trx: <strong className="text-slate-700 font-mono">{tx.transaction_reference}</strong></span>
                       )}
@@ -699,25 +702,51 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
               className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#008751]/10 file:text-[#008751] hover:file:bg-[#008751]/20 cursor-pointer"
             />
             {receiptFiles.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                {receiptFiles.map((file, idx) => (
-                  <div
-                    key={`${file.name}-${idx}`}
-                    className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-                  >
-                    <span className="truncate text-slate-700 font-medium">
-                      #{idx + 1} · {file.name} ({(file.size / 1024).toFixed(0)} KB)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setReceiptFiles((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-rose-500 hover:text-rose-700 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50 shrink-0"
-                      title="Remove file"
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                {receiptFiles.map((file, idx) => {
+                  const isImage = file.type.startsWith('image/');
+                  const objectUrl = URL.createObjectURL(file);
+                  return (
+                    <div
+                      key={`${file.name}-${idx}`}
+                      className="flex items-center gap-2.5 bg-white p-2 rounded-xl border border-slate-200 text-xs shadow-2xs"
                     >
-                      ✕
-                    </button>
-                  </div>
-                ))}
+                      {isImage ? (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewReceiptUrl(objectUrl)}
+                          className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-slate-100 hover:opacity-90 transition-opacity"
+                          title="Click to preview image"
+                        >
+                          <img src={objectUrl} alt={file.name} className="w-full h-full object-cover" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewReceiptUrl(objectUrl)}
+                          className="w-12 h-12 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 font-bold text-[10px] flex flex-col items-center justify-center shrink-0 hover:bg-rose-100 transition-colors"
+                          title="Click to preview PDF"
+                        >
+                          <span>PDF</span>
+                        </button>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-slate-800 font-semibold">{file.name}</div>
+                        <div className="text-[10px] text-slate-400">
+                          # {idx + 1} · {(file.size / 1024).toFixed(0)} KB · Click thumbnail to view
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReceiptFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        className="text-rose-500 hover:text-rose-700 font-bold px-1.5 py-1 rounded-lg hover:bg-rose-50 shrink-0"
+                        title="Remove file"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
             <p className="text-[11px] text-slate-500">
