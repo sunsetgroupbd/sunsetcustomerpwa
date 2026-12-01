@@ -891,7 +891,10 @@ async def record_payment(
         raise
     except Exception as exc:
         logger.error("Failed to record payment for application %s: %s", application_id, exc, exc_info=True)
-        raise
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to record payment: {str(exc)}",
+        )
 
 
 @router.post(
@@ -946,9 +949,18 @@ async def update_payment_schedule(
     Allow CR Officers and Administrators to update booking EMI / installment dates & amounts
     directly from the review panel, logging all before/after changes for Admin audit.
     """
-    service = ApplicationService(db)
-    app = await service.update_payment_schedule(application_id, payload, current_user)
-    return success_response(
-        data=ApplicationDetail.model_validate(app).model_dump(mode="json"),
-        message="Payment schedule updated and logged for Admin audit.",
-    )
+    try:
+        service = ApplicationService(db)
+        app = await service.update_payment_schedule(application_id, payload, current_user)
+        return success_response(
+            data=ApplicationDetail.model_validate(app).model_dump(mode="json"),
+            message="Payment schedule updated and logged for Admin audit.",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to update payment schedule for application %s: %s", application_id, exc, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to update payment schedule: {str(exc)}",
+        )
