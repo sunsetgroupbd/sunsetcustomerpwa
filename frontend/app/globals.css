@@ -549,10 +549,6 @@
     top: 50%;
   }
 
-  .top-2 {
-    top: calc(var(--spacing) * 2);
-  }
-
   .top-2\.5 {
     top: calc(var(--spacing) * 2.5);
   }
@@ -651,6 +647,10 @@
 
   .left-3 {
     left: calc(var(--spacing) * 3);
+  }
+
+  .left-3\.5 {
+    left: calc(var(--spacing) * 3.5);
   }
 
   .left-4 {
@@ -3126,10 +3126,6 @@
     padding-left: calc(var(--spacing) * 4);
   }
 
-  .pl-7 {
-    padding-left: calc(var(--spacing) * 7);
-  }
-
   .pl-8 {
     padding-left: calc(var(--spacing) * 8);
   }
@@ -4199,12 +4195,12 @@
     padding-inline: calc(var(--spacing) * 3);
   }
 
-  .file\:py-1::file-selector-button {
-    padding-block: var(--spacing);
+  .file\:px-3\.5::file-selector-button {
+    padding-inline: calc(var(--spacing) * 3.5);
   }
 
-  .file\:py-1\.5::file-selector-button {
-    padding-block: calc(var(--spacing) * 1.5);
+  .file\:py-1::file-selector-button {
+    padding-block: var(--spacing);
   }
 
   .file\:py-2::file-selector-button {
@@ -4535,6 +4531,10 @@
 
   .focus\:border-\[\#006B3E\]:focus {
     border-color: #006b3e;
+  }
+
+  .focus\:border-\[\#008751\]:focus {
+    border-color: #008751;
   }
 
   .focus\:border-rose-500:focus {

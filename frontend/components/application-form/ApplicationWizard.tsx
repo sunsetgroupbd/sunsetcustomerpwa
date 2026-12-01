@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/lib/auth-context';
 import { Application, Business, PackagePricing, TermsAndConditions, Nominee } from '@/lib/types';
 import { api } from '@/lib/api';
 import { numberToWords } from '@/lib/number-to-words';
@@ -105,6 +106,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
   onSuccess,
 }) => {
   const router = useRouter();
+  const { user } = useAuth();
   const [currentBusiness, setCurrentBusiness] = useState<Business>(business);
   const [bizList, setBizList] = useState<Business[]>(availableBusinesses || []);
   const [isChangeBizModalOpen, setIsChangeBizModalOpen] = useState(false);
@@ -3342,7 +3344,14 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
               <Button
                 variant="primary"
                 className="flex-1"
-                onClick={() => router.push('/customer/dashboard')}
+                onClick={() => {
+                  const role = user?.role;
+                  if (role === 'cr') router.push('/cr/dashboard');
+                  else if (role === 'admin' || role === 'subadmin') router.push('/admin/dashboard');
+                  else if (role === 'sales') router.push('/sales/dashboard');
+                  else if (role === 'accounts') router.push('/accounts/dashboard');
+                  else router.push('/customer/dashboard');
+                }}
                 rightIcon={<Icons.ArrowRight className="w-4 h-4" />}
               >
                 Go to Dashboard
