@@ -19,7 +19,7 @@ from app.core.exceptions import (
     NotFoundError,
     ValidationError,
 )
-from app.models.application import Application
+from app.models.application import Application, ApplicationStatus
 from app.models.document import Document, DocumentType, VerificationStatus
 from app.models.user import User
 from app.schemas.document import DocumentResponse, DocumentVerifyRequest
