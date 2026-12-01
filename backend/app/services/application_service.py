@@ -53,10 +53,10 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 VALID_TRANSITIONS: dict[str, list[str]] = {
     "draft": ["submitted", "cancelled"],
-    "submitted": ["pending_accounts_verification", "under_review", "approved", "correction_required", "documents_required", "rejected", "cancelled"],
+    "submitted": ["pending_accounts_verification", "payment_correction_required", "under_review", "approved", "correction_required", "documents_required", "rejected", "cancelled"],
     "pending_accounts_verification": ["under_review", "payment_correction_required", "cancelled", "rejected"],
-    "payment_correction_required": ["pending_accounts_verification", "submitted", "cancelled"],
-    "under_review": ["documents_required", "correction_required", "approved", "rejected", "cancelled"],
+    "payment_correction_required": ["pending_accounts_verification", "under_review", "submitted", "cancelled"],
+    "under_review": ["pending_accounts_verification", "payment_correction_required", "documents_required", "correction_required", "approved", "rejected", "cancelled"],
     "documents_required": ["under_review", "submitted", "cancelled"],
     "correction_required": ["submitted", "cancelled"],
     "approved": ["approved"],
