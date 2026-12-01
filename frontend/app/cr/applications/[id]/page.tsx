@@ -93,15 +93,8 @@ export default function CrApplicationDetailPage({
   >([]);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
 
-  // Payment Ledger Prefill & Refresh
+  // Payment Ledger Refresh
   const [ledgerRefreshKey, setLedgerRefreshKey] = useState(0);
-  const [prefillPayment, setPrefillPayment] = useState<{
-    category: 'installment' | 'booking_money' | 'down_payment' | 'one_time_full';
-    installment_number?: number;
-    amount?: number;
-    payment_date?: string;
-    triggerKey: number;
-  } | null>(null);
 
   // Receipt modal
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
@@ -937,7 +930,7 @@ export default function CrApplicationDetailPage({
               canRecordPayment={true}
               onPaymentUpdated={loadData}
               refreshTrigger={ledgerRefreshKey}
-              prefillPayment={prefillPayment}
+              paymentDetail={application.payment_detail}
             />
 
             {/* 5. Financial & Payment Terms */}
@@ -1046,27 +1039,11 @@ export default function CrApplicationDetailPage({
                       <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
                         Booking EMI Schedule
                       </span>
-                      <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                      <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
                         {(application.payment_detail as any).booking_schedule.map((item: any, idx: number) => (
-                          <div key={idx} className="flex justify-between items-center gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 text-[11px]">
+                          <div key={idx} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 text-[11px]">
                             <span className="font-mono text-slate-600">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPrefillPayment({
-                                    category: 'booking_money',
-                                    amount: Number(item.amount) || 0,
-                                    payment_date: item.date || new Date().toISOString().split('T')[0],
-                                    triggerKey: Date.now(),
-                                  })
-                                }
-                                className="text-[10px] font-bold text-[#008751] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded transition-colors"
-                              >
-                                Pay / Receipt
-                              </button>
-                            </div>
+                            <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
                           </div>
                         ))}
                       </div>
@@ -1080,28 +1057,11 @@ export default function CrApplicationDetailPage({
                       <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
                         Installment Schedule ({(application.payment_detail as any).installment_schedule.length})
                       </span>
-                      <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                      <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
                         {(application.payment_detail as any).installment_schedule.map((item: any, idx: number) => (
-                          <div key={idx} className="flex justify-between items-center gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 text-[11px]">
+                          <div key={idx} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 text-[11px]">
                             <span className="font-mono text-slate-600">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPrefillPayment({
-                                    category: 'installment',
-                                    installment_number: item.installment_no || idx + 1,
-                                    amount: Number(item.amount) || 0,
-                                    payment_date: item.date || new Date().toISOString().split('T')[0],
-                                    triggerKey: Date.now(),
-                                  })
-                                }
-                                className="text-[10px] font-bold text-[#008751] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded transition-colors"
-                              >
-                                Pay / Receipt
-                              </button>
-                            </div>
+                            <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
                           </div>
                         ))}
                       </div>

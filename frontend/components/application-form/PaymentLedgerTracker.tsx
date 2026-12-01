@@ -18,13 +18,7 @@ interface PaymentLedgerTrackerProps {
   canVerifyPayment?: boolean;
   onPaymentUpdated?: () => void;
   refreshTrigger?: number;
-  prefillPayment?: {
-    category: 'installment' | 'booking_money' | 'down_payment' | 'one_time_full';
-    installment_number?: number;
-    amount?: number;
-    payment_date?: string;
-    triggerKey: number;
-  } | null;
+  paymentDetail?: any;
 }
 
 export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
@@ -33,7 +27,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   canVerifyPayment = false,
   onPaymentUpdated,
   refreshTrigger,
-  prefillPayment,
+  paymentDetail,
 }) => {
   const { user } = useAuth();
   const [ledger, setLedger] = useState<PaymentLedgerSummary | null>(null);
@@ -53,6 +47,12 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   const [trxRef, setTrxRef] = useState('');
   const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
   const [notes, setNotes] = useState('');
+
+  // Editable Schedule Draft inside Record Payment Modal
+  const [bookingDraft, setBookingDraft] = useState<Array<{ installment_no: number; date: string; amount: number }>>([]);
+  const [installmentDraft, setInstallmentDraft] = useState<Array<{ installment_no: number; date: string; amount: number }>>([]);
+  const [selectedScheduleIdx, setSelectedScheduleIdx] = useState<number | null>(null);
+  const [scheduleModified, setScheduleModified] = useState(false);
 
   // Receipt Preview Modal
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
@@ -81,15 +81,27 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   }, [applicationId, refreshTrigger]);
 
   useEffect(() => {
-    if (prefillPayment && prefillPayment.triggerKey) {
-      setCategory(prefillPayment.category || 'installment');
-      setInstallmentNum(prefillPayment.installment_number ? String(prefillPayment.installment_number) : '');
-      setAmount(prefillPayment.amount ? String(prefillPayment.amount) : '');
-      setPaymentDate(prefillPayment.payment_date || new Date().toISOString().split('T')[0]);
-      setReceiptFiles([]);
-      setIsRecordModalOpen(true);
+    if (isRecordModalOpen && paymentDetail) {
+      const bSched = Array.isArray(paymentDetail.booking_schedule) ? paymentDetail.booking_schedule : [];
+      const iSched = Array.isArray(paymentDetail.installment_schedule) ? paymentDetail.installment_schedule : [];
+      setBookingDraft(
+        bSched.map((r: any, idx: number) => ({
+          installment_no: r.installment_no || idx + 1,
+          date: r.date || '',
+          amount: Number(r.amount) || 0,
+        }))
+      );
+      setInstallmentDraft(
+        iSched.map((r: any, idx: number) => ({
+          installment_no: r.installment_no || idx + 1,
+          date: r.date || '',
+          amount: Number(r.amount) || 0,
+        }))
+      );
+      setSelectedScheduleIdx(null);
+      setScheduleModified(false);
     }
-  }, [prefillPayment?.triggerKey]);
+  }, [isRecordModalOpen, paymentDetail]);
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -101,6 +113,16 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
     setIsSubmitting(true);
     setStatusMsg(null);
     try {
+      // If CR modified any scheduled date or amount inside the modal, update schedule & log to Admin Audit
+      if (scheduleModified) {
+        await api.applications.updatePaymentSchedule(String(applicationId), {
+          booking_installment_count: bookingDraft.length || 1,
+          booking_schedule: bookingDraft,
+          number_of_installments: installmentDraft.length,
+          installment_schedule: installmentDraft,
+        });
+      }
+
       const formData = new FormData();
       formData.append('category', category);
       if (category === 'installment' && installmentNum) {
@@ -439,7 +461,10 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setCategory(c.id as any)}
+                  onClick={() => {
+                    setCategory(c.id as any);
+                    setSelectedScheduleIdx(null);
+                  }}
                   className={`py-2.5 px-2.5 text-xs font-semibold rounded-xl border text-center transition-all active:scale-[0.98] ${
                     category === c.id
                       ? 'bg-[#008751] text-white border-[#008751] shadow-sm'
@@ -451,6 +476,81 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Date-Wise Editable Schedule Picker (for Booking Money & EMI / Installment) */}
+          {((category === 'booking_money' && bookingDraft.length > 0) ||
+            (category === 'installment' && installmentDraft.length > 0)) && (
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                  {category === 'booking_money' ? 'Booking EMI Schedule' : 'Installment Schedule'} (Select &amp; Edit Date/Amount)
+                </span>
+                <span className="text-[10px] text-slate-500">Click a row to pay</span>
+              </div>
+              <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                {(category === 'booking_money' ? bookingDraft : installmentDraft).map((row, idx) => {
+                  const isPicked = selectedScheduleIdx === idx;
+                  return (
+                    <div
+                      key={idx}
+                      onClick={() => {
+                        setSelectedScheduleIdx(idx);
+                        if (category === 'installment') {
+                          setInstallmentNum(String(row.installment_no || idx + 1));
+                        }
+                        setAmount(String(row.amount || ''));
+                        if (row.date) setPaymentDate(row.date);
+                      }}
+                      className={`flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded-lg border cursor-pointer transition-all ${
+                        isPicked
+                          ? 'bg-emerald-50 border-[#008751] ring-1 ring-[#008751]/30'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <span className="font-mono font-bold text-slate-500 w-7 shrink-0">#{row.installment_no || idx + 1}</span>
+                      <input
+                        type="date"
+                        value={row.date}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => {
+                          const newDate = e.target.value;
+                          setScheduleModified(true);
+                          if (category === 'booking_money') {
+                            setBookingDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, date: newDate } : r)));
+                          } else {
+                            setInstallmentDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, date: newDate } : r)));
+                          }
+                          if (isPicked) setPaymentDate(newDate);
+                        }}
+                        className="flex-1 min-w-[120px] px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                      />
+                      <input
+                        type="number"
+                        value={row.amount}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => {
+                          const newAmt = parseFloat(e.target.value) || 0;
+                          setScheduleModified(true);
+                          if (category === 'booking_money') {
+                            setBookingDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, amount: newAmt } : r)));
+                          } else {
+                            setInstallmentDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, amount: newAmt } : r)));
+                          }
+                          if (isPicked) setAmount(String(newAmt));
+                        }}
+                        className="w-24 px-2 py-1 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                      />
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                        isPicked ? 'bg-[#008751] text-white' : 'bg-slate-100 text-slate-600'
+                      }`}>
+                        {isPicked ? 'Selected' : 'Select'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Installment # & Amount (BDT) */}
           <div className={`grid grid-cols-1 ${category === 'installment' ? 'sm:grid-cols-2' : ''} gap-3`}>
