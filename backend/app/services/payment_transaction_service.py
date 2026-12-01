@@ -44,8 +44,8 @@ class PaymentTransactionService:
         receipt_url = None
         receipt_filename = None
         if tx.receipt_document:
-            receipt_url = tx.receipt_document.download_url or tx.receipt_document.file_path
-            receipt_filename = tx.receipt_document.file_name
+            receipt_url = f"/uploads/{tx.receipt_document.file_key}"
+            receipt_filename = tx.receipt_document.original_filename
 
         receipts = list(tx.receipt_documents or [])
         if not receipts and receipt_url:
@@ -54,6 +54,9 @@ class PaymentTransactionService:
                 "url": receipt_url,
                 "file_name": receipt_filename or "Receipt",
             }]
+        elif receipts and not receipt_url:
+            receipt_url = receipts[0].get("url")
+            receipt_filename = receipts[0].get("file_name")
 
         rec_name = tx.recorded_by.full_name if tx.recorded_by else None
         ver_name = tx.verified_by.full_name if tx.verified_by else None
@@ -121,8 +124,8 @@ class PaymentTransactionService:
             uploaded_docs.append(doc)
             receipt_docs_meta.append({
                 "id": doc.id,
-                "url": doc.download_url or doc.file_path,
-                "file_name": doc.file_name,
+                "url": doc.download_url or f"/uploads/{getattr(doc, 'file_key', '')}",
+                "file_name": doc.original_filename,
             })
 
         first_doc = uploaded_docs[0] if uploaded_docs else None

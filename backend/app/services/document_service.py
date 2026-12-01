@@ -143,6 +143,8 @@ class DocumentService:
                 Document.document_type.in_(slot_matching),
             )
             .all()
+            if doc_type_enum not in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF, DocumentType.OTHER)
+            else []
         )
 
         for old_doc in existing_docs:
