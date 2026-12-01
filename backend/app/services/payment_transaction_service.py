@@ -165,10 +165,9 @@ class PaymentTransactionService:
         )
         remark = ApplicationRemark(
             application_id=application_id,
-            author_id=user.id,
-            author_name=user.full_name,
-            remark_text=remark_msg,
-            is_internal=True,
+            user_id=user.id,
+            remark=remark_msg,
+            visibility="internal",
         )
         self.db.add(remark)
 
@@ -319,10 +318,9 @@ class PaymentTransactionService:
             msg = f"Accounts verified payment of ৳ {float(tx.amount):,.2f} ({tx.category.value}). Clearance granted."
             remark = ApplicationRemark(
                 application_id=application_id,
-                author_id=user.id,
-                author_name=user.full_name,
-                remark_text=msg,
-                is_internal=True,
+                user_id=user.id,
+                remark=msg,
+                visibility="internal",
             )
             self.db.add(remark)
 
@@ -339,10 +337,9 @@ class PaymentTransactionService:
             msg = f"Accounts REJECTED payment of ৳ {float(tx.amount):,.2f}. Reason: {tx.rejection_reason}"
             remark = ApplicationRemark(
                 application_id=application_id,
-                author_id=user.id,
-                author_name=user.full_name,
-                remark_text=msg,
-                is_internal=True,
+                user_id=user.id,
+                remark=msg,
+                visibility="internal",
             )
             self.db.add(remark)
         else:
