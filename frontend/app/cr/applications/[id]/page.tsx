@@ -69,9 +69,39 @@ export default function CrApplicationDetailPage({
 
   // Payment Schedule Edit Modal (Booking EMI & Regular Installments)
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
-  const [bookingScheduleDraft, setBookingScheduleDraft] = useState<Array<{ installment_no: number; date: string; amount: number }>>([]);
-  const [installmentScheduleDraft, setInstallmentScheduleDraft] = useState<Array<{ installment_no: number; date: string; amount: number }>>([]);
+  const [bookingScheduleDraft, setBookingScheduleDraft] = useState<
+    Array<{
+      installment_no: number;
+      date: string;
+      amount: number;
+      recordPayment?: boolean;
+      paymentMethod?: 'mfs' | 'bank_transfer' | 'pos' | 'bangla_qr';
+      trxRef?: string;
+      receiptFiles?: File[];
+    }>
+  >([]);
+  const [installmentScheduleDraft, setInstallmentScheduleDraft] = useState<
+    Array<{
+      installment_no: number;
+      date: string;
+      amount: number;
+      recordPayment?: boolean;
+      paymentMethod?: 'mfs' | 'bank_transfer' | 'pos' | 'bangla_qr';
+      trxRef?: string;
+      receiptFiles?: File[];
+    }>
+  >([]);
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+
+  // Payment Ledger Prefill & Refresh
+  const [ledgerRefreshKey, setLedgerRefreshKey] = useState(0);
+  const [prefillPayment, setPrefillPayment] = useState<{
+    category: 'installment' | 'booking_money' | 'down_payment' | 'one_time_full';
+    installment_number?: number;
+    amount?: number;
+    payment_date?: string;
+    triggerKey: number;
+  } | null>(null);
 
   // Receipt modal
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
@@ -906,6 +936,8 @@ export default function CrApplicationDetailPage({
               applicationId={application.id}
               canRecordPayment={true}
               onPaymentUpdated={loadData}
+              refreshTrigger={ledgerRefreshKey}
+              prefillPayment={prefillPayment}
             />
 
             {/* 5. Financial & Payment Terms */}
@@ -1014,11 +1046,27 @@ export default function CrApplicationDetailPage({
                       <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
                         Booking EMI Schedule
                       </span>
-                      <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                      <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
                         {(application.payment_detail as any).booking_schedule.map((item: any, idx: number) => (
-                          <div key={idx} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded border border-slate-100 text-[11px]">
-                            <span className="font-mono text-slate-500">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
-                            <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
+                          <div key={idx} className="flex justify-between items-center gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 text-[11px]">
+                            <span className="font-mono text-slate-600">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPrefillPayment({
+                                    category: 'booking_money',
+                                    amount: Number(item.amount) || 0,
+                                    payment_date: item.date || new Date().toISOString().split('T')[0],
+                                    triggerKey: Date.now(),
+                                  })
+                                }
+                                className="text-[10px] font-bold text-[#008751] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded transition-colors"
+                              >
+                                Pay / Receipt
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1032,11 +1080,28 @@ export default function CrApplicationDetailPage({
                       <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
                         Installment Schedule ({(application.payment_detail as any).installment_schedule.length})
                       </span>
-                      <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
+                      <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
                         {(application.payment_detail as any).installment_schedule.map((item: any, idx: number) => (
-                          <div key={idx} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded border border-slate-100 text-[11px]">
-                            <span className="font-mono text-slate-500">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
-                            <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
+                          <div key={idx} className="flex justify-between items-center gap-2 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 text-[11px]">
+                            <span className="font-mono text-slate-600">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPrefillPayment({
+                                    category: 'installment',
+                                    installment_number: item.installment_no || idx + 1,
+                                    amount: Number(item.amount) || 0,
+                                    payment_date: item.date || new Date().toISOString().split('T')[0],
+                                    triggerKey: Date.now(),
+                                  })
+                                }
+                                className="text-[10px] font-bold text-[#008751] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded transition-colors"
+                              >
+                                Pay / Receipt
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1403,42 +1468,139 @@ export default function CrApplicationDetailPage({
                 + Add Booking EMI
               </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
+            <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
               {bookingScheduleDraft.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200">
-                  <span className="font-mono font-bold text-slate-500 w-6 shrink-0">#{idx + 1}</span>
-                  <input
-                    type="date"
-                    value={row.date}
-                    onChange={(e) =>
-                      setBookingScheduleDraft((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
-                      )
-                    }
-                    className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#008751]"
-                  />
-                  <input
-                    type="number"
-                    value={row.amount}
-                    onChange={(e) =>
-                      setBookingScheduleDraft((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r))
-                      )
-                    }
-                    className="w-24 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#008751]"
-                  />
-                  {bookingScheduleDraft.length > 1 && (
+                <div key={idx} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                    <span className="font-mono font-bold text-slate-500 w-6 shrink-0">#{idx + 1}</span>
+                    <input
+                      type="date"
+                      value={row.date}
+                      onChange={(e) =>
+                        setBookingScheduleDraft((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
+                        )
+                      }
+                      className="flex-1 min-w-[130px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                    />
+                    <input
+                      type="number"
+                      value={row.amount}
+                      onChange={(e) =>
+                        setBookingScheduleDraft((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r))
+                        )
+                      }
+                      className="w-28 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                    />
                     <button
                       type="button"
                       onClick={() =>
                         setBookingScheduleDraft((prev) =>
-                          prev.filter((_, i) => i !== idx).map((r, i) => ({ ...r, installment_no: i + 1 }))
+                          prev.map((r, i) =>
+                            i === idx
+                              ? { ...r, recordPayment: !r.recordPayment, paymentMethod: r.paymentMethod || 'mfs' }
+                              : r
+                          )
                         )
                       }
-                      className="text-rose-500 hover:text-rose-700 font-bold px-1"
+                      className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors whitespace-nowrap ${
+                        row.recordPayment
+                          ? 'bg-[#008751] text-white border-[#008751]'
+                          : 'bg-white text-[#008751] border-emerald-300 hover:bg-emerald-50'
+                      }`}
                     >
-                      ✕
+                      {row.recordPayment ? '✓ Receipt Attached' : '+ Attach Receipt'}
                     </button>
+                    {bookingScheduleDraft.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setBookingScheduleDraft((prev) =>
+                            prev.filter((_, i) => i !== idx).map((r, i) => ({ ...r, installment_no: i + 1 }))
+                          )
+                        }
+                        className="text-rose-500 hover:text-rose-700 font-bold px-1.5"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+
+                  {row.recordPayment && (
+                    <div className="bg-white p-2.5 rounded-lg border border-emerald-200 space-y-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          value={row.paymentMethod || 'mfs'}
+                          onChange={(e) =>
+                            setBookingScheduleDraft((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, paymentMethod: e.target.value as any } : r))
+                            )
+                          }
+                          className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-medium"
+                        >
+                          <option value="mfs">MFS (Bkash/Nagad/Rocket)</option>
+                          <option value="bank_transfer">Bank Transfer (Debit/Credit Card)</option>
+                          <option value="pos">Pos</option>
+                          <option value="bangla_qr">Bangla QR</option>
+                        </select>
+                        <input
+                          type="text"
+                          placeholder="Trx ID / Cheque # (Optional)"
+                          value={row.trxRef || ''}
+                          onChange={(e) =>
+                            setBookingScheduleDraft((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, trxRef: e.target.value } : r))
+                            )
+                          }
+                          className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                        />
+                      </div>
+                      <div>
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/*,.pdf"
+                          onChange={(e) => {
+                            const files = Array.from(e.target.files || []);
+                            if (files.length > 0) {
+                              setBookingScheduleDraft((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, receiptFiles: [...(r.receiptFiles || []), ...files] } : r
+                                )
+                              );
+                            }
+                            e.target.value = '';
+                          }}
+                          className="block w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-emerald-50 file:text-emerald-700 cursor-pointer"
+                        />
+                        {row.receiptFiles && row.receiptFiles.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {row.receiptFiles.map((f, fIdx) => (
+                              <span key={fIdx} className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded text-[10px] font-medium">
+                                {f.name}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setBookingScheduleDraft((prev) =>
+                                      prev.map((r, i) =>
+                                        i === idx ? { ...r, receiptFiles: (r.receiptFiles || []).filter((_, j) => j !== fIdx) } : r
+                                      )
+                                    )
+                                  }
+                                  className="text-rose-500 font-bold ml-1"
+                                >
+                                  ✕
+                                </button>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-amber-700 font-medium">
+                        Will be submitted to Accounts Verification as Pending Clearance.
+                      </p>
+                    </div>
                   )}
                 </div>
               ))}
@@ -1469,41 +1631,138 @@ export default function CrApplicationDetailPage({
                 No regular installments configured. Click &quot;+ Add Installment&quot; to add.
               </p>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
                 {installmentScheduleDraft.map((row, idx) => (
-                  <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200">
-                    <span className="font-mono font-bold text-slate-500 w-7 shrink-0">#{idx + 1}</span>
-                    <input
-                      type="date"
-                      value={row.date}
-                      onChange={(e) =>
-                        setInstallmentScheduleDraft((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
-                        )
-                      }
-                      className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#008751]"
-                    />
-                    <input
-                      type="number"
-                      value={row.amount}
-                      onChange={(e) =>
-                        setInstallmentScheduleDraft((prev) =>
-                          prev.map((r, i) => (i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r))
-                        )
-                      }
-                      className="w-24 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#008751]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setInstallmentScheduleDraft((prev) =>
-                          prev.filter((_, i) => i !== idx).map((r, i) => ({ ...r, installment_no: i + 1 }))
-                        )
-                      }
-                      className="text-rose-500 hover:text-rose-700 font-bold px-1"
-                    >
-                      ✕
-                    </button>
+                  <div key={idx} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 space-y-2">
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                      <span className="font-mono font-bold text-slate-500 w-7 shrink-0">#{idx + 1}</span>
+                      <input
+                        type="date"
+                        value={row.date}
+                        onChange={(e) =>
+                          setInstallmentScheduleDraft((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
+                          )
+                        }
+                        className="flex-1 min-w-[130px] px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                      />
+                      <input
+                        type="number"
+                        value={row.amount}
+                        onChange={(e) =>
+                          setInstallmentScheduleDraft((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r))
+                          )
+                        }
+                        className="w-28 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg font-mono focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setInstallmentScheduleDraft((prev) =>
+                            prev.map((r, i) =>
+                              i === idx
+                                ? { ...r, recordPayment: !r.recordPayment, paymentMethod: r.paymentMethod || 'mfs' }
+                                : r
+                            )
+                          )
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors whitespace-nowrap ${
+                          row.recordPayment
+                            ? 'bg-[#008751] text-white border-[#008751]'
+                            : 'bg-white text-[#008751] border-emerald-300 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {row.recordPayment ? '✓ Receipt Attached' : '+ Attach Receipt'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setInstallmentScheduleDraft((prev) =>
+                            prev.filter((_, i) => i !== idx).map((r, i) => ({ ...r, installment_no: i + 1 }))
+                          )
+                        }
+                        className="text-rose-500 hover:text-rose-700 font-bold px-1.5"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {row.recordPayment && (
+                      <div className="bg-white p-2.5 rounded-lg border border-emerald-200 space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <select
+                            value={row.paymentMethod || 'mfs'}
+                            onChange={(e) =>
+                              setInstallmentScheduleDraft((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, paymentMethod: e.target.value as any } : r))
+                              )
+                            }
+                            className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white font-medium"
+                          >
+                            <option value="mfs">MFS (Bkash/Nagad/Rocket)</option>
+                            <option value="bank_transfer">Bank Transfer (Debit/Credit Card)</option>
+                            <option value="pos">Pos</option>
+                            <option value="bangla_qr">Bangla QR</option>
+                          </select>
+                          <input
+                            type="text"
+                            placeholder="Trx ID / Cheque # (Optional)"
+                            value={row.trxRef || ''}
+                            onChange={(e) =>
+                              setInstallmentScheduleDraft((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, trxRef: e.target.value } : r))
+                              )
+                            }
+                            className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                          />
+                        </div>
+                        <div>
+                          <input
+                            type="file"
+                            multiple
+                            accept="image/*,.pdf"
+                            onChange={(e) => {
+                              const files = Array.from(e.target.files || []);
+                              if (files.length > 0) {
+                                setInstallmentScheduleDraft((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx ? { ...r, receiptFiles: [...(r.receiptFiles || []), ...files] } : r
+                                  )
+                                );
+                              }
+                              e.target.value = '';
+                            }}
+                            className="block w-full text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-emerald-50 file:text-emerald-700 cursor-pointer"
+                          />
+                          {row.receiptFiles && row.receiptFiles.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {row.receiptFiles.map((f, fIdx) => (
+                                <span key={fIdx} className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded text-[10px] font-medium">
+                                  {f.name}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setInstallmentScheduleDraft((prev) =>
+                                        prev.map((r, i) =>
+                                          i === idx ? { ...r, receiptFiles: (r.receiptFiles || []).filter((_, j) => j !== fIdx) } : r
+                                        )
+                                      )
+                                    }
+                                    className="text-rose-500 font-bold ml-1"
+                                  >
+                                    ✕
+                                  </button>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <p className="text-[10px] text-amber-700 font-medium">
+                          Installment #{row.installment_no || idx + 1} will be submitted to Accounts Verification as Pending Clearance.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1531,12 +1790,58 @@ export default function CrApplicationDetailPage({
                 try {
                   await api.applications.updatePaymentSchedule(String(application.id), {
                     booking_installment_count: bookingScheduleDraft.length || 1,
-                    booking_schedule: bookingScheduleDraft,
+                    booking_schedule: bookingScheduleDraft.map((r) => ({
+                      installment_no: r.installment_no,
+                      date: r.date,
+                      amount: r.amount,
+                    })),
                     number_of_installments: installmentScheduleDraft.length,
-                    installment_schedule: installmentScheduleDraft,
+                    installment_schedule: installmentScheduleDraft.map((r) => ({
+                      installment_no: r.installment_no,
+                      date: r.date,
+                      amount: r.amount,
+                    })),
                   });
-                  setStatusMsg({ type: 'success', text: 'Payment schedule updated and logged for Admin audit.' });
+
+                  // Submit any attached payments & receipts directly to Accounts Verification
+                  let recordedCount = 0;
+                  for (const row of bookingScheduleDraft) {
+                    if (row.recordPayment && row.amount > 0) {
+                      const fd = new FormData();
+                      fd.append('category', 'booking_money');
+                      fd.append('amount', String(row.amount));
+                      fd.append('payment_method', row.paymentMethod || 'mfs');
+                      fd.append('payment_date', row.date || new Date().toISOString().split('T')[0]);
+                      if (row.trxRef) fd.append('transaction_reference', row.trxRef);
+                      (row.receiptFiles || []).forEach((f) => fd.append('receipt_files', f));
+                      await api.applications.recordPayment(String(application.id), fd);
+                      recordedCount++;
+                    }
+                  }
+                  for (const row of installmentScheduleDraft) {
+                    if (row.recordPayment && row.amount > 0) {
+                      const fd = new FormData();
+                      fd.append('category', 'installment');
+                      fd.append('installment_number', String(row.installment_no));
+                      fd.append('amount', String(row.amount));
+                      fd.append('payment_method', row.paymentMethod || 'mfs');
+                      fd.append('payment_date', row.date || new Date().toISOString().split('T')[0]);
+                      if (row.trxRef) fd.append('transaction_reference', row.trxRef);
+                      (row.receiptFiles || []).forEach((f) => fd.append('receipt_files', f));
+                      await api.applications.recordPayment(String(application.id), fd);
+                      recordedCount++;
+                    }
+                  }
+
+                  setStatusMsg({
+                    type: 'success',
+                    text:
+                      recordedCount > 0
+                        ? `Schedule updated, ${recordedCount} payment(s) with receipt(s) sent to Accounts for verification, and logged for Admin audit.`
+                        : 'Payment schedule updated and logged for Admin audit.',
+                  });
                   setIsScheduleModalOpen(false);
+                  setLedgerRefreshKey((k) => k + 1);
                   loadData();
                 } catch (err: any) {
                   setStatusMsg({ type: 'error', text: err.message || 'Failed to update payment schedule.' });

@@ -1025,12 +1025,12 @@
     max-height: calc(var(--spacing) * 36);
   }
 
-  .max-h-44 {
-    max-height: calc(var(--spacing) * 44);
+  .max-h-40 {
+    max-height: calc(var(--spacing) * 40);
   }
 
-  .max-h-52 {
-    max-height: calc(var(--spacing) * 52);
+  .max-h-48 {
+    max-height: calc(var(--spacing) * 48);
   }
 
   .max-h-56 {
@@ -1319,6 +1319,10 @@
 
   .min-w-\[18px\] {
     min-width: 18px;
+  }
+
+  .min-w-\[130px\] {
+    min-width: 130px;
   }
 
   .min-w-\[640px\] {
@@ -4242,6 +4246,10 @@
     line-height: var(--tw-leading, var(--text-xs--line-height));
   }
 
+  .file\:text-\[11px\]::file-selector-button {
+    font-size: 11px;
+  }
+
   .file\:font-semibold::file-selector-button {
     --tw-font-weight: var(--font-weight-semibold);
     font-weight: var(--font-weight-semibold);
@@ -4877,6 +4885,10 @@
 
     .sm\:flex-row {
       flex-direction: row;
+    }
+
+    .sm\:flex-nowrap {
+      flex-wrap: nowrap;
     }
 
     .sm\:items-center {

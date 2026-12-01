@@ -17,6 +17,14 @@ interface PaymentLedgerTrackerProps {
   canRecordPayment?: boolean;
   canVerifyPayment?: boolean;
   onPaymentUpdated?: () => void;
+  refreshTrigger?: number;
+  prefillPayment?: {
+    category: 'installment' | 'booking_money' | 'down_payment' | 'one_time_full';
+    installment_number?: number;
+    amount?: number;
+    payment_date?: string;
+    triggerKey: number;
+  } | null;
 }
 
 export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
@@ -24,6 +32,8 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   canRecordPayment = false,
   canVerifyPayment = false,
   onPaymentUpdated,
+  refreshTrigger,
+  prefillPayment,
 }) => {
   const { user } = useAuth();
   const [ledger, setLedger] = useState<PaymentLedgerSummary | null>(null);
@@ -68,7 +78,18 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
     if (applicationId) {
       loadLedger();
     }
-  }, [applicationId]);
+  }, [applicationId, refreshTrigger]);
+
+  useEffect(() => {
+    if (prefillPayment && prefillPayment.triggerKey) {
+      setCategory(prefillPayment.category || 'installment');
+      setInstallmentNum(prefillPayment.installment_number ? String(prefillPayment.installment_number) : '');
+      setAmount(prefillPayment.amount ? String(prefillPayment.amount) : '');
+      setPaymentDate(prefillPayment.payment_date || new Date().toISOString().split('T')[0]);
+      setReceiptFiles([]);
+      setIsRecordModalOpen(true);
+    }
+  }, [prefillPayment?.triggerKey]);
 
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
