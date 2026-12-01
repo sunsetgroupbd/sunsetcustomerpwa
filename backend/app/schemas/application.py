@@ -183,6 +183,14 @@ class OwnershipDetailResponse(OwnershipDetailCreate):
 # ---------------------------------------------------------------------------
 
 
+class PaymentScheduleItem(BaseModel):
+    installment_no: int
+    date: str | None = None
+    amount: float = 0
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class PaymentDetailCreate(BaseModel):
     token_money: Decimal | None = None
     booking_money: Decimal | None = None
@@ -190,11 +198,13 @@ class PaymentDetailCreate(BaseModel):
     booking_date: date | None = None
     booking_installment_count: int | None = 1
     booking_installment_amount: Decimal | None = None
+    booking_schedule: list[PaymentScheduleItem] | None = None
     installment_type: str | None = None
     number_of_installments: int | None = None
     installment_amount: Decimal | None = None
     installment_starting_date: date | None = None
     installment_start_date: date | None = None
+    installment_schedule: list[PaymentScheduleItem] | None = None
     dues_amount: Decimal | None = None
 
     model_config = ConfigDict(extra="ignore")

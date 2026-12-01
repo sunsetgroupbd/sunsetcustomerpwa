@@ -205,6 +205,14 @@ def create_app() -> FastAPI:
                 if "accounts_rejection_reason" not in app_cols:
                     conn.execute(text("ALTER TABLE applications ADD COLUMN accounts_rejection_reason TEXT"))
                     conn.commit()
+            if "payment_details" in insp.get_table_names():
+                pd_cols = [c["name"] for c in insp.get_columns("payment_details")]
+                if "booking_schedule" not in pd_cols:
+                    conn.execute(text("ALTER TABLE payment_details ADD COLUMN booking_schedule JSON"))
+                    conn.commit()
+                if "installment_schedule" not in pd_cols:
+                    conn.execute(text("ALTER TABLE payment_details ADD COLUMN installment_schedule JSON"))
+                    conn.commit()
             if engine.dialect.name == "postgresql":
                 try:
                     conn.execute(text("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'subadmin'"))

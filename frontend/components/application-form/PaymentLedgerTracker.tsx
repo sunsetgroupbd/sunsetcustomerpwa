@@ -36,7 +36,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   const [category, setCategory] = useState<'installment' | 'booking_money' | 'down_payment' | 'one_time_full'>('installment');
   const [installmentNum, setInstallmentNum] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<'bank_transfer' | 'cheque' | 'bkash' | 'nagad' | 'cash'>('bank_transfer');
+  const [paymentMethod, setPaymentMethod] = useState<'mfs' | 'bank_transfer' | 'pos' | 'bangla_qr'>('mfs');
   const [paymentDate, setPaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [bankName, setBankName] = useState('');
   const [branchName, setBranchName] = useState('');
@@ -112,7 +112,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
     setCategory('installment');
     setInstallmentNum('');
     setAmount('');
-    setPaymentMethod('bank_transfer');
+    setPaymentMethod('mfs');
     setPaymentDate(new Date().toISOString().split('T')[0]);
     setBankName('');
     setBranchName('');
@@ -457,13 +457,12 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
             <label className="block text-[11px] font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
               Payment Method
             </label>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {[
-                { id: 'bank_transfer', label: 'Bank Transfer' },
-                { id: 'cheque', label: 'Cheque' },
-                { id: 'bkash', label: 'bKash' },
-                { id: 'nagad', label: 'Nagad' },
-                { id: 'cash', label: 'Cash' },
+                { id: 'mfs', label: 'MFS (Bkash/Nagad/Rocket)' },
+                { id: 'bank_transfer', label: 'Bank Transfer (Debit/Credit Card)' },
+                { id: 'pos', label: 'Pos' },
+                { id: 'bangla_qr', label: 'Bangla QR' },
               ].map((m) => (
                 <button
                   key={m.id}
@@ -510,8 +509,8 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
             </div>
           </div>
 
-          {/* Bank / Branch (if bank transfer or cheque) */}
-          {(paymentMethod === 'bank_transfer' || paymentMethod === 'cheque') && (
+          {/* Bank / Branch (if bank transfer) */}
+          {paymentMethod === 'bank_transfer' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">Bank Name</label>

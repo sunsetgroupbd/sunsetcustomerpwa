@@ -738,3 +738,42 @@ async def review_edit_request(
         )
 
 
+# ---------------------------------------------------------------------------
+# Payment Schedule & Amount Change Audit Logs
+# ---------------------------------------------------------------------------
+
+@router.get(
+    "/payment-audit-logs",
+    status_code=status.HTTP_200_OK,
+    summary="List payment plan date and amount change audit logs",
+)
+async def list_payment_audit_logs(
+    limit: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+):
+    """Return all recorded changes to payment plan dates, installments, and amounts."""
+    logs = (
+        db.query(AuditLog)
+        .filter(AuditLog.action == "payment_schedule_updated")
+        .order_by(AuditLog.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    out = []
+    for log in logs:
+        user = db.query(User).filter(User.id == log.user_id).first() if log.user_id else None
+        meta = log.meta_data or {}
+        out.append({
+            "id": log.id,
+            "application_id": int(log.entity_id) if log.entity_id and log.entity_id.isdigit() else None,
+            "application_number": meta.get("application_number", f"APP-{log.entity_id}"),
+            "changed_by_id": log.user_id,
+            "changed_by_name": meta.get("changed_by_name") or (user.full_name if user else "System"),
+            "changed_by_role": meta.get("changed_by_role") or (user.role.value if user else "-"),
+            "changes": meta.get("changes", []),
+            "created_at": log.created_at.isoformat() if log.created_at else None,
+        })
+    return success_response(data=out)
+
+
+

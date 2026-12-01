@@ -485,6 +485,17 @@ export const api = {
       const query = status ? `?status=${status}` : '';
       return request<ApplicationEditRequest[]>(`/admin/edit-requests${query}`);
     },
+    getPaymentAuditLogs: () =>
+      request<Array<{
+        id: number;
+        application_id: number | null;
+        application_number: string;
+        changed_by_id: number | null;
+        changed_by_name: string;
+        changed_by_role: string;
+        changes: Array<{ field: string; old: any; new: any }>;
+        created_at: string | null;
+      }>>('/admin/payment-audit-logs'),
     reviewEditRequest: (requestId: number | string, action: 'approve' | 'reject', adminNotes?: string) =>
       request<{ status: string; application_id: number }>(`/admin/edit-requests/${requestId}/review`, {
         method: 'POST',

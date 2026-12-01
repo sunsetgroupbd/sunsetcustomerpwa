@@ -200,10 +200,12 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     booking_date: existingApplication?.payment_detail?.booking_date || (existingApplication?.payment_detail as any)?.booking_money_date || '',
     booking_installment_count: existingApplication?.payment_detail?.booking_installment_count || 1,
     booking_installment_amount: existingApplication?.payment_detail?.booking_installment_amount || 0,
+    booking_schedule: ((existingApplication?.payment_detail as any)?.booking_schedule || []) as Array<{ installment_no: number; date: string; amount: number }>,
     installment_type: existingApplication?.payment_detail?.installment_type || 'monthly',
     number_of_installments: existingApplication?.payment_detail?.number_of_installments || 0,
     installment_amount: existingApplication?.payment_detail?.installment_amount || 0,
     installment_start_date: existingApplication?.payment_detail?.installment_start_date || (existingApplication?.payment_detail as any)?.installment_starting_date || '',
+    installment_schedule: ((existingApplication?.payment_detail as any)?.installment_schedule || []) as Array<{ installment_no: number; date: string; amount: number }>,
     dues_amount: existingApplication?.payment_detail?.dues_amount || 0,
 
     // Step 8: Declaration
@@ -398,10 +400,12 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         booking_date: payInfo.booking_date || (payInfo as any).booking_money_date || prev.booking_date || '',
         booking_installment_count: payInfo.booking_installment_count ?? prev.booking_installment_count ?? 1,
         booking_installment_amount: payInfo.booking_installment_amount ?? prev.booking_installment_amount ?? 0,
+        booking_schedule: (payInfo as any).booking_schedule || prev.booking_schedule || [],
         installment_type: payInfo.installment_type || prev.installment_type || 'monthly',
         number_of_installments: payInfo.number_of_installments ?? prev.number_of_installments ?? 0,
         installment_amount: payInfo.installment_amount ?? prev.installment_amount ?? 0,
         installment_start_date: payInfo.installment_start_date || (payInfo as any).installment_starting_date || prev.installment_start_date || '',
+        installment_schedule: (payInfo as any).installment_schedule || prev.installment_schedule || [],
         dues_amount: payInfo.dues_amount ?? prev.dues_amount ?? 0,
 
         // Step 8: Declaration
@@ -583,10 +587,12 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
           booking_date: '',
           booking_installment_count: 1,
           booking_installment_amount: 0,
+          booking_schedule: [],
           installment_type: '',
           number_of_installments: 0,
           installment_amount: 0,
           installment_start_date: '',
+          installment_schedule: [],
           dues_amount: 0,
           declaration_accepted: false,
         });
@@ -1035,11 +1041,13 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
           booking_money_date: cleanDate(formData.booking_date),
           booking_installment_count: Number(formData.booking_installment_count) || 1,
           booking_installment_amount: Number(formData.booking_installment_amount) || 0,
+          booking_schedule: formData.booking_schedule || [],
           installment_type: formData.installment_type || null,
           number_of_installments: Number(formData.number_of_installments) || 0,
           installment_amount: Number(formData.installment_amount) || 0,
           installment_start_date: cleanDate(formData.installment_start_date),
           installment_starting_date: cleanDate(formData.installment_start_date),
+          installment_schedule: formData.installment_schedule || [],
           dues_amount: Number(formData.dues_amount) || 0,
         },
         declaration_accepted: Boolean(formData.declaration_accepted),
@@ -2558,10 +2566,21 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
               ? addMonthsToDate(formData.booking_date, validCount) 
               : formData.installment_start_date;
 
+            const currentSchedule = formData.booking_schedule || [];
+            const newBookingSchedule = Array.from({ length: validCount }, (_, i) => {
+              const existing = currentSchedule[i];
+              return {
+                installment_no: i + 1,
+                date: existing?.date || (formData.booking_date ? addMonthsToDate(formData.booking_date, i) : ''),
+                amount: existing?.amount !== undefined ? existing.amount : bEmi,
+              };
+            });
+
             setFormData({
               ...formData,
               booking_installment_count: validCount,
               booking_installment_amount: bEmi,
+              booking_schedule: newBookingSchedule,
               installment_start_date: autoInstallmentStartDate || formData.installment_start_date,
             });
           };
@@ -2660,6 +2679,66 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {/* Dynamic Booking EMI Date & Amount Rows */}
+                {bookingEmiCount >= 1 && (
+                  <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                        Booking EMI Dates &amp; Amounts ({bookingEmiCount})
+                      </span>
+                      <span className="text-[10px] text-slate-400">Editable per installment</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+                      {Array.from({ length: bookingEmiCount }, (_, idx) => {
+                        const row = (formData.booking_schedule || [])[idx] || {
+                          installment_no: idx + 1,
+                          date: formData.booking_date ? addMonthsToDate(formData.booking_date, idx) : '',
+                          amount: bookingEmiAmount,
+                        };
+                        return (
+                          <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200/80">
+                            <span className="text-[11px] font-mono font-bold text-slate-500 w-6 shrink-0">#{idx + 1}</span>
+                            <input
+                              type="date"
+                              value={row.date || ''}
+                              onChange={(e) => {
+                                const updated = Array.from({ length: bookingEmiCount }, (_, i) => {
+                                  const existing = (formData.booking_schedule || [])[i] || {
+                                    installment_no: i + 1,
+                                    date: formData.booking_date ? addMonthsToDate(formData.booking_date, i) : '',
+                                    amount: bookingEmiAmount,
+                                  };
+                                  return i === idx ? { ...existing, date: e.target.value } : existing;
+                                });
+                                setFormData({ ...formData, booking_schedule: updated });
+                              }}
+                              className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#006B3E]"
+                            />
+                            <input
+                              type="number"
+                              value={row.amount ?? ''}
+                              placeholder="Amount"
+                              onChange={(e) => {
+                                const amt = parseFloat(e.target.value) || 0;
+                                const updated = Array.from({ length: bookingEmiCount }, (_, i) => {
+                                  const existing = (formData.booking_schedule || [])[i] || {
+                                    installment_no: i + 1,
+                                    date: formData.booking_date ? addMonthsToDate(formData.booking_date, i) : '',
+                                    amount: bookingEmiAmount,
+                                  };
+                                  return i === idx ? { ...existing, amount: amt } : existing;
+                                });
+                                setFormData({ ...formData, booking_schedule: updated });
+                              }}
+                              className="w-24 px-2 py-1 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#006B3E]"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Part 2: Regular Installment Plan on Remaining Rest Amount (Phase 2) */}
@@ -2705,7 +2784,27 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     onChange={(e) => {
                       const n = parseInt(e.target.value) || 0;
                       const instAmt = n > 0 ? Math.round(formData.dues_amount / n) : 0;
-                      setFormData({ ...formData, number_of_installments: n, installment_amount: instAmt });
+                      const interval =
+                        formData.installment_type === 'quarterly' ? 3 :
+                        formData.installment_type === 'half_yearly' ? 6 :
+                        formData.installment_type === 'yearly' ? 12 : 1;
+                      const currentInstSchedule = formData.installment_schedule || [];
+                      const newInstSchedule = n > 0
+                        ? Array.from({ length: n }, (_, i) => {
+                            const existing = currentInstSchedule[i];
+                            return {
+                              installment_no: i + 1,
+                              date: existing?.date || (formData.installment_start_date ? addMonthsToDate(formData.installment_start_date, i * interval) : ''),
+                              amount: existing?.amount !== undefined ? existing.amount : instAmt,
+                            };
+                          })
+                        : [];
+                      setFormData({
+                        ...formData,
+                        number_of_installments: n,
+                        installment_amount: instAmt,
+                        installment_schedule: newInstSchedule,
+                      });
                     }}
                   />
                   <Input
@@ -2722,6 +2821,70 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     onChange={(e) => setFormData({ ...formData, installment_start_date: e.target.value })}
                   />
                 </div>
+
+                {/* Dynamic Regular Installment Date & Amount Rows */}
+                {formData.number_of_installments > 0 && (
+                  <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                        Installment Dates &amp; Amounts ({formData.number_of_installments})
+                      </span>
+                      <span className="text-[10px] text-slate-400">Editable per installment</span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                      {Array.from({ length: formData.number_of_installments }, (_, idx) => {
+                        const interval =
+                          formData.installment_type === 'quarterly' ? 3 :
+                          formData.installment_type === 'half_yearly' ? 6 :
+                          formData.installment_type === 'yearly' ? 12 : 1;
+                        const row = (formData.installment_schedule || [])[idx] || {
+                          installment_no: idx + 1,
+                          date: formData.installment_start_date ? addMonthsToDate(formData.installment_start_date, idx * interval) : '',
+                          amount: formData.installment_amount || 0,
+                        };
+                        return (
+                          <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200/80">
+                            <span className="text-[11px] font-mono font-bold text-slate-500 w-7 shrink-0">#{idx + 1}</span>
+                            <input
+                              type="date"
+                              value={row.date || ''}
+                              onChange={(e) => {
+                                const updated = Array.from({ length: formData.number_of_installments }, (_, i) => {
+                                  const existing = (formData.installment_schedule || [])[i] || {
+                                    installment_no: i + 1,
+                                    date: formData.installment_start_date ? addMonthsToDate(formData.installment_start_date, i * interval) : '',
+                                    amount: formData.installment_amount || 0,
+                                  };
+                                  return i === idx ? { ...existing, date: e.target.value } : existing;
+                                });
+                                setFormData({ ...formData, installment_schedule: updated });
+                              }}
+                              className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#006B3E]"
+                            />
+                            <input
+                              type="number"
+                              value={row.amount ?? ''}
+                              placeholder="Amount"
+                              onChange={(e) => {
+                                const amt = parseFloat(e.target.value) || 0;
+                                const updated = Array.from({ length: formData.number_of_installments }, (_, i) => {
+                                  const existing = (formData.installment_schedule || [])[i] || {
+                                    installment_no: i + 1,
+                                    date: formData.installment_start_date ? addMonthsToDate(formData.installment_start_date, i * interval) : '',
+                                    amount: formData.installment_amount || 0,
+                                  };
+                                  return i === idx ? { ...existing, amount: amt } : existing;
+                                });
+                                setFormData({ ...formData, installment_schedule: updated });
+                              }}
+                              className="w-24 px-2 py-1 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#006B3E]"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Summary Balance Card */}

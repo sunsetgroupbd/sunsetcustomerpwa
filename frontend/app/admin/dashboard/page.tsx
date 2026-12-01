@@ -26,6 +26,7 @@ function AdminDashboardContent() {
   const isApplicationsTab = currentTab === 'applications';
   const isEditRequestsTab = currentTab === 'edit-requests';
   const isLeadIntegrationsTab = currentTab === 'lead-integrations';
+  const isPaymentAuditTab = currentTab === 'payment-audit';
 
   const { user, isLoading: authLoading } = useAuth();
 
@@ -43,6 +44,7 @@ function AdminDashboardContent() {
 
   // Edit Requests State
   const [editReqStatusFilter, setEditReqStatusFilter] = useState('');
+  const [paymentAuditLogs, setPaymentAuditLogs] = useState<any[]>([]);
   const [reviewingReq, setReviewingReq] = useState<ApplicationEditRequest | null>(null);
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
   const [adminNotes, setAdminNotes] = useState('');
@@ -66,7 +68,10 @@ function AdminDashboardContent() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      if (isEditRequestsTab) {
+      if (isPaymentAuditTab) {
+        const logs = await api.admin.getPaymentAuditLogs().catch(() => []);
+        setPaymentAuditLogs(Array.isArray(logs) ? logs : (logs as any)?.data || []);
+      } else if (isEditRequestsTab) {
         const reqs = await api.admin.listEditRequests(editReqStatusFilter || undefined).catch(() => []);
         setEditRequests(Array.isArray(reqs) ? reqs : (reqs as any)?.data || []);
       } else if (isApplicationsTab) {
@@ -119,7 +124,7 @@ function AdminDashboardContent() {
     if (user) {
       loadData();
     }
-  }, [user, authLoading, isApplicationsTab, isEditRequestsTab, editReqStatusFilter, statusFilter, businessFilter, router]);
+  }, [user, authLoading, isApplicationsTab, isEditRequestsTab, isPaymentAuditTab, editReqStatusFilter, statusFilter, businessFilter, router]);
 
   const handleConfirmReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -454,7 +459,9 @@ function AdminDashboardContent() {
   return (
     <DashboardShell
       title={
-        isLeadIntegrationsTab
+        isPaymentAuditTab
+          ? "Payment Plan Audit Logs"
+          : isLeadIntegrationsTab
           ? "External Lead Inbound Integration"
           : isEditRequestsTab
           ? "Application Edit Requests"
@@ -463,7 +470,9 @@ function AdminDashboardContent() {
           : "Executive Admin Dashboard"
       }
       subtitle={
-        isLeadIntegrationsTab
+        isPaymentAuditTab
+          ? "Complete audit trail of all changes to booking EMI dates, installment dates, and amounts."
+          : isLeadIntegrationsTab
           ? "Webhook endpoint configuration and API secret key for syncing onboarded leads from external CRM / Web Apps."
           : isEditRequestsTab
           ? "Review and approve requests from CR Officers and Customers to unlock submitted applications for editing."
@@ -473,7 +482,7 @@ function AdminDashboardContent() {
       }
       actions={
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          {isApplicationsTab || isEditRequestsTab ? (
+          {isApplicationsTab || isEditRequestsTab || isPaymentAuditTab ? (
             <Link href="/admin/dashboard" className="flex-1 sm:flex-none">
               <Button variant="outline" size="sm" className="w-full flex items-center justify-center gap-1.5">
                 <Icons.Building className="w-4 h-4" />
@@ -488,6 +497,12 @@ function AdminDashboardContent() {
               </Button>
             </Link>
           )}
+          <Link href="/admin/dashboard?tab=payment-audit" className="flex-1 sm:flex-none">
+            <Button variant={isPaymentAuditTab ? 'primary' : 'outline'} size="sm" className="w-full flex items-center justify-center gap-1.5">
+              <Icons.Clock className="w-4 h-4" />
+              <span>Payment Audit</span>
+            </Button>
+          </Link>
           <Link href="/admin/exports" className="flex-1 sm:flex-none">
             <Button variant="outline" size="sm" className="w-full flex items-center justify-center gap-1.5">
               <Icons.Download className="w-4 h-4" />
@@ -500,8 +515,75 @@ function AdminDashboardContent() {
       <div className="space-y-6">
         {statusMsg && <Alert type={statusMsg.type}>{statusMsg.text}</Alert>}
 
-        {/* ---------------- LEAD INTEGRATIONS TAB VIEW ---------------- */}
-        {isLeadIntegrationsTab ? (
+        {/* ---------------- PAYMENT AUDIT LOGS TAB VIEW ---------------- */}
+        {isPaymentAuditTab ? (
+          <Card
+            title="Payment Schedule & Amount Change Audit Logs"
+            subtitle="Tracks every modification to Booking EMI dates, Installment dates, and amounts"
+          >
+            {isLoading ? (
+              <div className="py-12 text-center text-xs text-slate-500">
+                <Icons.Spinner className="w-6 h-6 text-[#008751] mx-auto mb-2" />
+                Loading payment audit logs...
+              </div>
+            ) : paymentAuditLogs.length === 0 ? (
+              <div className="text-center py-12 text-xs text-slate-500">
+                No payment schedule or amount changes have been recorded yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
+                    <tr>
+                      <th className="py-3 px-4">Application #</th>
+                      <th className="py-3 px-4">Changed By</th>
+                      <th className="py-3 px-4">Changes (Old → New)</th>
+                      <th className="py-3 px-4">Date &amp; Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {paymentAuditLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-4 font-mono font-bold text-[#008751]">
+                          {log.application_id ? (
+                            <Link href={`/cr/applications/${log.application_id}`} className="hover:underline">
+                              {log.application_number}
+                            </Link>
+                          ) : (
+                            log.application_number
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-900">{log.changed_by_name}</div>
+                          <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                            {log.changed_by_role}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 space-y-1">
+                          {(log.changes || []).map((c: any, idx: number) => (
+                            <div key={idx} className="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-[11px]">
+                              <span className="font-bold text-slate-700">{c.field}:</span>{' '}
+                              <span className="text-rose-600 line-through">
+                                {typeof c.old === 'object' ? JSON.stringify(c.old) : String(c.old ?? 'Empty')}
+                              </span>{' '}
+                              →{' '}
+                              <span className="text-emerald-700 font-semibold">
+                                {typeof c.new === 'object' ? JSON.stringify(c.new) : String(c.new ?? 'Empty')}
+                              </span>
+                            </div>
+                          ))}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                          {log.created_at ? new Date(log.created_at).toLocaleString() : '-'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        ) : isLeadIntegrationsTab ? (
           (() => {
             const webhookUrl = typeof window !== 'undefined'
               ? (window.location.origin.includes('localhost')
