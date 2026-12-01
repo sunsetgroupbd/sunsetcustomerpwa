@@ -270,8 +270,8 @@ export default function CrDashboardPage() {
         </div>
 
         {/* Customer Phone Search & Division Filter */}
-        <Card className="p-4">
-          <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-3">
+        <Card>
+          <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-2 sm:gap-3">
             <div className="flex-1 relative">
               <input
                 type="text"

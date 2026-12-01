@@ -303,9 +303,9 @@ export default function AdminUsersPage() {
         {statusMsg && <Alert type={statusMsg.type}>{statusMsg.text}</Alert>}
 
         {/* Filter and Action Bar */}
-        <Card className="p-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <form onSubmit={handleSearch} className="flex-1 flex flex-col sm:flex-row gap-3">
+        <Card>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
+            <form onSubmit={handleSearch} className="flex-1 flex flex-col sm:flex-row gap-2 sm:gap-3">
               <div className="flex-1 relative">
                 <input
                   type="text"

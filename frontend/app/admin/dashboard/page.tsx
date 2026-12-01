@@ -931,8 +931,8 @@ function AdminDashboardContent() {
         ) : isApplicationsTab ? (
           <div className="space-y-6">
             {/* Filter and Search Bar */}
-            <Card className="p-4">
-              <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-3">
+            <Card>
+              <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2 sm:gap-3">
                 <div className="flex-1 relative">
                   <input
                     type="text"

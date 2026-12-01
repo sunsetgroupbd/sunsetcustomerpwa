@@ -235,8 +235,8 @@ export default function CrLeadsPage() {
         {statusMsg && <Alert type={statusMsg.type}>{statusMsg.text}</Alert>}
 
         {/* Filter and Search Bar */}
-        <Card className="p-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <Card>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3">
             <form onSubmit={handleSearchSubmit} className="flex-1 flex gap-2">
               <div className="flex-1 relative">
                 <input
