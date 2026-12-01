@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import enum
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from sqlalchemy import (
     Date,
@@ -10,6 +10,7 @@ from sqlalchemy import (
     Enum as SAEnum,
     ForeignKey,
     Integer,
+    JSON,
     Numeric,
     String,
     Text,
@@ -73,6 +74,7 @@ class PaymentTransaction(Base):
     receipt_document_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
     )
+    receipt_documents: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
 
     # Accounts Verification
     verification_status: Mapped[PaymentTransactionStatus] = mapped_column(

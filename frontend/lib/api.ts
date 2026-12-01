@@ -360,6 +360,11 @@ export const api = {
         method: 'POST',
         body: formData,
       }),
+    updatePaymentSchedule: (id: string, data: any) =>
+      request<Application>(`/applications/${id}/payment-schedule`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
 
     verifyPayment: (id: string, transactionId: number | string, action: 'verify' | 'reject', rejectionReason?: string, notes?: string) =>
       request<PaymentTransaction>(`/applications/${id}/payments/${transactionId}/verify`, {
@@ -494,6 +499,8 @@ export const api = {
         changed_by_name: string;
         changed_by_role: string;
         changes: Array<{ field: string; old: any; new: any }>;
+        actual_paid_amount?: number;
+        actual_payments?: Array<{ date: string | null; amount: number; category: string; status: string }>;
         created_at: string | null;
       }>>('/admin/payment-audit-logs'),
     reviewEditRequest: (requestId: number | string, action: 'approve' | 'reject', adminNotes?: string) =>

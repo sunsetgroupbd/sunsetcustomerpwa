@@ -752,6 +752,8 @@ async def list_payment_audit_logs(
     db: Session = Depends(get_db),
 ):
     """Return all recorded changes to payment plan dates, installments, and amounts."""
+    from app.models.payment_transaction import PaymentTransaction, PaymentTransactionStatus
+
     logs = (
         db.query(AuditLog)
         .filter(AuditLog.action == "payment_schedule_updated")
@@ -763,14 +765,41 @@ async def list_payment_audit_logs(
     for log in logs:
         user = db.query(User).filter(User.id == log.user_id).first() if log.user_id else None
         meta = log.meta_data or {}
+        app_id = int(log.entity_id) if log.entity_id and log.entity_id.isdigit() else None
+
+        actual_paid = 0.0
+        actual_payments = []
+        if app_id:
+            txs = (
+                db.query(PaymentTransaction)
+                .filter(
+                    PaymentTransaction.application_id == app_id,
+                    PaymentTransaction.verification_status != PaymentTransactionStatus.REJECTED,
+                )
+                .order_by(PaymentTransaction.payment_date.asc())
+                .all()
+            )
+            for tx in txs:
+                amt = float(tx.amount) if tx.amount is not None else 0.0
+                if tx.verification_status == PaymentTransactionStatus.VERIFIED:
+                    actual_paid += amt
+                actual_payments.append({
+                    "date": tx.payment_date.isoformat() if tx.payment_date else None,
+                    "amount": amt,
+                    "category": tx.category.value if hasattr(tx.category, "value") else str(tx.category),
+                    "status": tx.verification_status.value if hasattr(tx.verification_status, "value") else str(tx.verification_status),
+                })
+
         out.append({
             "id": log.id,
-            "application_id": int(log.entity_id) if log.entity_id and log.entity_id.isdigit() else None,
+            "application_id": app_id,
             "application_number": meta.get("application_number", f"APP-{log.entity_id}"),
             "changed_by_id": log.user_id,
             "changed_by_name": meta.get("changed_by_name") or (user.full_name if user else "System"),
             "changed_by_role": meta.get("changed_by_role") or (user.role.value if user else "-"),
             "changes": meta.get("changes", []),
+            "actual_paid_amount": actual_paid,
+            "actual_payments": actual_payments,
             "created_at": log.created_at.isoformat() if log.created_at else None,
         })
     return success_response(data=out)

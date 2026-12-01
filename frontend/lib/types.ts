@@ -185,6 +185,7 @@ export interface PaymentTransaction {
   receipt_document_id?: number | null;
   receipt_url?: string | null;
   receipt_filename?: string | null;
+  receipts?: Array<{ id: number; url: string; file_name: string }>;
   verification_status: 'pending_verification' | 'verified' | 'rejected' | string;
   accounts_verified_at?: string | null;
   rejection_reason?: string | null;

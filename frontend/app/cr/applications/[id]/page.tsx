@@ -67,6 +67,12 @@ export default function CrApplicationDetailPage({
   const [correctionDetails, setCorrectionDetails] = useState('');
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
+  // Payment Schedule Edit Modal (Booking EMI & Regular Installments)
+  const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
+  const [bookingScheduleDraft, setBookingScheduleDraft] = useState<Array<{ installment_no: number; date: string; amount: number }>>([]);
+  const [installmentScheduleDraft, setInstallmentScheduleDraft] = useState<Array<{ installment_no: number; date: string; amount: number }>>([]);
+  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+
   // Receipt modal
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
 
@@ -903,7 +909,53 @@ export default function CrApplicationDetailPage({
             />
 
             {/* 5. Financial & Payment Terms */}
-            <Card title="Contract Payment Terms" subtitle="Initial pricing agreement and installment plan">
+            <Card
+              title="Contract Payment Terms"
+              subtitle="Initial pricing agreement and installment plan"
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const pd = application.payment_detail as any;
+                    const bCount = Math.max(1, Number(pd?.booking_installment_count) || 1);
+                    const bDefaultAmt = Number(pd?.booking_installment_amount) || Math.round((Number(pd?.booking_money) || 0) / bCount);
+                    const existingB = Array.isArray(pd?.booking_schedule) && pd.booking_schedule.length > 0
+                      ? pd.booking_schedule
+                      : Array.from({ length: bCount }, (_, i) => ({
+                          installment_no: i + 1,
+                          date: pd?.booking_date || pd?.booking_money_date || '',
+                          amount: bDefaultAmt,
+                        }));
+
+                    const iCount = Number(pd?.number_of_installments) || 0;
+                    const iDefaultAmt = Number(pd?.installment_amount) || 0;
+                    const existingI = Array.isArray(pd?.installment_schedule) && pd.installment_schedule.length > 0
+                      ? pd.installment_schedule
+                      : Array.from({ length: iCount }, (_, i) => ({
+                          installment_no: i + 1,
+                          date: pd?.installment_start_date || pd?.installment_starting_date || '',
+                          amount: iDefaultAmt,
+                        }));
+
+                    setBookingScheduleDraft(existingB.map((r: any, idx: number) => ({
+                      installment_no: r.installment_no || idx + 1,
+                      date: r.date || '',
+                      amount: Number(r.amount) || 0,
+                    })));
+                    setInstallmentScheduleDraft(existingI.map((r: any, idx: number) => ({
+                      installment_no: r.installment_no || idx + 1,
+                      date: r.date || '',
+                      amount: Number(r.amount) || 0,
+                    })));
+                    setIsScheduleModalOpen(true);
+                  }}
+                  className="text-xs font-semibold text-[#008751] border-[#008751]/30 hover:bg-emerald-50"
+                >
+                  Edit Dates &amp; Amounts
+                </Button>
+              }
+            >
               <div className="space-y-3 text-xs">
                 <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">Package Type</span>
@@ -945,7 +997,7 @@ export default function CrApplicationDetailPage({
                     <span className="font-semibold text-slate-900">{application.payment_detail.bank_name}</span>
                   </div>
                 )}
-                <div className="flex justify-between py-1">
+                <div className="flex justify-between py-1 border-b border-slate-100">
                   <span className="text-slate-500">Installments Plan</span>
                   <span className="font-semibold text-slate-900">
                     {application.payment_detail?.number_of_installments || 0} x ৳{' '}
@@ -954,6 +1006,42 @@ export default function CrApplicationDetailPage({
                       : '0'}
                   </span>
                 </div>
+
+                {/* Booking EMI Schedule Preview */}
+                {Array.isArray((application.payment_detail as any)?.booking_schedule) &&
+                  (application.payment_detail as any).booking_schedule.length > 0 && (
+                    <div className="pt-2 space-y-1.5">
+                      <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
+                        Booking EMI Schedule
+                      </span>
+                      <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                        {(application.payment_detail as any).booking_schedule.map((item: any, idx: number) => (
+                          <div key={idx} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded border border-slate-100 text-[11px]">
+                            <span className="font-mono text-slate-500">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
+                            <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {/* Regular Installment Schedule Preview */}
+                {Array.isArray((application.payment_detail as any)?.installment_schedule) &&
+                  (application.payment_detail as any).installment_schedule.length > 0 && (
+                    <div className="pt-2 space-y-1.5">
+                      <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
+                        Installment Schedule ({(application.payment_detail as any).installment_schedule.length})
+                      </span>
+                      <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
+                        {(application.payment_detail as any).installment_schedule.map((item: any, idx: number) => (
+                          <div key={idx} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded border border-slate-100 text-[11px]">
+                            <span className="font-mono text-slate-500">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
+                            <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
               </div>
             </Card>
 
@@ -1286,6 +1374,183 @@ export default function CrApplicationDetailPage({
           })),
         }}
       />
+
+      {/* Modal: Edit Booking EMI & Installment Dates & Amounts (CR / Admin) */}
+      <Modal
+        isOpen={isScheduleModalOpen}
+        onClose={() => !isSavingSchedule && setIsScheduleModalOpen(false)}
+        title="Edit Booking EMI & Installment Schedule"
+        description="Modify scheduled dates or amounts. Every change is automatically logged for Admin audit."
+        maxWidth="lg"
+      >
+        <div className="space-y-5 text-xs">
+          {/* Booking EMI Schedule Section */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-800 uppercase tracking-wider">
+                Booking EMI Schedule ({bookingScheduleDraft.length})
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setBookingScheduleDraft((prev) => [
+                    ...prev,
+                    { installment_no: prev.length + 1, date: '', amount: 0 },
+                  ])
+                }
+                className="text-[11px] font-bold text-[#008751] hover:underline"
+              >
+                + Add Booking EMI
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
+              {bookingScheduleDraft.map((row, idx) => (
+                <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200">
+                  <span className="font-mono font-bold text-slate-500 w-6 shrink-0">#{idx + 1}</span>
+                  <input
+                    type="date"
+                    value={row.date}
+                    onChange={(e) =>
+                      setBookingScheduleDraft((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
+                      )
+                    }
+                    className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                  />
+                  <input
+                    type="number"
+                    value={row.amount}
+                    onChange={(e) =>
+                      setBookingScheduleDraft((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r))
+                      )
+                    }
+                    className="w-24 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                  />
+                  {bookingScheduleDraft.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBookingScheduleDraft((prev) =>
+                          prev.filter((_, i) => i !== idx).map((r, i) => ({ ...r, installment_no: i + 1 }))
+                        )
+                      }
+                      className="text-rose-500 hover:text-rose-700 font-bold px-1"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Regular Installments Schedule Section */}
+          <div className="space-y-2 border-t border-slate-100 pt-4">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-slate-800 uppercase tracking-wider">
+                Regular Installments ({installmentScheduleDraft.length})
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setInstallmentScheduleDraft((prev) => [
+                    ...prev,
+                    { installment_no: prev.length + 1, date: '', amount: 0 },
+                  ])
+                }
+                className="text-[11px] font-bold text-[#008751] hover:underline"
+              >
+                + Add Installment
+              </button>
+            </div>
+            {installmentScheduleDraft.length === 0 ? (
+              <p className="text-[11px] text-slate-400 italic py-2">
+                No regular installments configured. Click &quot;+ Add Installment&quot; to add.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+                {installmentScheduleDraft.map((row, idx) => (
+                  <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200">
+                    <span className="font-mono font-bold text-slate-500 w-7 shrink-0">#{idx + 1}</span>
+                    <input
+                      type="date"
+                      value={row.date}
+                      onChange={(e) =>
+                        setInstallmentScheduleDraft((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
+                        )
+                      }
+                      className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                    />
+                    <input
+                      type="number"
+                      value={row.amount}
+                      onChange={(e) =>
+                        setInstallmentScheduleDraft((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, amount: parseFloat(e.target.value) || 0 } : r))
+                        )
+                      }
+                      className="w-24 px-2 py-1.5 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#008751]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setInstallmentScheduleDraft((prev) =>
+                          prev.filter((_, i) => i !== idx).map((r, i) => ({ ...r, installment_no: i + 1 }))
+                        )
+                      }
+                      className="text-rose-500 hover:text-rose-700 font-bold px-1"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              onClick={() => setIsScheduleModalOpen(false)}
+              disabled={isSavingSchedule}
+              className="w-full sm:w-auto"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              type="button"
+              isLoading={isSavingSchedule}
+              onClick={async () => {
+                setIsSavingSchedule(true);
+                try {
+                  await api.applications.updatePaymentSchedule(String(application.id), {
+                    booking_installment_count: bookingScheduleDraft.length || 1,
+                    booking_schedule: bookingScheduleDraft,
+                    number_of_installments: installmentScheduleDraft.length,
+                    installment_schedule: installmentScheduleDraft,
+                  });
+                  setStatusMsg({ type: 'success', text: 'Payment schedule updated and logged for Admin audit.' });
+                  setIsScheduleModalOpen(false);
+                  loadData();
+                } catch (err: any) {
+                  setStatusMsg({ type: 'error', text: err.message || 'Failed to update payment schedule.' });
+                } finally {
+                  setIsSavingSchedule(false);
+                }
+              }}
+              className="w-full sm:w-auto bg-[#008751] hover:bg-[#006B3E] text-white font-bold px-5"
+            >
+              Save Schedule Changes
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </DashboardShell>
   );
 }

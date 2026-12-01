@@ -47,6 +47,14 @@ class PaymentTransactionService:
             receipt_url = tx.receipt_document.download_url or tx.receipt_document.file_path
             receipt_filename = tx.receipt_document.file_name
 
+        receipts = list(tx.receipt_documents or [])
+        if not receipts and receipt_url:
+            receipts = [{
+                "id": tx.receipt_document_id,
+                "url": receipt_url,
+                "file_name": receipt_filename or "Receipt",
+            }]
+
         rec_name = tx.recorded_by.full_name if tx.recorded_by else None
         ver_name = tx.verified_by.full_name if tx.verified_by else None
 
@@ -69,6 +77,7 @@ class PaymentTransactionService:
             receipt_document_id=tx.receipt_document_id,
             receipt_url=receipt_url,
             receipt_filename=receipt_filename,
+            receipts=receipts,
             verification_status=tx.verification_status.value if hasattr(tx.verification_status, "value") else str(tx.verification_status),
             accounts_verified_at=tx.accounts_verified_at,
             rejection_reason=tx.rejection_reason,
@@ -82,6 +91,7 @@ class PaymentTransactionService:
         data: PaymentTransactionCreate,
         user: User,
         receipt_file: Optional[UploadFile] = None,
+        receipt_files: Optional[list[UploadFile]] = None,
     ) -> PaymentTransactionResponse:
         """
         Record a new payment transaction (Booking money, EMI, Down payment, Full payment).
@@ -91,15 +101,31 @@ class PaymentTransactionService:
         if not app:
             raise NotFoundException(resource="Application", detail=f"Application {application_id} not found.")
 
-        # Upload receipt if provided
-        receipt_doc = None
+        # Upload receipts if provided (single or multiple)
+        files_to_upload: list[UploadFile] = []
+        if receipt_files:
+            files_to_upload.extend([f for f in receipt_files if f and f.filename])
         if receipt_file and receipt_file.filename:
-            receipt_doc = await self._doc_service.upload_document(
+            if all(f.filename != receipt_file.filename for f in files_to_upload):
+                files_to_upload.append(receipt_file)
+
+        uploaded_docs = []
+        receipt_docs_meta = []
+        for f in files_to_upload:
+            doc = await self._doc_service.upload_document(
                 application_id=application_id,
-                file=receipt_file,
+                file=f,
                 document_type=DocumentType.MONEY_RECEIPT.value,
                 user=user,
             )
+            uploaded_docs.append(doc)
+            receipt_docs_meta.append({
+                "id": doc.id,
+                "url": doc.download_url or doc.file_path,
+                "file_name": doc.file_name,
+            })
+
+        first_doc = uploaded_docs[0] if uploaded_docs else None
 
         # Parse category safely
         cat_str = (data.category or "installment").strip().lower()
@@ -121,7 +147,8 @@ class PaymentTransactionService:
             transaction_reference=data.transaction_reference.strip() if data.transaction_reference else None,
             company_bank_account=data.company_bank_account.strip() if data.company_bank_account else None,
             payment_date=data.payment_date or date.today(),
-            receipt_document_id=receipt_doc.id if receipt_doc else None,
+            receipt_document_id=first_doc.id if first_doc else None,
+            receipt_documents=receipt_docs_meta or None,
             verification_status=PaymentTransactionStatus.PENDING_VERIFICATION,
             notes=data.notes.strip() if data.notes else None,
         )

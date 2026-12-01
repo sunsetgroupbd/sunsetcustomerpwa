@@ -213,6 +213,11 @@ def create_app() -> FastAPI:
                 if "installment_schedule" not in pd_cols:
                     conn.execute(text("ALTER TABLE payment_details ADD COLUMN installment_schedule JSON"))
                     conn.commit()
+            if "payment_transactions" in insp.get_table_names():
+                pt_cols = [c["name"] for c in insp.get_columns("payment_transactions")]
+                if "receipt_documents" not in pt_cols:
+                    conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN receipt_documents JSON"))
+                    conn.commit()
             if engine.dialect.name == "postgresql":
                 try:
                     conn.execute(text("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'subadmin'"))

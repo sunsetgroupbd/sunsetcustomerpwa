@@ -537,13 +537,14 @@ function AdminDashboardContent() {
                     <tr>
                       <th className="py-3 px-4">Application #</th>
                       <th className="py-3 px-4">Changed By</th>
-                      <th className="py-3 px-4">Changes (Old → New)</th>
-                      <th className="py-3 px-4">Date &amp; Time</th>
+                      <th className="py-3 px-4">Schedule Changes (Before → After)</th>
+                      <th className="py-3 px-4">Actual Customer Paid &amp; Dates</th>
+                      <th className="py-3 px-4">Modified At</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {paymentAuditLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50/70">
+                      <tr key={log.id} className="hover:bg-slate-50/70 align-top">
                         <td className="py-3 px-4 font-mono font-bold text-[#008751]">
                           {log.application_id ? (
                             <Link href={`/cr/applications/${log.application_id}`} className="hover:underline">
@@ -559,19 +560,51 @@ function AdminDashboardContent() {
                             {log.changed_by_role}
                           </span>
                         </td>
-                        <td className="py-3 px-4 space-y-1">
-                          {(log.changes || []).map((c: any, idx: number) => (
-                            <div key={idx} className="bg-slate-50 border border-slate-200 rounded px-2 py-1 text-[11px]">
-                              <span className="font-bold text-slate-700">{c.field}:</span>{' '}
-                              <span className="text-rose-600 line-through">
-                                {typeof c.old === 'object' ? JSON.stringify(c.old) : String(c.old ?? 'Empty')}
-                              </span>{' '}
-                              →{' '}
-                              <span className="text-emerald-700 font-semibold">
-                                {typeof c.new === 'object' ? JSON.stringify(c.new) : String(c.new ?? 'Empty')}
-                              </span>
+                        <td className="py-3 px-4 space-y-1.5 max-w-md">
+                          {(log.changes || []).map((c: any, idx: number) => {
+                            const formatVal = (val: any) => {
+                              if (Array.isArray(val)) {
+                                return val.length === 0
+                                  ? 'None'
+                                  : val
+                                      .map((item: any, i: number) => `#${item.installment_no || i + 1}: ${item.date || 'No date'} (৳${Number(item.amount || 0).toLocaleString('en-IN')})`)
+                                      .join(', ');
+                              }
+                              if (typeof val === 'object' && val !== null) return JSON.stringify(val);
+                              return String(val ?? 'Empty');
+                            };
+                            return (
+                              <div key={idx} className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] space-y-0.5">
+                                <div className="font-bold text-slate-700 capitalize">
+                                  {String(c.field || '').replace(/_/g, ' ')}
+                                </div>
+                                <div className="text-rose-600 line-through break-words">
+                                  Before: {formatVal(c.old)}
+                                </div>
+                                <div className="text-emerald-700 font-semibold break-words">
+                                  After: {formatVal(c.new)}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </td>
+                        <td className="py-3 px-4 space-y-1.5">
+                          <div className="font-bold text-slate-900">
+                            Verified Paid: <span className="text-[#008751]">৳ {(Number(log.actual_paid_amount) || 0).toLocaleString('en-IN')}</span>
+                          </div>
+                          {Array.isArray(log.actual_payments) && log.actual_payments.length > 0 ? (
+                            <div className="space-y-1 max-h-32 overflow-y-auto">
+                              {log.actual_payments.map((p: any, pIdx: number) => (
+                                <div key={pIdx} className="text-[11px] bg-emerald-50/70 border border-emerald-200/70 rounded px-2 py-0.5 flex items-center justify-between gap-2">
+                                  <span className="font-mono text-slate-600">{p.date || '-'}</span>
+                                  <span className="font-bold text-emerald-800">৳ {Number(p.amount || 0).toLocaleString('en-IN')}</span>
+                                  <span className="text-[10px] uppercase text-slate-500">{p.status === 'verified' ? 'Cleared' : 'Pending'}</span>
+                                </div>
+                              ))}
                             </div>
-                          ))}
+                          ) : (
+                            <span className="text-[11px] text-slate-400 italic">No customer payments recorded yet</span>
+                          )}
                         </td>
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
                           {log.created_at ? new Date(log.created_at).toLocaleString() : '-'}

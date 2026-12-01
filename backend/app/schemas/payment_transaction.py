@@ -43,6 +43,7 @@ class PaymentTransactionResponse(BaseModel):
     receipt_document_id: Optional[int] = None
     receipt_url: Optional[str] = None
     receipt_filename: Optional[str] = None
+    receipts: List[dict] = Field(default_factory=list)
     verification_status: str
     accounts_verified_at: Optional[datetime] = None
     rejection_reason: Optional[str] = None

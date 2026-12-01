@@ -41,7 +41,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   const [bankName, setBankName] = useState('');
   const [branchName, setBranchName] = useState('');
   const [trxRef, setTrxRef] = useState('');
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
   const [notes, setNotes] = useState('');
 
   // Receipt Preview Modal
@@ -92,7 +92,9 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
       if (branchName) formData.append('branch_name', branchName);
       if (trxRef) formData.append('transaction_reference', trxRef);
       if (notes) formData.append('notes', notes);
-      if (receiptFile) formData.append('receipt_file', receiptFile);
+      receiptFiles.forEach((file) => {
+        formData.append('receipt_files', file);
+      });
 
       await api.applications.recordPayment(String(applicationId), formData);
 
@@ -117,7 +119,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
     setBankName('');
     setBranchName('');
     setTrxRef('');
-    setReceiptFile(null);
+    setReceiptFiles([]);
     setNotes('');
   };
 
@@ -335,16 +337,29 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                       </span>
                     )}
 
-                    {/* Receipt Preview Button */}
-                    {tx.receipt_url && (
+                    {/* Receipt Preview Buttons (Supports Multiple Receipts) */}
+                    {tx.receipts && tx.receipts.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {tx.receipts.map((r, rIdx) => (
+                          <button
+                            key={r.id || rIdx}
+                            type="button"
+                            onClick={() => setPreviewReceiptUrl(getFullDocUrl(r.url))}
+                            className="text-[11px] font-semibold text-[#008751] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md px-2 py-0.5 transition-colors"
+                          >
+                            {tx.receipts!.length > 1 ? `Receipt #${rIdx + 1}` : 'Receipt'}
+                          </button>
+                        ))}
+                      </div>
+                    ) : tx.receipt_url ? (
                       <button
                         type="button"
                         onClick={() => setPreviewReceiptUrl(getFullDocUrl(tx.receipt_url))}
-                        className="text-[11px] font-semibold text-[#008751] hover:underline px-1.5 py-0.5"
+                        className="text-[11px] font-semibold text-[#008751] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md px-2 py-0.5"
                       >
                         Receipt
                       </button>
-                    )}
+                    ) : null}
 
                     {/* Accounts Verify / Reject Actions */}
                     {canVerifyPayment && isPending && (
@@ -537,19 +552,55 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
             </div>
           )}
 
-          {/* Receipt / Bank Slip File Upload */}
-          <div className="bg-slate-50/80 border border-dashed border-slate-300 rounded-xl p-3.5">
-            <label className="block text-[11px] font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
-              Upload Money Receipt / Bank Slip
-            </label>
+          {/* Receipt / Bank Slip File Upload (Supports Multiple Files) */}
+          <div className="bg-slate-50/80 border border-dashed border-slate-300 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                Upload Money Receipt / Bank Slip(s)
+              </label>
+              {receiptFiles.length > 0 && (
+                <span className="text-[10px] font-bold bg-[#008751]/10 text-[#008751] px-2 py-0.5 rounded-full">
+                  {receiptFiles.length} file{receiptFiles.length > 1 ? 's' : ''} attached
+                </span>
+              )}
+            </div>
             <input
               type="file"
+              multiple
               accept="image/*,.pdf"
-              onChange={(e) => setReceiptFile(e.target.files?.[0] || null)}
+              onChange={(e) => {
+                const selected = Array.from(e.target.files || []);
+                if (selected.length > 0) {
+                  setReceiptFiles((prev) => [...prev, ...selected]);
+                }
+                e.target.value = '';
+              }}
               className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#008751]/10 file:text-[#008751] hover:file:bg-[#008751]/20 cursor-pointer"
             />
-            <p className="text-[11px] text-slate-500 mt-1.5">
-              Image or PDF. Accounts will verify this slip before clearance.
+            {receiptFiles.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {receiptFiles.map((file, idx) => (
+                  <div
+                    key={`${file.name}-${idx}`}
+                    className="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                  >
+                    <span className="truncate text-slate-700 font-medium">
+                      #{idx + 1} · {file.name} ({(file.size / 1024).toFixed(0)} KB)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setReceiptFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-rose-500 hover:text-rose-700 font-bold px-1.5 py-0.5 rounded hover:bg-rose-50 shrink-0"
+                      title="Remove file"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-[11px] text-slate-500">
+              You can select one or multiple images/PDFs. Accounts will verify before clearance.
             </p>
           </div>
 

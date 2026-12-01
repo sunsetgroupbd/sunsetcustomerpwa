@@ -725,6 +725,71 @@ class ApplicationService:
         return app
 
     # -------------------------------------------------------------------------
+    # Update Payment Schedule (CR / Admin Direct Edit with Audit Trail)
+    # -------------------------------------------------------------------------
+    async def update_payment_schedule(
+        self, application_id: int | str, data: PaymentDetailCreate, user: User
+    ) -> Application:
+        """Allow CR or Admin to update booking/installment dates and amounts with full audit log."""
+        if user.role not in (UserRole.cr, UserRole.admin, UserRole.subadmin):
+            raise ForbiddenException(detail="Only CR Officers and Administrators can edit payment schedules.")
+
+        app = await self.get_application(application_id, user)
+        pay = self.db.query(PaymentDetail).filter(PaymentDetail.application_id == app.id).first()
+        if not pay:
+            pay = PaymentDetail(application_id=app.id)
+            self.db.add(pay)
+
+        new_pd = _sanitize_payment_detail(data)
+        tracked_fields = [
+            "booking_money",
+            "booking_money_date",
+            "booking_installment_count",
+            "booking_installment_amount",
+            "booking_schedule",
+            "number_of_installments",
+            "installment_amount",
+            "installment_starting_date",
+            "installment_schedule",
+        ]
+        changes = []
+        for field in tracked_fields:
+            if field in new_pd:
+                old_val = getattr(pay, field, None)
+                new_val = new_pd[field]
+                old_cmp = str(old_val) if old_val is not None else None
+                new_cmp = str(new_val) if new_val is not None else None
+                if old_cmp != new_cmp:
+                    changes.append({
+                        "field": field,
+                        "old": old_val if isinstance(old_val, (list, dict, int, float, str, type(None))) else str(old_val),
+                        "new": new_val if isinstance(new_val, (list, dict, int, float, str, type(None))) else str(new_val),
+                    })
+
+        for k, v in new_pd.items():
+            setattr(pay, k, v)
+
+        if changes:
+            self.db.add(
+                AuditLog(
+                    user_id=user.id,
+                    action="payment_schedule_updated",
+                    entity_type="application",
+                    entity_id=str(app.id),
+                    metadata={
+                        "application_number": app.application_number,
+                        "changed_by_name": user.full_name,
+                        "changed_by_role": user.role.value,
+                        "changes": changes,
+                    },
+                )
+            )
+
+        self.db.commit()
+        self.db.refresh(app)
+        return app
+
+    # -------------------------------------------------------------------------
     # Submit Application
     # -------------------------------------------------------------------------
     async def submit_application(

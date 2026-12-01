@@ -37,6 +37,7 @@ from app.schemas.application import (
     EditRequestCreate,
     NomineeCreate,
     NomineeUpdate,
+    PaymentDetailCreate,
     RemarkCreate,
     StatusUpdateRequest,
     ApplicationTrackStatus,
@@ -844,6 +845,7 @@ async def record_payment(
     payment_date: Optional[str] = Form(None),
     notes: Optional[str] = Form(None),
     receipt_file: Optional[UploadFile] = File(None),
+    receipt_files: list[UploadFile] = File(default=[]),
     db: Session = Depends(get_db),
     current_user=Depends(require_roles(["cr", "sales", "admin", "subadmin"])),
 ):
@@ -878,6 +880,7 @@ async def record_payment(
             data=data,
             user=current_user,
             receipt_file=receipt_file,
+            receipt_files=receipt_files,
         )
         return success_response(
             data=tx,
@@ -926,3 +929,26 @@ async def verify_payment(
     except Exception as exc:
         logger.error("Failed to verify payment transaction %s for application %s: %s", transaction_id, application_id, exc, exc_info=True)
         raise
+
+
+@router.patch(
+    "/{application_id}/payment-schedule",
+    status_code=status.HTTP_200_OK,
+    summary="Update payment schedule dates and amounts (CR / Admin)",
+)
+async def update_payment_schedule(
+    application_id: int,
+    payload: PaymentDetailCreate,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["cr", "admin", "subadmin"])),
+):
+    """
+    Allow CR Officers and Administrators to update booking EMI / installment dates & amounts
+    directly from the review panel, logging all before/after changes for Admin audit.
+    """
+    service = ApplicationService(db)
+    app = await service.update_payment_schedule(application_id, payload, current_user)
+    return success_response(
+        data=ApplicationDetail.model_validate(app).model_dump(mode="json"),
+        message="Payment schedule updated and logged for Admin audit.",
+    )
