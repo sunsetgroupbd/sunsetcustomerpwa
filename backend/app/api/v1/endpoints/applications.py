@@ -30,7 +30,6 @@ from app.models.application import Application
 from app.schemas.application import (
     ApplicationCreate,
     ApplicationDetail,
-    ApplicationOnBehalfCreate,
     ApplicationSubmitRequest,
     ApplicationUpdate,
     AssignCRRequest,
@@ -166,44 +165,6 @@ async def create_application(
         )
     except Exception as exc:
         logger.error("Failed to create application: %s", exc, exc_info=True)
-        raise
-
-
-@router.post(
-    "/on-behalf",
-    status_code=status.HTTP_201_CREATED,
-    summary="Register customer and initialize application on behalf (Sales Executive / Admin / CR)",
-)
-async def create_application_on_behalf(
-    payload: ApplicationOnBehalfCreate,
-    db: Session = Depends(get_db),
-    current_user=Depends(require_roles(["sales", "admin", "cr"])),
-):
-    """
-    Sales Executive, CR Officer, or Admin registers a customer profile
-    and initializes an investment application on their behalf.
-    """
-    try:
-        service = ApplicationService(db)
-        app = await service.create_on_behalf(
-            creator_user=current_user,
-            data=payload,
-        )
-        return success_response(
-            data={
-                "id": app.id,
-                "application_number": app.application_number,
-                "reference_number": app.application_number,
-                "customer_id": app.customer_id,
-                "business_id": app.business_id,
-                "business_code": app.business.code if app.business else "SKH",
-                "status": app.application_status.value if hasattr(app.application_status, "value") else str(app.application_status),
-            },
-            message="Customer application registered on behalf successfully.",
-            status_code=status.HTTP_201_CREATED,
-        )
-    except Exception as exc:
-        logger.error("Failed to register application on behalf: %s", exc, exc_info=True)
         raise
 
 

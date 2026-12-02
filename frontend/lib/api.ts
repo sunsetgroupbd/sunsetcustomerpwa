@@ -385,41 +385,6 @@ export const api = {
       const query = q.toString() ? `?${q.toString()}` : '';
       return request<{ items: Application[]; total: number }>(`/applications/assigned${query}`);
     },
-
-    createOnBehalf: (data: {
-      customer_phone: string;
-      customer_name: string;
-      business_id: string | number;
-      customer_email?: string;
-      package_type?: string;
-      number_of_shares?: number;
-      total_amount?: number;
-      lead_source?: string;
-      temporary_password?: string;
-    }) =>
-      request<Application>('/applications/on-behalf', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }),
-  },
-
-  // Sales Executive Team
-  sales: {
-    createOnBehalf: (data: {
-      customer_phone: string;
-      customer_name: string;
-      business_id: string | number;
-      customer_email?: string;
-      package_type?: string;
-      number_of_shares?: number;
-      total_amount?: number;
-      lead_source?: string;
-      temporary_password?: string;
-    }) =>
-      request<Application>('/applications/on-behalf', {
-        method: 'POST',
-        body: JSON.stringify(data),
-      }),
   },
 
   // Admin & Analytics
