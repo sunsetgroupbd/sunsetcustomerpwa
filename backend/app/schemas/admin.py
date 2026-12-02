@@ -79,13 +79,15 @@ class UserCreate(BaseModel):
 
 class UserUpdate(BaseModel):
     full_name: str | None = None
-    email: EmailStr | None = None
+    mobile: str | None = None
+    email: EmailStr | str | None = None
     is_active: bool | None = None
     role: str | None = None
     employee_id: str | None = None
     designation: str | None = None
     username: str | None = None
     custom_role_name: str | None = None
+    password: str | None = None
 
 
 class BulkDeleteUsersRequest(BaseModel):

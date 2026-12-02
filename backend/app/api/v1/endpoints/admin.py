@@ -269,7 +269,28 @@ async def update_user(
             raise ForbiddenException("Subadmins cannot assign administrator roles.")
 
     for k, v in payload.model_dump(exclude_unset=True).items():
-        setattr(user, k, v)
+        if k == "password":
+            if v and str(v).strip():
+                from app.core.security import get_password_hash
+                from datetime import datetime, timezone
+                user.password_hash = get_password_hash(str(v).strip())
+                user.password_changed_at = datetime.now(timezone.utc)
+        elif k == "email":
+            clean_email = v.strip().lower() if isinstance(v, str) and v.strip() else None
+            if clean_email:
+                dup = db.query(User).filter(User.email == clean_email, User.id != user.id).first()
+                if dup:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email is already in use by another account.")
+            user.email = clean_email
+        elif k == "mobile":
+            clean_mobile = v.strip() if isinstance(v, str) and v.strip() else None
+            if clean_mobile:
+                dup = db.query(User).filter(User.mobile == clean_mobile, User.id != user.id).first()
+                if dup:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mobile number is already in use by another account.")
+                user.mobile = clean_mobile
+        else:
+            setattr(user, k, v)
 
     db.commit()
     db.refresh(user)

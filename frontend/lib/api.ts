@@ -407,6 +407,24 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify({ is_active: isActive }),
       }),
+    updateUser: (
+      userId: string | number,
+      data: {
+        full_name?: string;
+        mobile?: string;
+        email?: string | null;
+        role?: string;
+        custom_role_name?: string | null;
+        employee_id?: string | null;
+        designation?: string | null;
+        password?: string;
+        is_active?: boolean;
+      }
+    ) =>
+      request<User>(`/admin/users/${userId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
     createUser: (data: {
       full_name: string;
       mobile: string;

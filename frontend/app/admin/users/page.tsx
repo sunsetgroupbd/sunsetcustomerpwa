@@ -61,6 +61,69 @@ export default function AdminUsersPage() {
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Edit User Modal state (Super Admin only)
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editMobile, setEditMobile] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editRole, setEditRole] = useState('customer');
+  const [editCustomRoleName, setEditCustomRoleName] = useState('');
+  const [editEmployeeId, setEditEmployeeId] = useState('');
+  const [editDesignation, setEditDesignation] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  const openEditModal = (u: User) => {
+    setEditingUser(u);
+    setEditFullName(u.full_name || '');
+    setEditMobile((u as any).mobile || u.phone_number || '');
+    setEditEmail(u.email || '');
+    setEditRole(u.role || 'customer');
+    setEditCustomRoleName(u.custom_role_name || '');
+    setEditEmployeeId((u as any).employee_id || '');
+    setEditDesignation((u as any).designation || '');
+    setEditPassword('');
+    setEditError(null);
+  };
+
+  const handleSaveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    if (!editFullName.trim()) {
+      setEditError('Full name is required.');
+      return;
+    }
+    if (!editMobile.trim()) {
+      setEditError('Mobile number is required.');
+      return;
+    }
+    setIsSavingEdit(true);
+    setEditError(null);
+    try {
+      const payload: any = {
+        full_name: editFullName.trim(),
+        mobile: editMobile.trim(),
+        email: editEmail.trim() || null,
+        role: editRole,
+        custom_role_name: editRole === 'subadmin' ? (editCustomRoleName.trim() || null) : null,
+        employee_id: editEmployeeId.trim() || null,
+        designation: editDesignation.trim() || null,
+      };
+      if (editPassword.trim()) {
+        payload.password = editPassword.trim();
+      }
+      await api.admin.updateUser(editingUser.id, payload);
+      setStatusMsg({ type: 'success', text: `Updated user "${editFullName.trim()}" successfully.` });
+      setEditingUser(null);
+      loadUsers();
+    } catch (err: any) {
+      setEditError(err.message || 'Failed to update user details.');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
   // Bulk Selection & Delete state
   const [selectedUserIds, setSelectedUserIds] = useState<Set<number>>(new Set());
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
@@ -481,6 +544,18 @@ export default function AdminUsersPage() {
                         {new Date(u.created_at).toLocaleDateString()}
                       </span>
                       <div className="flex items-center gap-1.5">
+                        {user?.role === 'admin' && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditModal(u)}
+                            className="text-[#008751] hover:text-[#006B3E] hover:bg-emerald-50 px-2.5 py-1 h-7 border border-emerald-200"
+                            title="Edit User"
+                          >
+                            <Icons.Edit className="w-3.5 h-3.5 mr-1" />
+                            <span>Edit</span>
+                          </Button>
+                        )}
                         {u.role !== 'admin' && (
                           <Button
                             variant={u.is_active ? 'outline' : 'primary'}
@@ -612,6 +687,17 @@ export default function AdminUsersPage() {
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          {user?.role === 'admin' && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditModal(u)}
+                              className="text-[#008751] hover:text-[#006B3E] hover:bg-emerald-50 p-1.5"
+                              title="Edit User Details"
+                            >
+                              <Icons.Edit className="w-4 h-4" />
+                            </Button>
+                          )}
                           {u.role !== 'admin' && (
                             <Button
                               variant={u.is_active ? 'outline' : 'primary'}
@@ -1073,6 +1159,116 @@ export default function AdminUsersPage() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Edit User Details Modal (Super Admin Only) */}
+      <Modal
+        isOpen={!!editingUser}
+        onClose={() => {
+          if (!isSavingEdit) setEditingUser(null);
+        }}
+        title="Edit User Details"
+        description="Update user profile information, role, or reset password."
+      >
+        {editingUser && (
+          <form onSubmit={handleSaveEditUser} className="space-y-3.5 text-xs">
+            {editError && <Alert type="error">{editError}</Alert>}
+
+            <Input
+              label="Full Name"
+              required
+              value={editFullName}
+              onChange={(e) => setEditFullName(e.target.value)}
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="Mobile Number"
+                required
+                value={editMobile}
+                onChange={(e) => setEditMobile(e.target.value)}
+              />
+              <Input
+                label="Email (Optional)"
+                type="email"
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Role</label>
+                <select
+                  value={editRole}
+                  onChange={(e) => setEditRole(e.target.value)}
+                  className="w-full px-3 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#008751]/30 font-medium"
+                >
+                  <option value="customer">Customer</option>
+                  <option value="sales">Sales Executive</option>
+                  <option value="cr">CR Officer</option>
+                  <option value="accounts">Accounts Officer</option>
+                  <option value="subadmin">Subadmin</option>
+                  <option value="admin">Super Admin</option>
+                </select>
+              </div>
+              {editRole === 'subadmin' && (
+                <Input
+                  label="Custom Role Label"
+                  placeholder="e.g. Operations Head"
+                  value={editCustomRoleName}
+                  onChange={(e) => setEditCustomRoleName(e.target.value)}
+                />
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="Employee ID (Optional)"
+                placeholder="e.g. EMP-101"
+                value={editEmployeeId}
+                onChange={(e) => setEditEmployeeId(e.target.value)}
+              />
+              <Input
+                label="Designation (Optional)"
+                placeholder="e.g. Senior Executive"
+                value={editDesignation}
+                onChange={(e) => setEditDesignation(e.target.value)}
+              />
+            </div>
+
+            <Input
+              label="New Password (Optional)"
+              type="text"
+              placeholder="Leave blank to keep existing password"
+              value={editPassword}
+              onChange={(e) => setEditPassword(e.target.value)}
+              helperText="Only enter a value if you want to reset this user's password."
+            />
+
+            <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setEditingUser(null)}
+                disabled={isSavingEdit}
+                className="w-full sm:w-auto"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={isSavingEdit}
+                className="w-full sm:w-auto bg-[#008751] hover:bg-[#006B3E] text-white font-bold px-5"
+              >
+                Save Changes
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </DashboardShell>
   );
