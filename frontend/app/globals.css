@@ -135,7 +135,6 @@
     --color-blue-950: oklch(28.2% .091 267.935);
     --color-indigo-50: oklch(96.2% .018 272.314);
     --color-indigo-200: oklch(87% .065 274.039);
-    --color-indigo-300: oklch(78.5% .115 274.713);
     --color-indigo-600: oklch(51.1% .262 276.966);
     --color-indigo-700: oklch(45.7% .24 277.023);
     --color-indigo-800: oklch(39.8% .195 277.366);
@@ -551,10 +550,6 @@
 
   .top-2\.5 {
     top: calc(var(--spacing) * 2.5);
-  }
-
-  .top-3 {
-    top: calc(var(--spacing) * 3);
   }
 
   .top-4 {
@@ -1550,12 +1545,6 @@
     margin-block-end: calc(calc(var(--spacing) * 3) * calc(1 - var(--tw-space-y-reverse)));
   }
 
-  :where(.space-y-3\.5 > :not(:last-child)) {
-    --tw-space-y-reverse: 0;
-    margin-block-start: calc(calc(var(--spacing) * 3.5) * var(--tw-space-y-reverse));
-    margin-block-end: calc(calc(var(--spacing) * 3.5) * calc(1 - var(--tw-space-y-reverse)));
-  }
-
   :where(.space-y-4 > :not(:last-child)) {
     --tw-space-y-reverse: 0;
     margin-block-start: calc(calc(var(--spacing) * 4) * var(--tw-space-y-reverse));
@@ -1917,10 +1906,6 @@
     }
   }
 
-  .border-indigo-300 {
-    border-color: var(--color-indigo-300);
-  }
-
   .border-orange-200 {
     border-color: var(--color-orange-200);
   }
@@ -2243,16 +2228,6 @@
 
   .bg-blue-50 {
     background-color: var(--color-blue-50);
-  }
-
-  .bg-blue-50\/70 {
-    background-color: #eff6ffb3;
-  }
-
-  @supports (color: color-mix(in lab, red, red)) {
-    .bg-blue-50\/70 {
-      background-color: color-mix(in oklab, var(--color-blue-50) 70%, transparent);
-    }
   }
 
   .bg-blue-100 {
@@ -3108,10 +3083,6 @@
     padding-right: calc(var(--spacing) * 7);
   }
 
-  .pr-8 {
-    padding-right: calc(var(--spacing) * 8);
-  }
-
   .pr-11 {
     padding-right: calc(var(--spacing) * 11);
   }
@@ -3134,10 +3105,6 @@
 
   .pb-3 {
     padding-bottom: calc(var(--spacing) * 3);
-  }
-
-  .pb-6 {
-    padding-bottom: calc(var(--spacing) * 6);
   }
 
   .pb-12 {
@@ -3843,10 +3810,6 @@
     --tw-ring-color: oklab(46.4198% -.102405 .0447495 / .2);
   }
 
-  .ring-\[\#008751\] {
-    --tw-ring-color: #008751;
-  }
-
   .ring-\[\#008751\]\/15 {
     --tw-ring-color: oklab(54.8585% -.120258 .0510874 / .15);
   }
@@ -3871,10 +3834,6 @@
     .ring-amber-400\/30 {
       --tw-ring-color: color-mix(in oklab, var(--color-amber-400) 30%, transparent);
     }
-  }
-
-  .ring-amber-500 {
-    --tw-ring-color: var(--color-amber-500);
   }
 
   .ring-amber-500\/15 {
@@ -3909,10 +3868,6 @@
     .ring-blue-400\/30 {
       --tw-ring-color: color-mix(in oklab, var(--color-blue-400) 30%, transparent);
     }
-  }
-
-  .ring-blue-500 {
-    --tw-ring-color: var(--color-blue-500);
   }
 
   .ring-blue-500\/15 {
@@ -5055,10 +5010,6 @@
 
     .sm\:pt-6 {
       padding-top: calc(var(--spacing) * 6);
-    }
-
-    .sm\:pb-0 {
-      padding-bottom: 0;
     }
 
     .sm\:pb-6 {
