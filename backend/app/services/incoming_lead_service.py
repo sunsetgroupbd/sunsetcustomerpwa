@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import List, Optional, Tuple
 
 from sqlalchemy import desc, or_, select
@@ -267,12 +267,7 @@ class IncomingLeadService:
             self.db.flush()
 
             # Create CustomerProfile
-            profile = CustomerProfile(
-                user_id=user.id,
-                full_name=full_name,
-                mobile=phone,
-                email=lead.email,
-            )
+            profile = CustomerProfile(user_id=user.id)
             self.db.add(profile)
             self.db.flush()
         else:
@@ -290,13 +285,17 @@ class IncomingLeadService:
             biz = self.db.query(Business).filter(Business.is_active == True).first()
         if not biz:
             # Create a fallback default business if DB is empty
-            biz = Business(code="SSG", name="Sunset Group", slug="sunset-group", is_active=True)
+            biz = Business(code="SSG", name="Sunset Group", is_active=True)
             self.db.add(biz)
             self.db.flush()
 
-        # Generate reference number
+        # Generate a unique reference number (count alone can collide after deletions)
         count = self.db.query(Application).count() + 1
-        ref_num = f"{biz.code}-{datetime.now().strftime('%Y%m')}-{count:04d}"
+        month_prefix = f"{biz.code}-{datetime.now().strftime('%Y%m')}-"
+        ref_num = f"{month_prefix}{count:04d}"
+        while self.db.query(Application).filter(Application.application_number == ref_num).first():
+            count += 1
+            ref_num = f"{month_prefix}{count:04d}"
 
         # 3. Create Application (in UNDER_REVIEW state ready for review & sign-off)
         sales_rep_name = None
@@ -333,16 +332,12 @@ class IncomingLeadService:
             assigned_cr_id=current_user.id if current_user.role == UserRole.cr else None,
             sales_agent_id=sales_agent_id,
             lead_source=actual_source,
-            status=ApplicationStatus.under_review,
-            payment_status=PaymentStatus.pending,
-            current_step=4,
-            is_submitted=True,
+            application_status=ApplicationStatus.UNDER_REVIEW,
+            payment_status=PaymentStatus.PENDING,
             declaration_accepted=True,
             application_number=ref_num,
-            reference_number=ref_num,
-            submission_date=datetime.now(timezone.utc),
             submitted_at=datetime.now(timezone.utc),
-            application_date=datetime.now(timezone.utc),
+            application_date=date.today(),
         )
         self.db.add(app)
         self.db.flush()
@@ -357,9 +352,9 @@ class IncomingLeadService:
             permanent_address="To be updated by customer or CR",
             father_name="-",
             mother_name="-",
-            date_of_birth="1990-01-01",
+            date_of_birth=date(1990, 1, 1),
             nationality="Bangladeshi",
-            nid_or_passport="-",
+            nid_number="-",
         )
         self.db.add(app_info)
 
@@ -367,19 +362,18 @@ class IncomingLeadService:
         if current_user.role == UserRole.cr:
             assignment = CRAssignment(
                 application_id=app.id,
-                cr_id=current_user.id,
+                cr_user_id=current_user.id,
                 assigned_by_id=current_user.id,
-                notes=f"Auto-assigned upon CR activation of external lead #{lead.id}",
             )
             self.db.add(assignment)
 
         # Add Status History
         history = ApplicationStatusHistory(
             application_id=app.id,
-            from_status=ApplicationStatus.draft,
-            to_status=ApplicationStatus.under_review,
+            previous_status=ApplicationStatus.DRAFT,
+            new_status=ApplicationStatus.UNDER_REVIEW,
             changed_by_id=current_user.id,
-            remarks=f"Application initiated via External Lead Activation by {current_user.full_name}.",
+            reason=f"Application initiated via External Lead Activation by {current_user.full_name}.",
         )
         self.db.add(history)
 
@@ -394,9 +388,9 @@ class IncomingLeadService:
 
         remark = ApplicationRemark(
             application_id=app.id,
-            author_id=current_user.id,
-            remark_text=notes_summary,
-            is_internal=True,
+            user_id=current_user.id,
+            remark=notes_summary,
+            visibility="internal",
         )
         self.db.add(remark)
 

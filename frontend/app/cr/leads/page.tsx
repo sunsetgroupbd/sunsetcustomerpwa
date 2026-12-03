@@ -100,6 +100,23 @@ export default function CrLeadsPage() {
     setActivatedResult(null);
   };
 
+  const handleSendSms = async (lead: IncomingLeadItem) => {
+    let referenceNumber: string | undefined;
+    if (lead.application_id) {
+      try {
+        const application = await api.applications.get(String(lead.application_id));
+        referenceNumber = application.reference_number || application.application_number;
+      } catch (err) {
+        console.error('Failed to load application reference for SMS', err);
+      }
+    }
+    openSmsWithCredentials({
+      phone: lead.phone,
+      customerName: lead.name,
+      referenceNumber,
+    });
+  };
+
   const handleConfirmActivate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activatingLead) return;
@@ -439,13 +456,27 @@ export default function CrLeadsPage() {
                               Activate Lead
                             </Button>
                           ) : (
-                            l.application_id && (
-                              <Link href={`/cr/applications/${l.application_id}`}>
-                                <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
-                                  View App
+                            <>
+                              {l.activation_status === 'activated' && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => handleSendSms(l)}
+                                  className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-2.5 py-1 h-7"
+                                  title="Open SMS app with portal credentials"
+                                >
+                                  <Icons.MessageSquare className="w-3.5 h-3.5" />
+                                  <span className="ml-1">SMS</span>
                                 </Button>
-                              </Link>
-                            )
+                              )}
+                              {l.application_id && (
+                                <Link href={`/cr/applications/${l.application_id}`}>
+                                  <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
+                                    View App
+                                  </Button>
+                                </Link>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
@@ -575,13 +606,27 @@ export default function CrLeadsPage() {
                                 Activate Lead
                               </Button>
                             ) : (
-                              l.application_id && (
-                                <Link href={`/cr/applications/${l.application_id}`}>
-                                  <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
-                                    View App
+                              <>
+                                {l.activation_status === 'activated' && (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleSendSms(l)}
+                                    className="text-emerald-700 border-emerald-300 hover:bg-emerald-50"
+                                    title="Open SMS app with portal credentials"
+                                  >
+                                    <Icons.MessageSquare className="w-3.5 h-3.5" />
+                                    <span className="ml-1">SMS</span>
                                   </Button>
-                                </Link>
-                              )
+                                )}
+                                {l.application_id && (
+                                  <Link href={`/cr/applications/${l.application_id}`}>
+                                    <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+                                      View App
+                                    </Button>
+                                  </Link>
+                                )}
+                              </>
                             )}
                           </div>
                         </td>

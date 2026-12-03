@@ -205,6 +205,15 @@ def create_app() -> FastAPI:
                 if "accounts_rejection_reason" not in app_cols:
                     conn.execute(text("ALTER TABLE applications ADD COLUMN accounts_rejection_reason TEXT"))
                     conn.commit()
+                if "sales_agent_id" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN sales_agent_id INTEGER REFERENCES users(id)"))
+                    conn.commit()
+                if "lead_source" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN lead_source VARCHAR(100)"))
+                    conn.commit()
+                if "is_edit_unlocked" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN is_edit_unlocked BOOLEAN DEFAULT FALSE"))
+                    conn.commit()
             if "payment_details" in insp.get_table_names():
                 pd_cols = [c["name"] for c in insp.get_columns("payment_details")]
                 if "booking_schedule" not in pd_cols:

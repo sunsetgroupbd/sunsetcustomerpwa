@@ -24,7 +24,9 @@ export function openSmsWithCredentials(data: CustomerSmsCredentials): void {
       ? `${window.location.origin}/login`
       : 'https://sunsetgroup.com/login';
   const name = data.customerName?.trim() || 'Valued Investor';
-  const pass = data.tempPassword || 'Sunset@123';
+  const passLine = data.tempPassword
+    ? `Temporary Password: ${data.tempPassword}\n`
+    : `Password: Use the password provided by your onboarding officer.\n`;
   const ref = data.referenceNumber ? `Application Ref: ${data.referenceNumber}\n` : '';
   const biz = data.businessCode ? `Division: ${data.businessCode}\n` : '';
 
@@ -33,7 +35,7 @@ export function openSmsWithCredentials(data: CustomerSmsCredentials): void {
     `Dear ${name},\n` +
     `Your portal login credentials:\n` +
     `User ID / Mobile: ${cleanPhone}\n` +
-    `Temporary Password: ${pass}\n` +
+    `${passLine}` +
     `${ref}` +
     `${biz}` +
     `Portal Link: ${portalUrl}\n` +
