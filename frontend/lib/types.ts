@@ -165,6 +165,8 @@ export interface PaymentDetail {
   booking_date?: string | null;
   booking_installment_count?: number;
   booking_installment_amount?: number;
+  booking_schedule?: Array<{ installment_no: number; date: string; amount: number }>;
+  installment_schedule?: Array<{ installment_no: number; date: string; amount: number }>;
   installment_type?: 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | string;
   number_of_installments: number;
   installment_amount: number;

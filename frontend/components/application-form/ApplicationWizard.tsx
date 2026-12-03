@@ -124,6 +124,68 @@ export const addMonthsToDate = (dateStr: string, months: number): string => {
   return `${newY}-${newM}-${newD}`;
 };
 
+export interface BookingScheduleRow {
+  installment_no: number;
+  date: string;
+  amount: number;
+}
+
+/**
+ * Build a booking schedule whose total always equals the remaining booking due.
+ * The last installment absorbs the remainder so reports and ledgers reconcile.
+ */
+export const buildBookingScheduleRows = (
+  remainingDue: number,
+  count: number,
+  startDate: string,
+  perEmiAmount?: number | null
+): { rows: BookingScheduleRow[]; error: string | null } => {
+  const safeCount = Math.max(1, Math.floor(count) || 1);
+  const total = Math.max(0, Math.round(remainingDue));
+  const rows: BookingScheduleRow[] = [];
+
+  if (safeCount === 1) {
+    return {
+      rows: [{ installment_no: 1, date: startDate || '', amount: total }],
+      error: null,
+    };
+  }
+
+  const requested =
+    perEmiAmount && perEmiAmount > 0 ? Math.round(perEmiAmount) : null;
+
+  if (requested !== null) {
+    const last = total - requested * (safeCount - 1);
+    if (last < 0) {
+      return {
+        rows: [],
+        error: `Per installment amount is too high for ${safeCount} installments. Maximum is ৳ ${Math.floor(
+          total / (safeCount - 1)
+        ).toLocaleString('en-IN')}.`,
+      };
+    }
+    for (let i = 0; i < safeCount; i++) {
+      rows.push({
+        installment_no: i + 1,
+        date: startDate ? addMonthsToDate(startDate, i) : '',
+        amount: i === safeCount - 1 ? last : requested,
+      });
+    }
+    return { rows, error: null };
+  }
+
+  const base = Math.floor(total / safeCount);
+  const last = total - base * (safeCount - 1);
+  for (let i = 0; i < safeCount; i++) {
+    rows.push({
+      installment_no: i + 1,
+      date: startDate ? addMonthsToDate(startDate, i) : '',
+      amount: i === safeCount - 1 ? last : base,
+    });
+  }
+  return { rows, error: null };
+};
+
 interface WizardProps {
   business: Business;
   availableBusinesses?: Business[];
@@ -149,6 +211,21 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [pendingBusiness, setPendingBusiness] = useState<Business | null>(null);
   const [isSwitchingBiz, setIsSwitchingBiz] = useState(false);
+  const [bookingPerEmiInput, setBookingPerEmiInput] = useState<string>(() => {
+    const firstAmount = existingApplication?.payment_detail?.booking_schedule?.[0]?.amount;
+    const amount =
+      firstAmount ?? existingApplication?.payment_detail?.booking_installment_amount;
+    return amount ? String(amount) : '';
+  });
+  const [bookingScheduleError, setBookingScheduleError] = useState<string | null>(null);
+  const [isBookingPerEmiCustom, setIsBookingPerEmiCustom] = useState<boolean>(() => {
+    const schedule = existingApplication?.payment_detail?.booking_schedule;
+    if (!Array.isArray(schedule) || schedule.length < 2) return false;
+    const first = Math.round(Number(schedule[0]?.amount) || 0);
+    return schedule.some(
+      (row) => Math.round(Number(row.amount) || 0) !== first
+    );
+  });
   const [currentStep, setCurrentStep] = useState<number>(
     normalizePhase1Step(existingApplication?.current_step || 1)
   );
@@ -392,6 +469,28 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       const ownInfo: any = existingApplication.ownership_detail || {};
       const payInfo: any = existingApplication.payment_detail || {};
 
+      const existingBookingFirstAmount =
+        Array.isArray(payInfo.booking_schedule) && payInfo.booking_schedule.length > 0
+          ? Number(payInfo.booking_schedule[0]?.amount) || 0
+          : 0;
+      const existingBookingPerEmi =
+        existingBookingFirstAmount || Number(payInfo.booking_installment_amount) || 0;
+      setBookingPerEmiInput(existingBookingPerEmi > 0 ? String(existingBookingPerEmi) : '');
+      setBookingScheduleError(null);
+      const existingSchedule: Array<{ amount?: number }> = Array.isArray(
+        payInfo.booking_schedule
+      )
+        ? payInfo.booking_schedule
+        : [];
+      setIsBookingPerEmiCustom(
+        existingSchedule.length > 1 &&
+          existingSchedule.some(
+            (row) =>
+              Math.round(Number(row.amount) || 0) !==
+              Math.round(Number(existingSchedule[0]?.amount) || 0)
+          )
+      );
+
       setFormData((prev) => ({
         ...prev,
         // Phase 1: Division Name / Form Type
@@ -594,6 +693,9 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         }));
       } else {
         // Full reset to fresh blank form
+        setBookingPerEmiInput('');
+        setBookingScheduleError(null);
+        setIsBookingPerEmiCustom(false);
         setFormData({
           division_name: '',
           division_name_custom: '',
@@ -874,6 +976,49 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     return Object.keys(errs).length === 0;
   };
 
+  // Returns a booking schedule that always totals the remaining booking due.
+  // Existing rows are preserved when their total already matches.
+  const getNormalizedBookingSchedule = (): BookingScheduleRow[] => {
+    const count = Math.max(1, Number(formData.booking_installment_count) || 1);
+    const remaining = Math.max(
+      0,
+      Number(formData.booking_money) - Number(formData.token_money)
+    );
+    const existing = Array.isArray(formData.booking_schedule)
+      ? formData.booking_schedule
+      : [];
+
+    if (count === 1) {
+      return [
+        {
+          installment_no: 1,
+          date: formData.booking_date || '',
+          amount: remaining,
+        },
+      ];
+    }
+
+    if (existing.length === count) {
+      const total = existing.reduce(
+        (sum, row) => sum + (Number(row.amount) || 0),
+        0
+      );
+      if (Math.round(total) === Math.round(remaining)) return existing;
+    }
+
+    const perEmi =
+      parseFloat(bookingPerEmiInput) || existing[0]?.amount || undefined;
+    const built = buildBookingScheduleRows(
+      remaining,
+      count,
+      formData.booking_date,
+      perEmi
+    );
+    return built.error
+      ? buildBookingScheduleRows(remaining, count, formData.booking_date).rows
+      : built.rows;
+  };
+
   // Comprehensive completeness check across all steps before final submission
   const validateAllBeforeSubmit = (): boolean => {
     const missing: string[] = [];
@@ -956,6 +1101,34 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     if (!formData.installment_type || !formData.installment_type.trim() || !formData.booking_date || formData.number_of_installments <= 0) {
       missing.push('Payment Plan & Installments');
       if (!firstMissingStep) firstMissingStep = 6;
+    }
+
+    // Booking EMI schedule must add up to the remaining booking due.
+    const bookingScheduleCount = Math.max(
+      1,
+      Number(formData.booking_installment_count) || 1
+    );
+    const existingBookingRows = Array.isArray(formData.booking_schedule)
+      ? formData.booking_schedule
+      : [];
+    if (
+      bookingScheduleCount > 1 &&
+      existingBookingRows.length === bookingScheduleCount
+    ) {
+      const remainingBooking = Math.max(
+        0,
+        Number(formData.booking_money) - Number(formData.token_money)
+      );
+      const scheduleTotal = existingBookingRows.reduce(
+        (sum, row) => sum + (Number(row.amount) || 0),
+        0
+      );
+      if (Math.round(scheduleTotal) !== Math.round(remainingBooking)) {
+        missing.push('Booking EMI schedule total');
+        newErrors.booking_schedule =
+          'Booking installment amounts must add up to the remaining booking due.';
+        if (!firstMissingStep) firstMissingStep = 6;
+      }
     }
 
     // Step 7 (Documents) is optional in Phase 1 and completed in Phase 2.
@@ -1067,7 +1240,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
           booking_money_date: cleanDate(formData.booking_date),
           booking_installment_count: Number(formData.booking_installment_count) || 1,
           booking_installment_amount: Number(formData.booking_installment_amount) || 0,
-          booking_schedule: formData.booking_schedule || [],
+          booking_schedule: getNormalizedBookingSchedule(),
           installment_type: formData.installment_type || null,
           number_of_installments: Number(formData.number_of_installments) || 0,
           installment_amount: Number(formData.installment_amount) || 0,
@@ -1232,7 +1405,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             booking_money_date: cleanDate(formData.booking_date),
             booking_installment_count: Number(formData.booking_installment_count) || 1,
             booking_installment_amount: Number(formData.booking_installment_amount) || 0,
-            booking_schedule: formData.booking_schedule || [],
+            booking_schedule: getNormalizedBookingSchedule(),
             installment_type: formData.installment_type || null,
             number_of_installments: Number(formData.number_of_installments) || 0,
             installment_amount: Number(formData.installment_amount) || 0,
@@ -2742,22 +2915,87 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
           const tokenPaid = Number(formData.token_money) || 0;
           const bookingRemainingDue = Math.max(0, bookingTotal - tokenPaid);
           const bookingEmiCount = Math.max(1, Number(formData.booking_installment_count) || 1);
-          const bookingEmiAmount = bookingEmiCount > 1 
-            ? Math.round(bookingRemainingDue / bookingEmiCount) 
-            : bookingRemainingDue;
+          const bookingRows: BookingScheduleRow[] = Array.isArray(formData.booking_schedule)
+            ? formData.booking_schedule
+            : [];
+          const bookingScheduleTotal = bookingRows.reduce(
+            (sum, row) => sum + (Number(row.amount) || 0),
+            0
+          );
+          const firstBookingEmiAmount = bookingRows[0]?.amount || 0;
+          const lastBookingEmiAmount =
+            bookingRows[bookingRows.length - 1]?.amount || firstBookingEmiAmount;
+          const bookingEmiAmount =
+            firstBookingEmiAmount ||
+            (bookingEmiCount > 1
+              ? Math.floor(bookingRemainingDue / bookingEmiCount)
+              : bookingRemainingDue);
+          const hasUnevenBookingEmis =
+            bookingEmiCount > 1 &&
+            bookingRows.length === bookingEmiCount &&
+            bookingRows.some(
+              (row) => Math.round(Number(row.amount) || 0) !== Math.round(firstBookingEmiAmount)
+            );
           const totalRemainingPayable = Math.max(0, formData.total_price - tokenPaid);
+
+          const applyBookingRows = (
+            rows: BookingScheduleRow[],
+            extras: Record<string, unknown> = {}
+          ) => {
+            const base = rows[0]?.amount || 0;
+            setBookingPerEmiInput(base > 0 ? String(base) : '');
+            setFormData({
+              ...formData,
+              ...extras,
+              booking_installment_amount: base,
+              booking_schedule: rows,
+            });
+          };
+
+          // Rebuild the schedule from the current values. If the requested
+          // per-installment amount is too high, fall back to an equal split.
+          const rebuildBookingSchedule = (
+            remainingDue: number,
+            count: number,
+            startDate: string,
+            desiredPerEmi?: number | null
+          ) => {
+            const built = buildBookingScheduleRows(
+              remainingDue,
+              count,
+              startDate,
+              desiredPerEmi
+            );
+            if (built.error) {
+              const fallback = buildBookingScheduleRows(remainingDue, count, startDate);
+              return {
+                rows: fallback.rows,
+                error:
+                  'The previous per-installment amount was too high for the remaining due, so the schedule was recalculated equally.',
+              };
+            }
+            return { rows: built.rows, error: null };
+          };
 
           // Handler when Token Money changes
           const handleTokenChange = (tm: number) => {
             const effectiveBooking = Math.max(bookingTotal, tm);
             const dues = Math.max(0, formData.total_price - effectiveBooking);
             const remainingBk = Math.max(0, bookingTotal - tm);
-            const bEmi = bookingEmiCount > 1 ? Math.round(remainingBk / bookingEmiCount) : remainingBk;
-            const instAmt = formData.number_of_installments > 0 ? Math.round(dues / formData.number_of_installments) : 0;
-            setFormData({
-              ...formData,
+            const built = rebuildBookingSchedule(
+              remainingBk,
+              bookingEmiCount,
+              formData.booking_date,
+              isBookingPerEmiCustom ? firstBookingEmiAmount : undefined
+            );
+            const instAmt =
+              formData.number_of_installments > 0
+                ? Math.round(dues / formData.number_of_installments)
+                : 0;
+            setBookingScheduleError(built.error);
+            if (built.error) setIsBookingPerEmiCustom(false);
+            applyBookingRows(built.rows, {
               token_money: tm,
-              booking_installment_amount: bEmi,
               dues_amount: dues,
               installment_amount: instAmt,
             });
@@ -2768,12 +3006,20 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             const effectiveBooking = Math.max(bm, tokenPaid);
             const dues = Math.max(0, formData.total_price - effectiveBooking);
             const remainingBk = Math.max(0, bm - tokenPaid);
-            const bEmi = bookingEmiCount > 1 ? Math.round(remainingBk / bookingEmiCount) : remainingBk;
-            const instAmt = formData.number_of_installments > 0 ? Math.round(dues / formData.number_of_installments) : 0;
-            setFormData({
-              ...formData,
+            const built = rebuildBookingSchedule(
+              remainingBk,
+              bookingEmiCount,
+              formData.booking_date,
+              isBookingPerEmiCustom ? firstBookingEmiAmount : undefined
+            );
+            const instAmt =
+              formData.number_of_installments > 0
+                ? Math.round(dues / formData.number_of_installments)
+                : 0;
+            setBookingScheduleError(built.error);
+            if (built.error) setIsBookingPerEmiCustom(false);
+            applyBookingRows(built.rows, {
               booking_money: bm,
-              booking_installment_amount: bEmi,
               dues_amount: dues,
               installment_amount: instAmt,
             });
@@ -2781,43 +3027,142 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
 
           // Handler when Booking EMIs count changes
           const handleBookingEmiCountChange = (count: number) => {
-            const validCount = Math.max(1, count);
-            const bEmi = validCount > 1 ? Math.round(bookingRemainingDue / validCount) : bookingRemainingDue;
+            const validCount = Math.max(1, Math.floor(count) || 1);
+            const desiredPerEmi = isBookingPerEmiCustom
+              ? parseFloat(bookingPerEmiInput) || firstBookingEmiAmount || undefined
+              : undefined;
+            const built = rebuildBookingSchedule(
+              bookingRemainingDue,
+              validCount,
+              formData.booking_date,
+              desiredPerEmi
+            );
             // Auto-advance installment start date to start after booking EMIs finish
-            const autoInstallmentStartDate = formData.booking_date 
-              ? addMonthsToDate(formData.booking_date, validCount) 
+            const autoInstallmentStartDate = formData.booking_date
+              ? addMonthsToDate(formData.booking_date, validCount)
               : formData.installment_start_date;
 
-            const currentSchedule = formData.booking_schedule || [];
-            const newBookingSchedule = Array.from({ length: validCount }, (_, i) => {
-              const existing = currentSchedule[i];
-              return {
-                installment_no: i + 1,
-                date: existing?.date || (formData.booking_date ? addMonthsToDate(formData.booking_date, i) : ''),
-                amount: existing?.amount !== undefined ? existing.amount : bEmi,
-              };
+            setBookingScheduleError(built.error);
+            if (built.error) setIsBookingPerEmiCustom(false);
+            applyBookingRows(built.rows, {
+              booking_installment_count: validCount,
+              installment_start_date:
+                autoInstallmentStartDate || formData.installment_start_date,
             });
+          };
 
+          // Handler when the CR types a per-installment amount. All rows are
+          // filled with this value and the last row absorbs the difference.
+          const handlePerEmiAmountChange = (value: string) => {
+            setBookingPerEmiInput(value);
+            setIsBookingPerEmiCustom(true);
+            const perEmi = parseFloat(value) || 0;
+            if (perEmi <= 0) {
+              setBookingScheduleError(null);
+              return;
+            }
+            const built = buildBookingScheduleRows(
+              bookingRemainingDue,
+              bookingEmiCount,
+              formData.booking_date,
+              perEmi
+            );
+            if (built.error) {
+              setBookingScheduleError(built.error);
+              return;
+            }
+            setBookingScheduleError(null);
             setFormData({
               ...formData,
-              booking_installment_count: validCount,
-              booking_installment_amount: bEmi,
-              booking_schedule: newBookingSchedule,
-              installment_start_date: autoInstallmentStartDate || formData.installment_start_date,
+              booking_installment_amount: perEmi,
+              booking_schedule: built.rows,
             });
           };
 
           // Handler when Booking Date changes
           const handleBookingDateChange = (date: string) => {
-            const autoInstallmentStartDate = date 
-              ? addMonthsToDate(date, bookingEmiCount) 
+            const autoInstallmentStartDate = date
+              ? addMonthsToDate(date, bookingEmiCount)
               : formData.installment_start_date;
+
+            const baseRows =
+              bookingRows.length === bookingEmiCount
+                ? bookingRows
+                : buildBookingScheduleRows(
+                    bookingRemainingDue,
+                    bookingEmiCount,
+                    date
+                  ).rows;
+            const datedRows = baseRows.map((row, idx) => ({
+              ...row,
+              installment_no: idx + 1,
+              date: date ? addMonthsToDate(date, idx) : '',
+            }));
 
             setFormData({
               ...formData,
               booking_date: date,
-              installment_start_date: autoInstallmentStartDate || formData.installment_start_date,
+              booking_schedule: datedRows,
+              installment_start_date:
+                autoInstallmentStartDate || formData.installment_start_date,
             });
+          };
+
+          // Handler for editing one row. If a non-last row is edited, the last
+          // row is recalculated so the schedule still totals the remaining due.
+          const handleBookingRowAmountChange = (idx: number, amount: number) => {
+            const rows: BookingScheduleRow[] = Array.from(
+              { length: bookingEmiCount },
+              (_, i) => {
+                const existing = bookingRows[i];
+                return {
+                  installment_no: i + 1,
+                  date:
+                    existing?.date ||
+                    (formData.booking_date
+                      ? addMonthsToDate(formData.booking_date, i)
+                      : ''),
+                  amount: Number(existing?.amount) || 0,
+                };
+              }
+            );
+            rows[idx] = { ...rows[idx], amount };
+            const lastIdx = bookingEmiCount - 1;
+
+            if (idx !== lastIdx) {
+              const sumBeforeLast = rows
+                .slice(0, lastIdx)
+                .reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+              const lastAmount = bookingRemainingDue - sumBeforeLast;
+              rows[lastIdx] = {
+                ...rows[lastIdx],
+                amount: Math.max(0, lastAmount),
+              };
+              setBookingScheduleError(
+                lastAmount < 0
+                  ? `Installments exceed the remaining booking due by ৳ ${Math.abs(
+                      lastAmount
+                    ).toLocaleString('en-IN')}. Reduce an installment amount.`
+                  : null
+              );
+            } else {
+              const total = rows.reduce(
+                (sum, row) => sum + (Number(row.amount) || 0),
+                0
+              );
+              setBookingScheduleError(
+                Math.round(total) === Math.round(bookingRemainingDue)
+                  ? null
+                  : `Schedule total ৳ ${total.toLocaleString(
+                      'en-IN'
+                    )} must equal the remaining booking due ৳ ${bookingRemainingDue.toLocaleString(
+                      'en-IN'
+                    )}.`
+              );
+            }
+
+            setIsBookingPerEmiCustom(true);
+            applyBookingRows(rows);
           };
 
           return (
@@ -2896,7 +3241,13 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     <span className="text-slate-500 block text-[11px]">Booking Payment Schedule</span>
                     <span className="font-bold text-[#006B3E] text-sm">
                       {bookingEmiCount > 1
-                        ? `${bookingEmiCount} EMIs of ৳ ${bookingEmiAmount.toLocaleString('en-IN')}/mo`
+                        ? hasUnevenBookingEmis
+                          ? `${bookingEmiCount} EMIs · ৳ ${firstBookingEmiAmount.toLocaleString(
+                              'en-IN'
+                            )}/mo, last ৳ ${lastBookingEmiAmount.toLocaleString('en-IN')}`
+                          : `${bookingEmiCount} EMIs of ৳ ${bookingEmiAmount.toLocaleString(
+                              'en-IN'
+                            )}/mo`
                         : `1 Payment on ${formData.booking_date || 'Booking Date'}`}
                     </span>
                   </div>
@@ -2911,9 +3262,54 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                       </span>
                       <span className="text-[10px] text-slate-400">Editable per installment</span>
                     </div>
+
+                    {bookingEmiCount > 1 && (
+                      <div className="sm:max-w-xs">
+                        <Input
+                          label="Per Installment Amount (BDT)"
+                          type="number"
+                          value={bookingPerEmiInput}
+                          onChange={(e) => handlePerEmiAmountChange(e.target.value)}
+                          helperText="Auto-fills all installments. The last installment absorbs the remaining due."
+                          error={bookingScheduleError || undefined}
+                        />
+                      </div>
+                    )}
+
+                    {bookingEmiCount <= 1 && bookingScheduleError && (
+                      <p className="text-[11px] font-semibold text-rose-600">
+                        {bookingScheduleError}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-500">
+                        Schedule total:{' '}
+                        <strong
+                          className={
+                            Math.round(bookingScheduleTotal) ===
+                            Math.round(bookingRemainingDue)
+                              ? 'text-emerald-700'
+                              : 'text-rose-600'
+                          }
+                        >
+                          ৳ {bookingScheduleTotal.toLocaleString('en-IN')}
+                        </strong>{' '}
+                        / Remaining: ৳ {bookingRemainingDue.toLocaleString('en-IN')}
+                      </span>
+                      {hasUnevenBookingEmis && (
+                        <span className="text-[10px] text-amber-700 font-semibold">
+                          Last installment adjusted by ৳{' '}
+                          {Math.abs(
+                            lastBookingEmiAmount - firstBookingEmiAmount
+                          ).toLocaleString('en-IN')}
+                        </span>
+                      )}
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
                       {Array.from({ length: bookingEmiCount }, (_, idx) => {
-                        const row = (formData.booking_schedule || [])[idx] || {
+                        const row = bookingRows[idx] || {
                           installment_no: idx + 1,
                           date: formData.booking_date ? addMonthsToDate(formData.booking_date, idx) : '',
                           amount: bookingEmiAmount,
@@ -2926,7 +3322,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                               value={row.date || ''}
                               onChange={(e) => {
                                 const updated = Array.from({ length: bookingEmiCount }, (_, i) => {
-                                  const existing = (formData.booking_schedule || [])[i] || {
+                                  const existing = bookingRows[i] || {
                                     installment_no: i + 1,
                                     date: formData.booking_date ? addMonthsToDate(formData.booking_date, i) : '',
                                     amount: bookingEmiAmount,
@@ -2941,19 +3337,19 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                               type="number"
                               value={row.amount ?? ''}
                               placeholder="Amount"
-                              onChange={(e) => {
-                                const amt = parseFloat(e.target.value) || 0;
-                                const updated = Array.from({ length: bookingEmiCount }, (_, i) => {
-                                  const existing = (formData.booking_schedule || [])[i] || {
-                                    installment_no: i + 1,
-                                    date: formData.booking_date ? addMonthsToDate(formData.booking_date, i) : '',
-                                    amount: bookingEmiAmount,
-                                  };
-                                  return i === idx ? { ...existing, amount: amt } : existing;
-                                });
-                                setFormData({ ...formData, booking_schedule: updated });
-                              }}
-                              className="w-24 px-2 py-1 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#006B3E]"
+                              onChange={(e) =>
+                                handleBookingRowAmountChange(
+                                  idx,
+                                  parseFloat(e.target.value) || 0
+                                )
+                              }
+                              className={`w-24 px-2 py-1 text-xs bg-white border rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#006B3E] ${
+                                idx === bookingEmiCount - 1 &&
+                                Math.round(row.amount || 0) !==
+                                  Math.round(firstBookingEmiAmount)
+                                  ? 'border-amber-400'
+                                  : 'border-slate-300'
+                              }`}
                             />
                           </div>
                         );
@@ -3129,7 +3525,15 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     <div>
                       <span className="text-slate-500 font-normal">Phase 1 (Booking): </span>
                       {bookingEmiCount > 1
-                        ? `${bookingEmiCount} EMIs of ৳ ${bookingEmiAmount.toLocaleString('en-IN')} (৳ ${bookingRemainingDue.toLocaleString('en-IN')} due)`
+                        ? hasUnevenBookingEmis
+                          ? `${bookingEmiCount} EMIs · ৳ ${firstBookingEmiAmount.toLocaleString(
+                              'en-IN'
+                            )}/mo, last ৳ ${lastBookingEmiAmount.toLocaleString(
+                              'en-IN'
+                            )} (৳ ${bookingRemainingDue.toLocaleString('en-IN')} due)`
+                          : `${bookingEmiCount} EMIs of ৳ ${bookingEmiAmount.toLocaleString(
+                              'en-IN'
+                            )} (৳ ${bookingRemainingDue.toLocaleString('en-IN')} due)`
                         : `৳ ${bookingRemainingDue.toLocaleString('en-IN')} on ${formData.booking_date || 'Booking Date'}`}
                     </div>
                     <div>
@@ -3428,8 +3832,32 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 <span className="font-semibold text-slate-900">
                   ৳ {formData.booking_money.toLocaleString('en-IN')}
                   {formData.booking_installment_count > 1
-                    ? ` (${formData.booking_installment_count} EMIs @ ৳ ${(formData.booking_installment_amount || 0).toLocaleString('en-IN')})`
-                    : formData.token_money > 0 ? ` (Token: ৳ ${formData.token_money.toLocaleString('en-IN')})` : ''}
+                    ? (() => {
+                        const rows = Array.isArray(formData.booking_schedule)
+                          ? formData.booking_schedule
+                          : [];
+                        const first =
+                          Number(rows[0]?.amount) ||
+                          Number(formData.booking_installment_amount) ||
+                          0;
+                        const last =
+                          Number(rows[rows.length - 1]?.amount) || first;
+                        const uneven = rows.some(
+                          (row) =>
+                            Math.round(Number(row.amount) || 0) !==
+                            Math.round(first)
+                        );
+                        return uneven
+                          ? ` (${formData.booking_installment_count} EMIs · ৳ ${first.toLocaleString(
+                              'en-IN'
+                            )}/mo, last ৳ ${last.toLocaleString('en-IN')})`
+                          : ` (${formData.booking_installment_count} EMIs @ ৳ ${first.toLocaleString(
+                              'en-IN'
+                            )})`;
+                      })()
+                    : formData.token_money > 0
+                    ? ` (Token: ৳ ${formData.token_money.toLocaleString('en-IN')})`
+                    : ''}
                 </span>
                 <span className="text-slate-500">Rest Dues (Phase 2):</span>
                 <span className="font-semibold text-slate-900">
@@ -3784,6 +4212,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             booking_date: formData.booking_date,
             booking_installment_count: Number(formData.booking_installment_count) || 1,
             booking_installment_amount: Number(formData.booking_installment_amount) || 0,
+            booking_schedule: getNormalizedBookingSchedule(),
             installment_type: formData.installment_type,
             number_of_installments: Number(formData.number_of_installments),
             installment_amount: Number(formData.installment_amount),

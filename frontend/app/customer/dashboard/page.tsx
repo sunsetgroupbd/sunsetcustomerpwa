@@ -589,6 +589,7 @@ export default function CustomerDashboardPage() {
               booking_date: receiptApp.payment_detail?.booking_date || (receiptApp.payment_detail as any)?.booking_money_date,
               booking_installment_count: Number(receiptApp.payment_detail?.booking_installment_count) || 1,
               booking_installment_amount: Number(receiptApp.payment_detail?.booking_installment_amount) || 0,
+              booking_schedule: receiptApp.payment_detail?.booking_schedule || [],
               installment_type: receiptApp.payment_detail?.installment_type,
               number_of_installments: Number(receiptApp.payment_detail?.number_of_installments) || 0,
               installment_amount: Number(receiptApp.payment_detail?.installment_amount) || 0,

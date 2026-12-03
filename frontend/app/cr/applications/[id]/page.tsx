@@ -962,7 +962,13 @@ export default function CrApplicationDetailPage({
                   onClick={() => {
                     const pd = application.payment_detail as any;
                     const bCount = Math.max(1, Number(pd?.booking_installment_count) || 1);
-                    const bDefaultAmt = Number(pd?.booking_installment_amount) || Math.round((Number(pd?.booking_money) || 0) / bCount);
+                    const bRemaining = Math.max(
+                      0,
+                      (Number(pd?.booking_money) || 0) - (Number(pd?.token_money) || 0)
+                    );
+                    const bDefaultAmt =
+                      Number(pd?.booking_installment_amount) ||
+                      Math.round(bRemaining / bCount);
                     const existingB = Array.isArray(pd?.booking_schedule) && pd.booking_schedule.length > 0
                       ? pd.booking_schedule
                       : Array.from({ length: bCount }, (_, i) => ({
@@ -1392,6 +1398,7 @@ export default function CrApplicationDetailPage({
             booking_date: application.payment_detail?.booking_date || (application.payment_detail as any)?.booking_money_date,
             booking_installment_count: application.payment_detail?.booking_installment_count || 1,
             booking_installment_amount: application.payment_detail?.booking_installment_amount || 0,
+            booking_schedule: application.payment_detail?.booking_schedule || [],
             installment_type: application.payment_detail?.installment_type,
             number_of_installments: application.payment_detail?.number_of_installments || 0,
             installment_amount: application.payment_detail?.installment_amount || 0,

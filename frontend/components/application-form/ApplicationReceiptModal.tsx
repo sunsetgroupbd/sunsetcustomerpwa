@@ -47,6 +47,11 @@ export interface ReceiptData {
     booking_date?: string | null;
     booking_installment_count?: number | null;
     booking_installment_amount?: number | null;
+    booking_schedule?: Array<{
+      installment_no: number;
+      date: string;
+      amount: number;
+    }> | null;
     installment_type?: string | null;
     number_of_installments?: number | null;
     installment_amount?: number | null;
@@ -154,7 +159,20 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
   const bookingTotal = Number(pay.booking_money) || Number(pay.token_money) || 0;
   const bookingRemaining = Math.max(0, bookingTotal - tokenMoney);
   const bookingCount = Number(pay.booking_installment_count) || 1;
-  const bookingEmi = Number(pay.booking_installment_amount) || (bookingCount > 1 ? Math.round(bookingRemaining / bookingCount) : bookingRemaining);
+  const bookingSchedule = Array.isArray(pay.booking_schedule) ? pay.booking_schedule : [];
+  const bookingFirstEmi = Number(bookingSchedule[0]?.amount) || 0;
+  const bookingLastEmi =
+    Number(bookingSchedule[bookingSchedule.length - 1]?.amount) || bookingFirstEmi;
+  const bookingEmi =
+    bookingFirstEmi ||
+    Number(pay.booking_installment_amount) ||
+    (bookingCount > 1 ? Math.round(bookingRemaining / bookingCount) : bookingRemaining);
+  const bookingEmiVaries =
+    bookingSchedule.length > 1 &&
+    bookingSchedule.some(
+      (row: { amount?: number }) =>
+        Math.round(Number(row.amount) || 0) !== Math.round(bookingFirstEmi)
+    );
   const remainingDues = Number(pay.dues_amount) || Math.max(0, netTotal - bookingTotal);
   const refNum = data.referenceNumber || 'SKH-2026-00001';
   const amountInWords = own.amount_in_words || (netTotal > 0 ? numberToWords(netTotal) : '');
@@ -493,7 +511,13 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
                 <small style="color:#0f172a; font-weight:600;">
                   ${tokenMoney > 0 ? `Token Paid: ৳ ${tokenMoney.toLocaleString('en-IN')} · ` : ''}
                   ${bookingRemaining > 0 
-                    ? `Booking Due: ৳ ${bookingRemaining.toLocaleString('en-IN')}${bookingCount > 1 ? ` (${bookingCount} EMIs @ ৳ ${bookingEmi.toLocaleString('en-IN')})` : ''}` 
+                    ? `Booking Due: ৳ ${bookingRemaining.toLocaleString('en-IN')}${
+                        bookingCount > 1
+                          ? bookingEmiVaries
+                            ? ` (${bookingCount} EMIs, last ৳ ${bookingLastEmi.toLocaleString('en-IN')})`
+                            : ` (${bookingCount} EMIs @ ৳ ${bookingEmi.toLocaleString('en-IN')})`
+                          : ''
+                      }` 
                     : (bookingTotal > 0 ? 'Full Booking Cleared' : 'Pending')}
                 </small>
               </td>
