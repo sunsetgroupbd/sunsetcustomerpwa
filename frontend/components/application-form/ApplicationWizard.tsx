@@ -2687,7 +2687,6 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Account Holder Name"
-                required
                 value={formData.account_name}
                 onChange={(e) => setFormData({ ...formData, account_name: e.target.value })}
                 error={errors.account_name}
@@ -2695,7 +2694,6 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
               />
               <Input
                 label="Account Number"
-                required
                 value={formData.account_number}
                 onChange={(e) => setFormData({ ...formData, account_number: e.target.value })}
                 error={errors.account_number}
@@ -2703,7 +2701,6 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
               />
               <Input
                 label="Bank Name"
-                required
                 value={formData.bank_name}
                 onChange={(e) => setFormData({ ...formData, bank_name: e.target.value })}
                 error={errors.bank_name}
@@ -2711,7 +2708,6 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
               />
               <Input
                 label="Branch Name"
-                required
                 value={formData.branch_name}
                 onChange={(e) => setFormData({ ...formData, branch_name: e.target.value })}
                 error={errors.branch_name}
@@ -4232,4 +4228,3 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     </div>
   );
 };
-
