@@ -403,8 +403,8 @@ export const api = {
     },
     crTeam: () => request<User[]>('/admin/cr-team'),
     updateUserStatus: (userId: string, isActive: boolean) =>
-      request<User>(`/admin/users/${userId}/status`, {
-        method: 'PUT',
+      request<User>(`/admin/users/${userId}`, {
+        method: 'PATCH',
         body: JSON.stringify({ is_active: isActive }),
       }),
     updateUser: (
