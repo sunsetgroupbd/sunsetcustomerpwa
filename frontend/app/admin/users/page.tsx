@@ -832,22 +832,20 @@ export default function AdminUsersPage() {
               </div>
             )}
 
-            {newRole === 'sales' && (
-              <div className="grid grid-cols-2 gap-3 p-3 bg-amber-50/50 border border-amber-200/60 rounded-lg">
-                <Input
-                  label="Employee ID"
-                  placeholder="e.g. 20240059"
-                  value={newEmployeeId}
-                  onChange={(e) => setNewEmployeeId(e.target.value)}
-                />
-                <Input
-                  label="Designation"
-                  placeholder="e.g. Manager (Sales & Marketing)"
-                  value={newDesignation}
-                  onChange={(e) => setNewDesignation(e.target.value)}
-                />
-              </div>
-            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Input
+                label="Employee ID (Optional)"
+                placeholder="e.g. EMP-101 or 20240059"
+                value={newEmployeeId}
+                onChange={(e) => setNewEmployeeId(e.target.value)}
+              />
+              <Input
+                label="Designation (Optional)"
+                placeholder="e.g. Senior Executive"
+                value={newDesignation}
+                onChange={(e) => setNewDesignation(e.target.value)}
+              />
+            </div>
 
             <Input
               label="Mobile Phone Number"

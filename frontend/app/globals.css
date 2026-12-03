@@ -1754,16 +1754,6 @@
     border-color: var(--color-amber-200);
   }
 
-  .border-amber-200\/60 {
-    border-color: #fee68599;
-  }
-
-  @supports (color: color-mix(in lab, red, red)) {
-    .border-amber-200\/60 {
-      border-color: color-mix(in oklab, var(--color-amber-200) 60%, transparent);
-    }
-  }
-
   .border-amber-200\/80 {
     border-color: #fee685cc;
   }
@@ -2117,16 +2107,6 @@
   @supports (color: color-mix(in lab, red, red)) {
     .bg-amber-50\/40 {
       background-color: color-mix(in oklab, var(--color-amber-50) 40%, transparent);
-    }
-  }
-
-  .bg-amber-50\/50 {
-    background-color: #fffbeb80;
-  }
-
-  @supports (color: color-mix(in lab, red, red)) {
-    .bg-amber-50\/50 {
-      background-color: color-mix(in oklab, var(--color-amber-50) 50%, transparent);
     }
   }
 
