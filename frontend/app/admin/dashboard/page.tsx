@@ -25,10 +25,11 @@ function AdminDashboardContent() {
   const currentTab = searchParams ? searchParams.get('tab') : null;
   const isApplicationsTab = currentTab === 'applications';
   const isEditRequestsTab = currentTab === 'edit-requests';
-  const isLeadIntegrationsTab = currentTab === 'lead-integrations';
+  const isLeadIntegrationsRequested = currentTab === 'lead-integrations';
   const isPaymentAuditTab = currentTab === 'payment-audit';
 
   const { user, isLoading: authLoading } = useAuth();
+  const isLeadIntegrationsTab = isLeadIntegrationsRequested && user?.role === 'admin';
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
@@ -45,6 +46,7 @@ function AdminDashboardContent() {
   // Edit Requests State
   const [editReqStatusFilter, setEditReqStatusFilter] = useState('');
   const [paymentAuditLogs, setPaymentAuditLogs] = useState<any[]>([]);
+  const [leadIntegrationConfig, setLeadIntegrationConfig] = useState<{ api_key: string } | null>(null);
   const [reviewingReq, setReviewingReq] = useState<ApplicationEditRequest | null>(null);
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
   const [adminNotes, setAdminNotes] = useState('');
@@ -75,7 +77,10 @@ function AdminDashboardContent() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      if (isPaymentAuditTab) {
+      if (isLeadIntegrationsTab) {
+        const config = await api.admin.getLeadIntegrationConfig();
+        setLeadIntegrationConfig(config);
+      } else if (isPaymentAuditTab) {
         const logs = await api.admin.getPaymentAuditLogs().catch(() => []);
         setPaymentAuditLogs(Array.isArray(logs) ? logs : (logs as any)?.data || []);
       } else if (isEditRequestsTab) {
@@ -128,10 +133,14 @@ function AdminDashboardContent() {
       router.push('/login');
       return;
     }
+    if (!authLoading && user?.role === 'subadmin' && isLeadIntegrationsRequested) {
+      router.replace('/admin/dashboard');
+      return;
+    }
     if (user) {
       loadData();
     }
-  }, [user, authLoading, isApplicationsTab, isEditRequestsTab, isPaymentAuditTab, editReqStatusFilter, statusFilter, businessFilter, router]);
+  }, [user, authLoading, isLeadIntegrationsRequested, isApplicationsTab, isEditRequestsTab, isLeadIntegrationsTab, isPaymentAuditTab, editReqStatusFilter, statusFilter, businessFilter, router]);
 
   const handleConfirmReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -624,13 +633,21 @@ function AdminDashboardContent() {
             )}
           </Card>
         ) : isLeadIntegrationsTab ? (
-          (() => {
+          !leadIntegrationConfig ? (
+            <Card>
+              <div className="py-12 text-center text-xs text-slate-500">
+                {isLoading
+                  ? 'Loading lead integration settings...'
+                  : 'Unable to load lead integration settings. Please refresh the page.'}
+              </div>
+            </Card>
+          ) : (() => {
             const webhookUrl = typeof window !== 'undefined'
               ? (window.location.origin.includes('localhost')
                   ? `${window.location.origin.replace(':3000', ':8000')}/api/v1/leads/webhook`
                   : `${window.location.origin}/api/v1/leads/webhook`)
               : 'https://portal.sunsetgroupbd.com/api/v1/leads/webhook';
-            const secretKey = 'sunset_lead_secret_key_2026';
+            const secretKey = leadIntegrationConfig.api_key;
             const curlSample = `curl -X POST "${webhookUrl}" \\
   -H "Content-Type: application/json" \\
   -H "X-API-Key: ${secretKey}" \\

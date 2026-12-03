@@ -23,6 +23,7 @@ function NavTabs() {
   const { user } = useAuth();
 
   const isAdmin = user?.role === 'admin' || user?.role === 'subadmin';
+  const isFullAdmin = user?.role === 'admin';
   const isCr = user?.role === 'cr';
   const isSales = user?.role === 'sales';
   const isAccounts = user?.role === 'accounts';
@@ -34,7 +35,9 @@ function NavTabs() {
     { label: 'Applications', href: '/admin/dashboard?tab=applications', icon: Icons.FileText },
     { label: 'Edit Requests', href: '/admin/dashboard?tab=edit-requests', icon: Icons.Shield },
     { label: 'Users & Permissions', href: '/admin/users', icon: Icons.Users },
-    { label: 'Lead Integrations', href: '/admin/dashboard?tab=lead-integrations', icon: Icons.Lock },
+    ...(isFullAdmin
+      ? [{ label: 'Lead Integrations', href: '/admin/dashboard?tab=lead-integrations', icon: Icons.Lock }]
+      : []),
     { label: 'Export Center', href: '/admin/exports', icon: Icons.Download },
   ];
 

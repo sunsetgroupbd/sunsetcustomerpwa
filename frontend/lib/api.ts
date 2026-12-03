@@ -469,6 +469,8 @@ export const api = {
         body: formData,
       });
     },
+    getLeadIntegrationConfig: () =>
+      request<{ api_key: string }>('/admin/lead-integration-config'),
     listEditRequests: (status?: string) => {
       const query = status ? `?status=${status}` : '';
       return request<ApplicationEditRequest[]>(`/admin/edit-requests${query}`);

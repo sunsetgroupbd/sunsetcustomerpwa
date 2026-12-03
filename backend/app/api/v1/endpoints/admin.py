@@ -10,6 +10,7 @@ from fastapi.responses import Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.deps import get_db, require_roles
 from app.core.responses import paginated_response, success_response
 from app.core.security import get_password_hash
@@ -464,6 +465,28 @@ async def delete_user(
     db.commit()
 
     return success_response(message=f"Account for {info['name']} ({info['mobile']}) was deleted successfully.")
+
+
+# ---------------------------------------------------------------------------
+# Lead Integration Configuration
+# ---------------------------------------------------------------------------
+
+@router.get(
+    "/lead-integration-config",
+    status_code=status.HTTP_200_OK,
+    summary="Get external lead integration configuration (full admin only)",
+)
+async def get_lead_integration_config(
+    response: Response,
+    admin_user: User = Depends(require_roles(["admin"])),
+):
+    """Return the webhook API key. Restricted to full administrators."""
+    response.headers["Cache-Control"] = "no-store"
+    settings = get_settings()
+    return success_response(
+        data={"api_key": settings.external_lead_api_key},
+        message="Lead integration configuration retrieved.",
+    )
 
 
 # ---------------------------------------------------------------------------
