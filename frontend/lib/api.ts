@@ -281,6 +281,25 @@ export const api = {
         body: JSON.stringify({ declaration_accepted: declarationAccepted }),
       }),
 
+    // Phase 2: Profession/Occupation, Nominees, Documents (completed at Deed of Agreement)
+    updatePhase2: (id: string, data: Record<string, unknown>) =>
+      request<Application>(`/applications/${id}/phase2`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+
+    submitPhase2: (id: string, declarationAccepted: boolean = true) =>
+      request<Application>(`/applications/${id}/phase2/submit`, {
+        method: 'POST',
+        body: JSON.stringify({ declaration_accepted: declarationAccepted }),
+      }),
+
+    reviewPhase2: (id: string, action: 'approve' | 'reject' | 'correction_required' | 'under_review', reason?: string) =>
+      request<Application>(`/applications/${id}/phase2/review`, {
+        method: 'POST',
+        body: JSON.stringify({ action, reason }),
+      }),
+
     uploadDocument: (id: string, documentType: string, file: File) => {
       const formData = new FormData();
       formData.append('document_type', documentType);

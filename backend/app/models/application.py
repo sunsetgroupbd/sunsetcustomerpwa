@@ -75,6 +75,23 @@ class Application(Base):
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     lead_source: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    # Phase 1: Division Name / Form Type (Corporate, SED, CST, Founder, SSD, Directorial, Others)
+    division_name: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    division_name_custom: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    # Phase 2 lifecycle (independent from the Phase 1 application_status)
+    phase2_status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default="draft", server_default="draft", index=True
+    )
+    phase2_submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    phase2_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    phase2_reviewed_by_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    phase2_rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_edit_unlocked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     declaration_accepted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -114,6 +131,9 @@ class Application(Base):
     )
     accounts_verified_by: Mapped["User | None"] = sa_relationship(  # noqa: F821
         "User", foreign_keys=[accounts_verified_by_id]
+    )
+    phase2_reviewed_by: Mapped["User | None"] = sa_relationship(  # noqa: F821
+        "User", foreign_keys=[phase2_reviewed_by_id]
     )
 
     @property
@@ -165,6 +185,10 @@ class Application(Base):
     @property
     def accounts_verified_by_name(self) -> str | None:
         return self.accounts_verified_by.full_name if self.accounts_verified_by else None
+
+    @property
+    def phase2_reviewed_by_name(self) -> str | None:
+        return self.phase2_reviewed_by.full_name if self.phase2_reviewed_by else None
 
     @property
     def reference_number(self) -> str:
@@ -239,6 +263,9 @@ class ApplicantInfo(Base):
     company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     office_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     designation: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Phase 2: Profession / Occupation (filled later at Deed of Agreement)
+    profession: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    occupation: Mapped[str | None] = mapped_column(String(255), nullable=True)
     cell_number: Mapped[str | None] = mapped_column(String(20), nullable=True)
     photograph_file_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("documents.id", ondelete="SET NULL"), nullable=True

@@ -37,6 +37,8 @@ from app.schemas.application import (
     NomineeCreate,
     NomineeUpdate,
     PaymentDetailCreate,
+    Phase2ReviewRequest,
+    Phase2Update,
     RemarkCreate,
     StatusUpdateRequest,
     ApplicationTrackStatus,
@@ -305,6 +307,100 @@ async def submit_application(
         raise
     except Exception as exc:
         logger.error("Failed to submit application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 routes – Profession/Occupation, Nominees, Documents
+# (completed by the CR officer at the Deed of Agreement; no Accounts step)
+# ---------------------------------------------------------------------------
+
+@router.patch(
+    "/{application_id}/phase2",
+    status_code=status.HTTP_200_OK,
+    summary="Save Phase 2 details (CR / admin / subadmin)",
+)
+@router.put(
+    "/{application_id}/phase2",
+    status_code=status.HTTP_200_OK,
+    summary="Save Phase 2 details via PUT",
+)
+async def update_phase2(
+    application_id: int,
+    payload: Phase2Update,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["cr", "admin", "subadmin"])),
+):
+    """Update Phase 2 data (profession/occupation, nominees) at any time."""
+    try:
+        service = ApplicationService(db)
+        await service.update_phase2(application_id, payload, current_user)
+        app = await service.get_application(application_id, current_user)
+        return success_response(
+            data=ApplicationDetail.model_validate(app),
+            message="Phase 2 details saved successfully.",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to update Phase 2 for application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+@router.post(
+    "/{application_id}/phase2/submit",
+    status_code=status.HTTP_200_OK,
+    summary="Submit Phase 2 for Subadmin/Admin approval",
+)
+async def submit_phase2(
+    application_id: int,
+    body: Optional[ApplicationSubmitRequest] = None,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["cr", "admin", "subadmin"])),
+):
+    """Submit Phase 2. Requires NID/Passport if it was not captured in Phase 1."""
+    try:
+        service = ApplicationService(db)
+        declaration = body.declaration_accepted if body is not None else True
+        await service.submit_phase2(
+            application_id, current_user, declaration_accepted=declaration
+        )
+        app = await service.get_application(application_id, current_user)
+        return success_response(
+            data=ApplicationDetail.model_validate(app),
+            message="Phase 2 submitted for approval.",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to submit Phase 2 for application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+@router.post(
+    "/{application_id}/phase2/review",
+    status_code=status.HTTP_200_OK,
+    summary="Approve/reject Phase 2 (Subadmin/Admin)",
+)
+async def review_phase2(
+    application_id: int,
+    payload: Phase2ReviewRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["admin", "subadmin"])),
+):
+    """Review Phase 2. Actions: approve, reject, correction_required, under_review."""
+    try:
+        service = ApplicationService(db)
+        await service.review_phase2(application_id, payload, current_user)
+        app = await service.get_application(application_id, current_user)
+        return success_response(
+            data=ApplicationDetail.model_validate(app),
+            message="Phase 2 review recorded successfully.",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to review Phase 2 for application %s: %s", application_id, exc, exc_info=True)
         raise
 
 

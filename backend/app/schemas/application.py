@@ -51,6 +51,8 @@ class ApplicantInfoCreate(BaseModel):
     company_name: str | None = None
     office_address: str | None = None
     designation: str | None = None
+    profession: str | None = None
+    occupation: str | None = None
     cell_number: str | None = None
     office_phone: str | None = None
     ownership_id: str | None = None
@@ -236,6 +238,8 @@ class PaymentDetailResponse(PaymentDetailCreate):
 
 class ApplicationCreate(BaseModel):
     business_id: int
+    division_name: str | None = None
+    division_name_custom: str | None = None
     applicant_info: ApplicantInfoCreate | None = None
     bank_detail: BankDetailCreate | None = None
     ownership_detail: OwnershipDetailCreate | None = None
@@ -249,6 +253,8 @@ class ApplicationCreate(BaseModel):
 
 class ApplicationUpdate(BaseModel):
     business_id: int | None = None
+    division_name: str | None = None
+    division_name_custom: str | None = None
     applicant_info: ApplicantInfoUpdate | None = None
     bank_detail: BankDetailCreate | None = None
     ownership_detail: OwnershipDetailCreate | None = None
@@ -256,6 +262,23 @@ class ApplicationUpdate(BaseModel):
     nominees: list[Any] | None = None
     declaration_accepted: bool | None = None
     current_step: int | None = None
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class Phase2Update(BaseModel):
+    """Phase 2 fields that the CR officer can fill at the Deed of Agreement."""
+
+    applicant_info: ApplicantInfoUpdate | None = None
+    nominees: list[Any] | None = None
+    declaration_accepted: bool | None = None
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class Phase2ReviewRequest(BaseModel):
+    action: str  # approve | reject | correction_required | under_review
+    reason: str | None = None
 
     model_config = ConfigDict(extra="ignore")
 
@@ -282,6 +305,15 @@ class ApplicationListItem(BaseModel):
     business_name: str | None = None
     is_edit_unlocked: bool = False
     lead_source: str | None = None
+    division_name: str | None = None
+    division_name_custom: str | None = None
+    division_display: str | None = None
+    phase2_status: str = "draft"
+    phase2_submitted_at: datetime | None = None
+    phase2_reviewed_at: datetime | None = None
+    phase2_reviewed_by_id: int | None = None
+    phase2_reviewed_by_name: str | None = None
+    phase2_rejection_reason: str | None = None
     declaration_accepted: bool
     submitted_at: datetime | None = None
     accounts_verified_by_id: int | None = None
@@ -299,6 +331,13 @@ class ApplicationListItem(BaseModel):
             self.reference_number = self.application_number
         if not getattr(self, "status", None) and getattr(self, "application_status", None):
             self.status = self.application_status
+        if not getattr(self, "division_display", None):
+            custom = getattr(self, "division_name_custom", None)
+            selected = getattr(self, "division_name", None)
+            if selected and str(selected).strip().lower() == "others" and custom:
+                self.division_display = custom
+            else:
+                self.division_display = custom or selected
         return self
 
 

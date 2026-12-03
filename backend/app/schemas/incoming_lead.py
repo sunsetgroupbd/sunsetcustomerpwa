@@ -144,6 +144,8 @@ class ActivateAndSubmitLeadRequest(BaseModel):
     lead_id: int
     business_id: int
     temp_password: Optional[str] = "Sunset@123"
+    division_name: Optional[str] = None
+    division_name_custom: Optional[str] = None
     applicant_info: dict[str, Any] = {}
     ownership_detail: dict[str, Any] = {}
     payment_detail: dict[str, Any] = {}

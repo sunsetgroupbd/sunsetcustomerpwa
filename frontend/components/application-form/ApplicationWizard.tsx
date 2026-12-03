@@ -30,6 +30,39 @@ export const getDivisionLogo = (code?: string): string => {
   return '/sunsetlogo.png';
 };
 
+// Division Name / Form Type options for Phase 1
+export const DIVISION_FORM_TYPES = [
+  'Corporate',
+  'SED',
+  'CST',
+  'Founder',
+  'SSD',
+  'Directorial',
+  'Others',
+] as const;
+
+// Phase 1 only collects steps 1, 4, 5, 6, 8, 9.
+// Profession (2), Nominees (3) and Documents (7) moved to Phase 2.
+export const PHASE1_STEP_ORDER = [1, 4, 5, 6, 8, 9];
+
+export const getPhase1NextStep = (step: number): number => {
+  const idx = PHASE1_STEP_ORDER.indexOf(step);
+  if (idx === -1) return PHASE1_STEP_ORDER[0];
+  return PHASE1_STEP_ORDER[Math.min(idx + 1, PHASE1_STEP_ORDER.length - 1)];
+};
+
+export const getPhase1PrevStep = (step: number): number => {
+  const idx = PHASE1_STEP_ORDER.indexOf(step);
+  if (idx === -1) return PHASE1_STEP_ORDER[0];
+  return PHASE1_STEP_ORDER[Math.max(idx - 1, 0)];
+};
+
+// Map legacy/hidden step numbers (Profession/Nominees/Documents) onto Phase 1.
+export const normalizePhase1Step = (step: number): number => {
+  if (PHASE1_STEP_ORDER.includes(step)) return step;
+  return PHASE1_STEP_ORDER.find((s) => s >= step) ?? PHASE1_STEP_ORDER[0];
+};
+
 export interface UploadedDocItem {
   id: string;
   name: string;
@@ -116,10 +149,12 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
   const [pendingBusiness, setPendingBusiness] = useState<Business | null>(null);
   const [isSwitchingBiz, setIsSwitchingBiz] = useState(false);
-  const [currentStep, setCurrentStep] = useState<number>(existingApplication?.current_step || 1);
+  const [currentStep, setCurrentStep] = useState<number>(
+    normalizePhase1Step(existingApplication?.current_step || 1)
+  );
   const [visitedSteps, setVisitedSteps] = useState<Set<number>>(() => {
     const initial = new Set<number>();
-    const initialStep = existingApplication?.current_step || 1;
+    const initialStep = normalizePhase1Step(existingApplication?.current_step || 1);
     for (let i = 1; i <= initialStep; i++) {
       initial.add(i);
     }
@@ -145,6 +180,10 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
 
   // Form State
   const [formData, setFormData] = useState({
+    // Phase 1: Division Name / Form Type
+    division_name: existingApplication?.division_name || '',
+    division_name_custom: existingApplication?.division_name_custom || '',
+
     // Step 1: Applicant Info
     ownership_id: existingApplication?.applicant_info?.ownership_id || '',
     application_date: existingApplication?.applicant_info?.application_date || new Date().toISOString().split('T')[0],
@@ -336,7 +375,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         setReferenceNumber(existingApplication.reference_number);
       }
       if (existingApplication.current_step && existingApplication.current_step > 0) {
-        setCurrentStep(existingApplication.current_step);
+        setCurrentStep(normalizePhase1Step(existingApplication.current_step));
       }
 
       setVisitedSteps((prev) => {
@@ -355,6 +394,9 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
 
       setFormData((prev) => ({
         ...prev,
+        // Phase 1: Division Name / Form Type
+        division_name: existingApplication.division_name || prev.division_name || '',
+        division_name_custom: existingApplication.division_name_custom || prev.division_name_custom || '',
         // Step 1: Personal Details
         ownership_id: appInfo.ownership_id || prev.ownership_id || '',
         application_date: appInfo.application_date || prev.application_date || new Date().toISOString().split('T')[0],
@@ -553,6 +595,8 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       } else {
         // Full reset to fresh blank form
         setFormData({
+          division_name: '',
+          division_name_custom: '',
           ownership_id: '',
           application_date: new Date().toISOString().split('T')[0],
           full_name_en: '',
@@ -688,12 +732,12 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     }));
   };
 
-  // Step names
+  // Step names (full catalogue; Phase 1 renders only PHASE1_STEP_ORDER)
   const steps = [
     { number: 1, title: 'Applicant Info', icon: Icons.User },
     { number: 2, title: 'Profession', icon: Icons.Briefcase },
     { number: 3, title: 'Nominees', icon: Icons.Users },
-    { number: 4, title: 'Bank Details', icon: Icons.CreditCard },
+    { number: 4, title: 'Bank Details (Optional)', icon: Icons.CreditCard },
     { number: 5, title: 'Ownership & Price', icon: Icons.Building },
     { number: 6, title: 'Payment Plan', icon: Icons.Clock },
     { number: 7, title: 'Documents', icon: Icons.Upload },
@@ -701,10 +745,17 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     { number: 9, title: 'Confirmation', icon: Icons.CheckCircle },
   ];
 
+  const phase1Steps = steps.filter((s) => PHASE1_STEP_ORDER.includes(s.number));
+  const currentPhase1Index = phase1Steps.findIndex((s) => s.number === currentStep);
+  const currentStepTitle =
+    steps.find((s) => s.number === currentStep)?.title || `Step ${currentStep}`;
+
   // Check if a specific step has all required information filled
   const isStepComplete = (stepNum: number): boolean => {
     if (stepNum === 1) {
       return Boolean(
+        formData.division_name?.trim() &&
+        (formData.division_name !== 'Others' || formData.division_name_custom?.trim()) &&
         formData.full_name_en?.trim() &&
         formData.full_name_bn?.trim() &&
         formData.father_name?.trim() &&
@@ -712,7 +763,6 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         formData.mobile_number?.trim() &&
         formData.date_of_birth &&
         formData.religion?.trim() &&
-        formData.nid_or_passport?.trim() &&
         formData.present_address?.trim() &&
         formData.permanent_address?.trim()
       );
@@ -731,12 +781,8 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       );
     }
     if (stepNum === 4) {
-      return Boolean(
-        formData.account_name?.trim() &&
-        formData.account_number?.trim() &&
-        formData.bank_name?.trim() &&
-        formData.branch_name?.trim()
-      );
+      // Bank details are optional in Phase 1, so this step never blocks progress.
+      return true;
     }
     if (stepNum === 5) {
       return Boolean(
@@ -776,6 +822,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     const errs: Record<string, string> = {};
 
     if (step === 1) {
+      if (!formData.division_name?.trim()) {
+        errs.division_name = 'Division Name / Form Type is required';
+      } else if (formData.division_name === 'Others' && !formData.division_name_custom?.trim()) {
+        errs.division_name = 'Please specify the custom Division / Form Type';
+      }
       if (!formData.full_name_en.trim()) errs.full_name_en = 'Full name (English) is required';
       if (!formData.full_name_bn.trim()) errs.full_name_bn = 'Full name (Bangla) is required';
       if (!formData.father_name.trim()) errs.father_name = "Father's name is required";
@@ -783,7 +834,6 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       if (!formData.mobile_number.trim()) errs.mobile_number = 'Mobile number is required';
       if (!formData.date_of_birth) errs.date_of_birth = 'Date of birth is required';
       if (!formData.religion.trim()) errs.religion = 'Religion is required';
-      if (!formData.nid_or_passport.trim()) errs.nid_or_passport = 'NID or Passport number is required';
       if (!formData.present_address.trim()) errs.present_address = 'Present address is required';
       if (!formData.permanent_address.trim()) errs.permanent_address = 'Permanent address is required';
     } else if (step === 2) {
@@ -795,10 +845,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       if (!nom1 || !nom1.cell_number.trim()) errs.nominee_1_phone = 'Cell number is required';
       if (!nom1 || !nom1.nid_or_passport.trim()) errs.nominee_1_nid = 'NID/Passport is required';
     } else if (step === 4) {
-      if (!formData.account_name.trim()) errs.account_name = 'Account name is required';
-      if (!formData.account_number.trim()) errs.account_number = 'Account number is required';
-      if (!formData.bank_name.trim()) errs.bank_name = 'Bank name is required';
-      if (!formData.branch_name.trim()) errs.branch_name = 'Branch name is required';
+      // Bank details are optional in Phase 1; no blocking validation.
     } else if (step === 5) {
       if (!formData.package_type || !formData.package_type.trim() || formData.total_price <= 0) {
         errs.package_type = 'Please select an ownership package.';
@@ -833,7 +880,18 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     const newErrors: Record<string, string> = {};
     let firstMissingStep: number | null = null;
 
-    // Step 1: Personal Details
+    // Phase 1: Division Name / Form Type
+    if (!formData.division_name.trim()) {
+      missing.push('Division Name / Form Type');
+      newErrors.division_name = 'Division Name / Form Type is required';
+      if (!firstMissingStep) firstMissingStep = 1;
+    } else if (formData.division_name === 'Others' && !formData.division_name_custom.trim()) {
+      missing.push('Custom Division / Form Type');
+      newErrors.division_name = 'Please specify the custom Division / Form Type';
+      if (!firstMissingStep) firstMissingStep = 1;
+    }
+
+    // Step 1: Personal Details (NID/Passport is optional in Phase 1)
     if (!formData.full_name_en.trim()) {
       missing.push('Full Name (English)');
       newErrors.full_name_en = 'Full Name (English) is required';
@@ -874,11 +932,6 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       newErrors.religion = 'Religion is required';
       if (!firstMissingStep) firstMissingStep = 1;
     }
-    if (!formData.nid_or_passport.trim()) {
-      missing.push('NID or Passport Number');
-      newErrors.nid_or_passport = 'NID or Passport Number is required';
-      if (!firstMissingStep) firstMissingStep = 1;
-    }
     if (!formData.present_address.trim()) {
       missing.push('Present Address');
       newErrors.present_address = 'Present Address is required';
@@ -890,57 +943,8 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       if (!firstMissingStep) firstMissingStep = 1;
     }
 
-    // Step 2: Profession (company_name and office_address are explicitly OPTIONAL)
-    if (!formData.designation.trim()) {
-      missing.push('Designation');
-      newErrors.designation = 'Designation is required';
-      if (!firstMissingStep) firstMissingStep = 2;
-    }
-
-    // Step 3: Nominees
-    const nom1 = formData.nominees?.[0];
-    if (!nom1 || !nom1.full_name?.trim()) {
-      missing.push('Primary Nominee Name');
-      newErrors.nominee_1_name = 'Primary Nominee Name is required';
-      if (!firstMissingStep) firstMissingStep = 3;
-    }
-    if (!nom1 || !nom1.relation?.trim()) {
-      missing.push('Nominee Relationship');
-      newErrors.nominee_1_relation = 'Nominee Relationship is required';
-      if (!firstMissingStep) firstMissingStep = 3;
-    }
-    if (!nom1 || !nom1.cell_number?.trim()) {
-      missing.push('Nominee Cell Number');
-      newErrors.nominee_1_phone = 'Nominee Cell Number is required';
-      if (!firstMissingStep) firstMissingStep = 3;
-    }
-    if (!nom1 || !nom1.nid_or_passport?.trim()) {
-      missing.push('Nominee NID / Passport');
-      newErrors.nominee_1_nid = 'Nominee NID / Passport is required';
-      if (!firstMissingStep) firstMissingStep = 3;
-    }
-
-    // Step 4: Bank Details
-    if (!formData.account_name.trim()) {
-      missing.push('Bank Account Name');
-      newErrors.account_name = 'Bank Account Name is required';
-      if (!firstMissingStep) firstMissingStep = 4;
-    }
-    if (!formData.account_number.trim()) {
-      missing.push('Bank Account Number');
-      newErrors.account_number = 'Bank Account Number is required';
-      if (!firstMissingStep) firstMissingStep = 4;
-    }
-    if (!formData.bank_name.trim()) {
-      missing.push('Bank Name');
-      newErrors.bank_name = 'Bank Name is required';
-      if (!firstMissingStep) firstMissingStep = 4;
-    }
-    if (!formData.branch_name.trim()) {
-      missing.push('Bank Branch');
-      newErrors.branch_name = 'Bank Branch is required';
-      if (!firstMissingStep) firstMissingStep = 4;
-    }
+    // Steps 2 (Profession) and 3 (Nominees) moved to Phase 2; Step 4 (Bank)
+    // remains optional in Phase 1. None of them block Phase 1 submission.
 
     // Step 5: Ownership
     if (!formData.package_type || !formData.package_type.trim() || formData.total_price <= 0) {
@@ -954,11 +958,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       if (!firstMissingStep) firstMissingStep = 6;
     }
 
-    // Step 7: Documents
-    if (Object.keys(uploadedDocs).length === 0) {
-      missing.push('At least one uploaded document');
-      if (!firstMissingStep) firstMissingStep = 7;
-    }
+    // Step 7 (Documents) is optional in Phase 1 and completed in Phase 2.
 
     // Step 8: Declaration
     if (!formData.declaration_accepted) {
@@ -972,7 +972,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     if (missing.length > 0) {
       setStatusMessage({
         type: 'error',
-        text: `Cannot submit incomplete application. All fields must be filled except Personal Email, TIN, Company Name, and Office Address. Missing: ${missing.join(', ')}`,
+        text: `Cannot submit Phase 1. Missing required fields: ${missing.join(', ')}. NID/Passport, Nominees, Profession/Occupation and Documents can be completed in Phase 2 at the Deed of Agreement. Bank Details are optional.`,
       });
       if (firstMissingStep) {
         setCurrentStep(firstMissingStep);
@@ -1003,6 +1003,9 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       const payload = {
         business_id: Number(currentBusiness?.id) || 1,
         current_step: currentStep,
+        division_name: formData.division_name || null,
+        division_name_custom:
+          formData.division_name === 'Others' ? formData.division_name_custom || null : null,
         applicant_info: {
           ownership_id: formData.ownership_id || null,
           application_date: formData.application_date || null,
@@ -1111,38 +1114,37 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     // Auto-save draft in the background silently
     handleSaveDraft(true).catch(() => {});
 
+    // Phase 1 navigation skips Profession (2), Nominees (3) and Documents (7)
+    const nextStep = getPhase1NextStep(currentStep);
     setVisitedSteps((prev) => {
       const next = new Set(prev);
-      for (let i = 1; i <= currentStep + 1; i++) {
-        next.add(i);
-      }
+      next.add(currentStep);
+      next.add(nextStep);
       return next;
     });
 
-    setCurrentStep((prev) => Math.min(prev + 1, 9));
+    setCurrentStep(nextStep);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handlePrev = () => {
     setErrors({});
     setStatusMessage(null);
-    setCurrentStep((prev) => Math.max(prev - 1, 1));
+    setCurrentStep((prev) => getPhase1PrevStep(prev));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const goToStep = (stepNumber: number) => {
-    if (stepNumber < 1 || stepNumber > 8) return;
+    if (!PHASE1_STEP_ORDER.includes(stepNumber)) return;
     setErrors({});
     setStatusMessage(null);
     handleSaveDraft(true).catch(() => {});
 
-    // Mark steps up to current and target step as visited so incomplete steps are flagged
+    // Mark the Phase 1 steps up to the target step as visited
     setVisitedSteps((prev) => {
       const next = new Set(prev);
-      const maxStep = Math.max(currentStep, stepNumber);
-      for (let i = 1; i <= maxStep; i++) {
-        next.add(i);
-      }
+      const targetIdx = PHASE1_STEP_ORDER.indexOf(stepNumber);
+      PHASE1_STEP_ORDER.slice(0, targetIdx + 1).forEach((s) => next.add(s));
       return next;
     });
 
@@ -1165,6 +1167,9 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
           business_id: Number(currentBusiness?.id) || 1,
           temp_password: leadTempPassword.trim() || 'Sunset@123',
           declaration_accepted: Boolean(formData.declaration_accepted),
+          division_name: formData.division_name || null,
+          division_name_custom:
+            formData.division_name === 'Others' ? formData.division_name_custom || null : null,
           applicant_info: {
             ownership_id: formData.ownership_id || null,
             application_date: formData.application_date || null,
@@ -1616,6 +1621,14 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             </div>
             <div className="p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div>
+                <span className="text-[11px] text-slate-400 block">Division / Form Type</span>
+                <span className="font-semibold text-slate-900">
+                  {formData.division_name === 'Others'
+                    ? formData.division_name_custom || 'Others'
+                    : formData.division_name || '—'}
+                </span>
+              </div>
+              <div>
                 <span className="text-[11px] text-slate-400 block">Name (English)</span>
                 <span className="font-semibold text-slate-900">{formData.full_name_en || '—'}</span>
               </div>
@@ -1640,7 +1653,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 <span className="font-semibold text-slate-900">{formData.date_of_birth || '—'}</span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-400 block">NID / Passport</span>
+                <span className="text-[11px] text-slate-400 block">NID / Passport (Phase 2 if blank)</span>
                 <span className="font-semibold text-slate-900">{formData.nid_or_passport || '—'}</span>
               </div>
               <div>
@@ -1772,11 +1785,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             </div>
             <div className="p-3 sm:p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
-                { type: 'applicant_photo', label: 'Applicant Photograph', required: true },
-                { type: 'nid_front', label: 'NID Front / Passport Page', required: true },
+                { type: 'applicant_photo', label: 'Applicant Photograph', required: false },
+                { type: 'nid_front', label: 'NID Front / Passport Page', required: false },
                 { type: 'nid_back', label: 'NID Back Side', required: false },
-                { type: 'nominee_photo', label: 'Nominee Photograph', required: true },
-                { type: 'nominee_nid', label: 'Nominee NID / Passport', required: true },
+                { type: 'nominee_photo', label: 'Nominee Photograph', required: false },
+                { type: 'nominee_nid', label: 'Nominee NID / Passport', required: false },
                 { type: 'nominee_nid_back', label: 'Nominee NID Back Side', required: false },
                 { type: 'tin_certificate', label: 'e-TIN Certificate', required: false },
               ].map((doc) => {
@@ -2011,22 +2024,23 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       <div className="md:hidden bg-white border border-slate-200 rounded-xl p-3.5 shadow-xs space-y-2.5">
         <div className="flex items-center justify-between text-xs">
           <span className="font-bold text-[#006B3E] uppercase tracking-wider text-[11px] bg-[#006B3E]/10 px-2 py-0.5 rounded">
-            Step {currentStep} of {steps.length}
+            Step {currentPhase1Index + 1} of {phase1Steps.length}
           </span>
-          <span className="font-bold text-slate-800">{steps[currentStep - 1]?.title}</span>
+          <span className="font-bold text-slate-800">{currentStepTitle}</span>
         </div>
         <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
           <div
             className="bg-[#006B3E] h-2 rounded-full transition-all duration-300"
-            style={{ width: `${(currentStep / steps.length) * 100}%` }}
+            style={{ width: `${((currentPhase1Index + 1) / phase1Steps.length) * 100}%` }}
           />
         </div>
         {/* Quick Step Buttons for Mobile */}
         <div className="flex items-center justify-between gap-1 overflow-x-auto pt-0.5 pb-1">
-          {steps.slice(0, 8).map((s) => {
+          {phase1Steps.filter((s) => s.number !== 9).map((s) => {
+            const phaseIdx = PHASE1_STEP_ORDER.indexOf(s.number);
             const isComplete = (visitedSteps.has(s.number) || Boolean(existingApplication)) && isStepComplete(s.number);
             const isCurrent = currentStep === s.number;
-            const isVisited = visitedSteps.has(s.number) || s.number < currentStep;
+            const isVisited = visitedSteps.has(s.number) || phaseIdx < currentPhase1Index;
             const isIncomplete = isVisited && !isComplete && !isCurrent;
 
             return (
@@ -2059,10 +2073,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       {/* Desktop Stepper */}
       <div className="hidden md:block bg-white border border-slate-200 rounded-xl p-4 overflow-x-auto">
         <div className="flex items-center justify-between min-w-[720px]">
-          {steps.map((s, idx) => {
+          {phase1Steps.map((s, idx) => {
+            const phaseIdx = PHASE1_STEP_ORDER.indexOf(s.number);
             const isComplete = (visitedSteps.has(s.number) || Boolean(existingApplication)) && isStepComplete(s.number);
             const isCurrent = currentStep === s.number;
-            const isVisited = visitedSteps.has(s.number) || s.number < currentStep;
+            const isVisited = visitedSteps.has(s.number) || phaseIdx < currentPhase1Index;
             const isIncomplete = isVisited && !isComplete && !isCurrent;
 
             return (
@@ -2104,7 +2119,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     {s.title}
                   </span>
                 </button>
-                {idx < steps.length - 1 && (
+                {idx < phase1Steps.length - 1 && (
                   <div
                     className={`flex-1 h-0.5 mx-2 ${
                       isComplete ? 'bg-[#006B3E]' : 'bg-slate-200'
@@ -2132,6 +2147,50 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-base font-semibold text-slate-900">Step 1: Applicant Personal Details</h3>
               <p className="text-xs text-slate-500">Enter personal details as shown on your National ID or Passport.</p>
+            </div>
+
+            {/* Division Name / Form Type */}
+            <div className="p-4 bg-emerald-50/50 border border-emerald-200 rounded-xl space-y-3">
+              <div>
+                <h4 className="text-sm font-bold text-emerald-950">
+                  Division Name / Form Type <span className="text-rose-500">*</span>
+                </h4>
+                <p className="text-[11px] text-emerald-800">
+                  Select the applicable form type for this application.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Select
+                  label="Division Name / Form Type"
+                  required
+                  value={formData.division_name}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      division_name: e.target.value,
+                      division_name_custom:
+                        e.target.value === 'Others' ? formData.division_name_custom : '',
+                    })
+                  }
+                  options={[
+                    { value: '', label: 'Select Form Type...' },
+                    ...DIVISION_FORM_TYPES.map((d) => ({ value: d, label: d })),
+                  ]}
+                  error={errors.division_name}
+                />
+                {formData.division_name === 'Others' && (
+                  <Input
+                    label="Specify Division / Form Type"
+                    required
+                    value={formData.division_name_custom}
+                    onChange={(e) =>
+                      setFormData({ ...formData, division_name_custom: e.target.value })
+                    }
+                    error={errors.division_name}
+                    placeholder="Enter custom division / form type"
+                  />
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -2214,13 +2273,13 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
               />
               <Input
                 label="Religion"
+                required
                 value={formData.religion}
                 onChange={(e) => setFormData({ ...formData, religion: e.target.value })}
                 placeholder="Islam / Hinduism / etc."
               />
               <Input
-                label="NID / Passport Number"
-                required
+                label="NID / Passport Number (Optional — can be provided in Phase 2)"
                 value={formData.nid_or_passport}
                 onChange={(e) => setFormData({ ...formData, nid_or_passport: e.target.value })}
                 error={errors.nid_or_passport}
@@ -2445,9 +2504,10 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         {currentStep === 4 && (
           <div className="space-y-6">
             <div className="border-b border-slate-100 pb-3">
-              <h3 className="text-base font-semibold text-slate-900">Step 4: Bank Account Details</h3>
+              <h3 className="text-base font-semibold text-slate-900">Step 4: Bank Account Details (Optional)</h3>
               <p className="text-xs text-slate-500">
-                Bank account for dividend, profit distribution, and official transactions.
+                Bank account for dividend, profit distribution, and official transactions. You may
+                skip this step and provide it later.
               </p>
             </div>
 
@@ -3352,6 +3412,12 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 <span className="font-semibold text-slate-900">{formData.nid_or_passport}</span>
                 <span className="text-slate-500">DOB:</span>
                 <span className="font-semibold text-slate-900">{formData.date_of_birth}</span>
+                <span className="text-slate-500">Division / Form Type:</span>
+                <span className="font-semibold text-slate-900">
+                  {formData.division_name === 'Others'
+                    ? formData.division_name_custom || 'Others'
+                    : formData.division_name || '—'}
+                </span>
               </div>
               <div className="p-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <span className="text-slate-500">Package:</span>
@@ -3374,18 +3440,18 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 </span>
               </div>
               <div className="p-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <span className="text-slate-500">Primary Nominee:</span>
+                <span className="text-slate-500">Primary Nominee (Phase 2):</span>
                 <span className="font-semibold text-slate-900">{formData.nominees?.[0]?.full_name || '—'}</span>
                 <span className="text-slate-500">Relation:</span>
                 <span className="font-semibold text-slate-900">{formData.nominees?.[0]?.relation || '—'}</span>
-                <span className="text-slate-500">Bank Account:</span>
+                <span className="text-slate-500">Bank Account (Optional):</span>
                 <span className="font-semibold text-slate-900">{formData.bank_name || '—'}</span>
                 <span className="text-slate-500">Branch:</span>
                 <span className="font-semibold text-slate-900">{formData.branch_name || '—'}</span>
               </div>
               {/* Uploaded Documents List in Step 8 */}
               <div className="p-3">
-                <span className="text-slate-500 font-semibold block mb-2">Uploaded Attachments:</span>
+                <span className="text-slate-500 font-semibold block mb-2">Uploaded Attachments (Phase 2, optional):</span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {[
                     { type: 'applicant_photo', label: 'Applicant Photo' },

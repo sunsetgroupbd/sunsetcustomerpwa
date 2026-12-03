@@ -16,6 +16,14 @@ export type ApplicationStatus =
   | 'returned'
   | 'cancelled';
 
+export type Phase2Status =
+  | 'draft'
+  | 'submitted'
+  | 'under_review'
+  | 'correction_required'
+  | 'approved'
+  | 'rejected';
+
 export type DocumentType =
   | 'applicant_photo'
   | 'applicant_photo_copies'
@@ -109,6 +117,8 @@ export interface ApplicantInfo {
   company_name?: string | null;
   office_address?: string | null;
   designation?: string | null;
+  profession?: string | null;
+  occupation?: string | null;
   office_phone?: string | null;
 }
 
@@ -280,6 +290,15 @@ export interface Application {
   is_edit_unlocked?: boolean;
   declaration_accepted?: boolean;
   application_number?: string;
+  division_name?: string | null;
+  division_name_custom?: string | null;
+  division_display?: string | null;
+  phase2_status?: Phase2Status;
+  phase2_submitted_at?: string | null;
+  phase2_reviewed_at?: string | null;
+  phase2_reviewed_by_id?: number | null;
+  phase2_reviewed_by_name?: string | null;
+  phase2_rejection_reason?: string | null;
   sales_agent_id?: string | null;
   sales_agent_name?: string | null;
   sales_agent_employee_id?: string | null;

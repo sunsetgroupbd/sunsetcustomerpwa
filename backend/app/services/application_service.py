@@ -40,6 +40,8 @@ from app.schemas.application import (
     ApplicationCreate,
     ApplicationOnBehalfCreate,
     ApplicationUpdate,
+    Phase2ReviewRequest,
+    Phase2Update,
     StatusUpdateRequest,
     parse_optional_date,
 )
@@ -153,6 +155,9 @@ class ApplicationService:
             application_date=datetime.now(timezone.utc).date(),
             application_status=ApplicationStatus.DRAFT,
             payment_status=PaymentStatus.PENDING,
+            division_name=getattr(data, "division_name", None),
+            division_name_custom=getattr(data, "division_name_custom", None),
+            phase2_status="draft",
             declaration_accepted=bool(getattr(data, "declaration_accepted", False)),
         )
         self.db.add(application)
@@ -458,6 +463,12 @@ class ApplicationService:
             if new_biz:
                 app.business_id = new_biz.id
 
+        # Update Division Name / Form Type (Phase 1)
+        if data.division_name is not None:
+            app.division_name = data.division_name or None
+        if data.division_name_custom is not None:
+            app.division_name_custom = data.division_name_custom or None
+
         # Update ApplicantInfo
         if data.applicant_info:
             info = self.db.query(ApplicantInfo).filter(ApplicantInfo.application_id == app.id).first()
@@ -669,9 +680,22 @@ class ApplicationService:
         if not app.declaration_accepted:
             raise ValidationError("You must accept the terms declaration before submitting.")
 
-        # Strict completeness validation
-        # All fields are mandatory EXCEPT personal_email and tin_number
+        # ------------------------------------------------------------------
+        # Phase 1 completeness validation
+        # Required: core applicant identity, Division Name/Form Type,
+        # Ownership & Price, Payment Plan, and the declaration.
+        # Optional in Phase 1: NID/Passport, Designation, Bank Details,
+        # Nominees, Profession/Occupation, Documents (these belong to Phase 2).
+        # ------------------------------------------------------------------
         missing: list[str] = []
+        if not (app.division_name and app.division_name.strip()):
+            missing.append("Division Name / Form Type")
+        elif (
+            str(app.division_name).strip().lower() == "others"
+            and not (app.division_name_custom and app.division_name_custom.strip())
+        ):
+            missing.append("Custom Division / Form Type")
+
         info = app.applicant_info
         if not info:
             missing.append("Applicant Personal Details")
@@ -696,33 +720,8 @@ class ApplicationService:
                 missing.append("Nationality")
             if not (info.religion and info.religion.strip()):
                 missing.append("Religion")
-            if not (info.nid_number or info.passport_number):
-                missing.append("NID or Passport Number")
-            if not (info.designation and info.designation.strip()):
-                missing.append("Designation")
-            # Personal Email, TIN Number, Company Name, and Office Address are explicitly OPTIONAL!
-
-        if not app.nominees or len(app.nominees) == 0:
-            missing.append("Nominee Details (at least 1 nominee required)")
-        else:
-            for i, nom in enumerate(app.nominees, 1):
-                if not (nom.name and nom.name.strip()):
-                    missing.append(f"Nominee {i} Name")
-                if not (nom.relationship and nom.relationship.strip()):
-                    missing.append(f"Nominee {i} Relationship")
-
-        bank = app.bank_detail
-        if not bank:
-            missing.append("Bank Account Details")
-        else:
-            if not (bank.account_name and bank.account_name.strip()):
-                missing.append("Bank Account Name")
-            if not (bank.account_number and bank.account_number.strip()):
-                missing.append("Bank Account Number")
-            if not (bank.bank_name and bank.bank_name.strip()):
-                missing.append("Bank Name")
-            if not (bank.branch and bank.branch.strip()):
-                missing.append("Branch Name")
+            # NID/Passport is OPTIONAL in Phase 1. If not provided here, it
+            # becomes mandatory when Phase 2 is submitted.
 
         own = app.ownership_detail
         if not own:
@@ -731,9 +730,13 @@ class ApplicationService:
             if not (own.package or own.number_of_ownership):
                 missing.append("Ownership Package / Shares")
 
+        if not app.payment_detail:
+            missing.append("Payment Plan")
+
         if missing:
             raise ValidationError(
-                f"Cannot submit incomplete application. All fields are required except Personal Email and TIN. Missing: {', '.join(missing)}"
+                "Cannot submit Phase 1. The following fields are required: "
+                + ", ".join(missing)
             )
 
         old_status = app.application_status
@@ -793,6 +796,265 @@ class ApplicationService:
             )
         except Exception as exc:
             logger.warning("Failed to dispatch in-app notification on submit: %s", exc)
+
+        return app
+
+    # -------------------------------------------------------------------------
+    # Phase 2 – Profession/Occupation, Nominees, Documents (Deed of Agreement)
+    # -------------------------------------------------------------------------
+    def _sync_nominees(self, app: Application, nominees: list[Any]) -> None:
+        """Replace all nominees for an application with the supplied list."""
+        self.db.query(Nominee).filter(Nominee.application_id == app.id).delete()
+        for idx, nom in enumerate(nominees, 1):
+            nom_dict = (
+                nom
+                if isinstance(nom, dict)
+                else (nom.model_dump() if hasattr(nom, "model_dump") else getattr(nom, "__dict__", {}))
+            )
+            name_val = nom_dict.get("name") or nom_dict.get("full_name") or ""
+            rel_val = nom_dict.get("relationship") or nom_dict.get("relation") or ""
+            nid_val = nom_dict.get("nid_or_passport") or nom_dict.get("nid_number") or None
+            cell_val = nom_dict.get("cell_number") or nom_dict.get("mobile_number") or None
+            dob_val = parse_optional_date(nom_dict.get("date_of_birth"))
+            if name_val or rel_val or nid_val or cell_val:
+                self.db.add(
+                    Nominee(
+                        application_id=app.id,
+                        nominee_number=idx,
+                        name=name_val,
+                        relationship=rel_val,
+                        father_or_husband_name=nom_dict.get("father_or_husband_name"),
+                        nid_or_passport=nid_val,
+                        cell_number=cell_val,
+                        date_of_birth=dob_val,
+                    )
+                )
+
+    async def update_phase2(
+        self, application_id: int, data: Phase2Update, user: User
+    ) -> Application:
+        """Update Phase 2 details anytime (e.g. at the Deed of Agreement).
+
+        This intentionally bypasses the Phase 1 edit lock so the CR officer can
+        complete Phase 2 even after the Phase 1 application is approved.
+        """
+        role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if role_str not in ("cr", "admin", "subadmin"):
+            raise AuthorizationError(
+                "Only CR officers and Administrators can update Phase 2 details."
+            )
+
+        app = await self.get_application(application_id, user)
+        if str(app.phase2_status) == "approved":
+            raise ValidationError("Phase 2 is already approved and can no longer be edited.")
+
+        if data.applicant_info:
+            info = (
+                self.db.query(ApplicantInfo)
+                .filter(ApplicantInfo.application_id == app.id)
+                .first()
+            )
+            if not info:
+                info = ApplicantInfo(application_id=app.id)
+                self.db.add(info)
+            for k, v in _sanitize_applicant_info(data.applicant_info).items():
+                setattr(info, k, v)
+
+        if data.nominees is not None:
+            self._sync_nominees(app, data.nominees)
+
+        if data.declaration_accepted is not None:
+            app.declaration_accepted = data.declaration_accepted
+
+        # If Phase 2 was returned for correction, saving puts it back in draft.
+        if str(app.phase2_status) in ("rejected", "correction_required"):
+            app.phase2_status = "draft"
+            app.phase2_rejection_reason = None
+
+        app.updated_at = datetime.now(timezone.utc)
+        self._audit.log(
+            user_id=user.id,
+            action="application.phase2_updated",
+            entity_type="application",
+            entity_id=str(app.id),
+        )
+        self.db.commit()
+        self.db.refresh(app)
+        return app
+
+    async def submit_phase2(
+        self, application_id: int, user: User, declaration_accepted: Optional[bool] = None
+    ) -> Application:
+        """Submit Phase 2 for Subadmin/Admin approval (no Accounts step)."""
+        role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if role_str not in ("cr", "admin", "subadmin"):
+            raise AuthorizationError(
+                "Only CR officers and Administrators can submit Phase 2."
+            )
+
+        app = await self.get_application(application_id, user)
+        if declaration_accepted is not None:
+            app.declaration_accepted = declaration_accepted
+
+        phase_status = str(app.phase2_status)
+        if phase_status in ("submitted", "under_review", "approved"):
+            raise ValidationError(
+                f"Phase 2 is already '{phase_status}' and cannot be submitted again."
+            )
+
+        # Conditional NID/Passport rule: if Phase 1 did not capture it, it must
+        # be supplied before Phase 2 can be submitted.
+        info = app.applicant_info
+        has_nid = bool(info and info.nid_number and info.nid_number.strip())
+        has_passport = bool(info and info.passport_number and info.passport_number.strip())
+        if not (has_nid or has_passport):
+            raise ValidationError(
+                "NID or Passport Number is required to submit Phase 2 because it was not provided during Phase 1."
+            )
+
+        app.phase2_status = "submitted"
+        app.phase2_submitted_at = datetime.now(timezone.utc)
+        app.phase2_rejection_reason = None
+        app.updated_at = datetime.now(timezone.utc)
+        self._audit.log(
+            user_id=user.id,
+            action="application.phase2_submitted",
+            entity_type="application",
+            entity_id=str(app.id),
+        )
+        self.db.commit()
+        self.db.refresh(app)
+
+        # Notify Subadmin/Admin reviewers + CR + customer.
+        try:
+            InAppNotificationService.notify(
+                db=self.db,
+                role="admin",
+                title="Phase 2 Submitted for Approval",
+                message=f"Phase 2 for application #{app.application_number} was submitted and awaits approval.",
+                type="submission",
+                link_url=f"/cr/applications/{app.id}",
+                application_id=app.id,
+            )
+            InAppNotificationService.notify(
+                db=self.db,
+                role="subadmin",
+                title="Phase 2 Submitted for Approval",
+                message=f"Phase 2 for application #{app.application_number} awaits your approval.",
+                type="submission",
+                link_url=f"/cr/applications/{app.id}",
+                application_id=app.id,
+            )
+            InAppNotificationService.notify(
+                db=self.db,
+                role="cr",
+                title="Phase 2 Submitted",
+                message=f"Phase 2 for application #{app.application_number} has been submitted for approval.",
+                type="submission",
+                link_url=f"/cr/applications/{app.id}",
+                application_id=app.id,
+            )
+            InAppNotificationService.notify(
+                db=self.db,
+                user_id=app.customer_id,
+                title="Application Phase 2 Submitted",
+                message=f"Phase 2 of your application #{app.application_number} has been submitted for approval.",
+                type="submission",
+                link_url="/customer/dashboard",
+                application_id=app.id,
+            )
+        except Exception as exc:
+            logger.warning("Failed to dispatch Phase 2 submit notifications: %s", exc)
+
+        return app
+
+    async def review_phase2(
+        self, application_id: int, data: Phase2ReviewRequest, user: User
+    ) -> Application:
+        """Approve/reject Phase 2. Only Subadmin/Admin may review; no Accounts step."""
+        role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if role_str not in ("admin", "subadmin"):
+            raise AuthorizationError(
+                "Only Administrators and Subadmins can review Phase 2."
+            )
+
+        app = await self.get_application(application_id, user)
+        phase_status = str(app.phase2_status)
+        if phase_status not in ("submitted", "under_review", "correction_required", "rejected"):
+            raise ValidationError(
+                f"Phase 2 cannot be reviewed from status '{phase_status}'."
+            )
+
+        action = (data.action or "").strip().lower()
+        reason = (data.reason or "").strip() or None
+        if action == "approve":
+            new_status = "approved"
+        elif action in ("reject", "rejected"):
+            new_status = "rejected"
+        elif action in ("correction_required", "correction", "request_correction"):
+            new_status = "correction_required"
+        elif action in ("under_review", "review"):
+            new_status = "under_review"
+        else:
+            raise ValidationError(
+                "Invalid Phase 2 action. Use approve, reject, correction_required, or under_review."
+            )
+
+        if new_status in ("rejected", "correction_required") and not reason:
+            raise ValidationError(
+                "A reason is required when rejecting Phase 2 or requesting correction."
+            )
+
+        app.phase2_status = new_status
+        app.phase2_reviewed_by_id = user.id
+        app.phase2_reviewed_at = datetime.now(timezone.utc)
+        app.phase2_rejection_reason = reason if new_status in ("rejected", "correction_required") else None
+        app.updated_at = datetime.now(timezone.utc)
+
+        self._audit.log(
+            user_id=user.id,
+            action=f"application.phase2_{new_status}",
+            entity_type="application",
+            entity_id=str(app.id),
+            metadata={"phase2_status": new_status, "reason": reason},
+        )
+        self.db.commit()
+        self.db.refresh(app)
+
+        try:
+            if new_status == "approved":
+                title = "Phase 2 Approved"
+                message = f"Phase 2 of application #{app.application_number} has been approved by {user.full_name}."
+            elif new_status == "rejected":
+                title = "Phase 2 Rejected"
+                message = f"Phase 2 of application #{app.application_number} was rejected: {reason}"
+            elif new_status == "correction_required":
+                title = "Phase 2 Correction Required"
+                message = f"Phase 2 of application #{app.application_number} requires correction: {reason}"
+            else:
+                title = "Phase 2 Under Review"
+                message = f"Phase 2 of application #{app.application_number} is under review."
+
+            InAppNotificationService.notify(
+                db=self.db,
+                role="cr",
+                title=title,
+                message=message,
+                type="approval",
+                link_url=f"/cr/applications/{app.id}",
+                application_id=app.id,
+            )
+            InAppNotificationService.notify(
+                db=self.db,
+                user_id=app.customer_id,
+                title=title,
+                message=message,
+                type="approval",
+                link_url="/customer/dashboard",
+                application_id=app.id,
+            )
+        except Exception as exc:
+            logger.warning("Failed to dispatch Phase 2 review notifications: %s", exc)
 
         return app
 

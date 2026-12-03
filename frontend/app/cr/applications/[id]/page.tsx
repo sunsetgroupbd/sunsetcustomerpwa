@@ -18,6 +18,7 @@ import { Icons } from '@/components/ui/Icons';
 import { openSmsWithCredentials } from '@/lib/sms';
 import { ApplicationReceiptModal } from '@/components/application-form/ApplicationReceiptModal';
 import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
+import { Phase2Panel } from '@/components/application-form/Phase2Panel';
 
 interface PreviewDocState {
   id: string | number;
@@ -555,6 +556,16 @@ export default function CrApplicationDetailPage({
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
                 <div>
+                  <span className="text-slate-500 block">Division / Form Type</span>
+                  <span className="font-bold text-slate-900 text-sm">
+                    {application.division_display ||
+                      (application.division_name === 'Others'
+                        ? application.division_name_custom || 'Others'
+                        : application.division_name) ||
+                      '-'}
+                  </span>
+                </div>
+                <div>
                   <span className="text-slate-500 block">Full Name (English)</span>
                   <span className="font-bold text-slate-900 text-sm">{application.applicant_info?.full_name_en || '-'}</span>
                 </div>
@@ -628,6 +639,13 @@ export default function CrApplicationDetailPage({
                 </div>
               </div>
             </Card>
+
+            {/* Phase 2 — Deed of Agreement Details */}
+            <Phase2Panel
+              application={application}
+              userRole={user?.role}
+              onRefresh={loadData}
+            />
 
             {/* 2. Document Verification & Visual Previews */}
             <Card

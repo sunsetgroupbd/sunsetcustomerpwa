@@ -214,6 +214,35 @@ def create_app() -> FastAPI:
                 if "is_edit_unlocked" not in app_cols:
                     conn.execute(text("ALTER TABLE applications ADD COLUMN is_edit_unlocked BOOLEAN DEFAULT FALSE"))
                     conn.commit()
+                if "division_name" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN division_name VARCHAR(100)"))
+                    conn.commit()
+                if "division_name_custom" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN division_name_custom VARCHAR(150)"))
+                    conn.commit()
+                if "phase2_status" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN phase2_status VARCHAR(30) DEFAULT 'draft'"))
+                    conn.commit()
+                if "phase2_submitted_at" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN phase2_submitted_at TIMESTAMP WITH TIME ZONE"))
+                    conn.commit()
+                if "phase2_reviewed_at" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN phase2_reviewed_at TIMESTAMP WITH TIME ZONE"))
+                    conn.commit()
+                if "phase2_reviewed_by_id" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN phase2_reviewed_by_id INTEGER REFERENCES users(id)"))
+                    conn.commit()
+                if "phase2_rejection_reason" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN phase2_rejection_reason TEXT"))
+                    conn.commit()
+            if "applicant_infos" in insp.get_table_names():
+                ai_cols = [c["name"] for c in insp.get_columns("applicant_infos")]
+                if "profession" not in ai_cols:
+                    conn.execute(text("ALTER TABLE applicant_infos ADD COLUMN profession VARCHAR(255)"))
+                    conn.commit()
+                if "occupation" not in ai_cols:
+                    conn.execute(text("ALTER TABLE applicant_infos ADD COLUMN occupation VARCHAR(255)"))
+                    conn.commit()
             if "payment_details" in insp.get_table_names():
                 pd_cols = [c["name"] for c in insp.get_columns("payment_details")]
                 if "booking_schedule" not in pd_cols:
