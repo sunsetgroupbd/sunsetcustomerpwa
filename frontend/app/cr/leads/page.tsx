@@ -450,7 +450,7 @@ export default function CrLeadsPage() {
                             <Button
                               variant="primary"
                               size="sm"
-                              onClick={() => handleOpenActivateModal(l)}
+                              onClick={() => router.push(`/customer/apply?lead_id=${l.id}`)}
                               className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold text-xs px-3 py-1 h-7 shadow-xs"
                             >
                               Activate Lead
@@ -600,7 +600,7 @@ export default function CrLeadsPage() {
                               <Button
                                 variant="primary"
                                 size="sm"
-                                onClick={() => handleOpenActivateModal(l)}
+                                onClick={() => router.push(`/customer/apply?lead_id=${l.id}`)}
                                 className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold"
                               >
                                 Activate Lead

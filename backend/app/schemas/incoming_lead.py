@@ -139,3 +139,16 @@ class ActivateLeadResponse(BaseModel):
 class BulkDeleteLeadsRequest(BaseModel):
     lead_ids: List[int]
 
+
+class ActivateAndSubmitLeadRequest(BaseModel):
+    lead_id: int
+    business_id: int
+    temp_password: Optional[str] = "Sunset@123"
+    applicant_info: dict[str, Any] = {}
+    ownership_detail: dict[str, Any] = {}
+    payment_detail: dict[str, Any] = {}
+    bank_detail: Optional[dict[str, Any]] = None
+    nominees: List[dict[str, Any]] = []
+    declaration_accepted: bool = True
+
+

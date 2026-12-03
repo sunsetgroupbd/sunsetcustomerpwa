@@ -3,8 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
-import { Application, Business, PackagePricing, TermsAndConditions, Nominee } from '@/lib/types';
+import { Application, Business, PackagePricing, TermsAndConditions, Nominee, IncomingLeadItem } from '@/lib/types';
 import { api } from '@/lib/api';
+import { openSmsWithCredentials } from '@/lib/sms';
 import { numberToWords } from '@/lib/number-to-words';
 import { getDivisionPackages, DivisionPackageSpec } from '@/lib/packages';
 import { Button } from '@/components/ui/Button';
@@ -95,6 +96,7 @@ interface WizardProps {
   availableBusinesses?: Business[];
   onBusinessChange?: (newBusiness: Business) => void;
   existingApplication?: Application | null;
+  incomingLead?: IncomingLeadItem | null;
   onSuccess?: (application: Application) => void;
 }
 
@@ -103,6 +105,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
   availableBusinesses,
   onBusinessChange,
   existingApplication,
+  incomingLead,
   onSuccess,
 }) => {
   const router = useRouter();
@@ -131,27 +134,35 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<Record<string, File>>({});
+  const [leadTempPassword, setLeadTempPassword] = useState('Sunset@123');
+  const [activatedCreds, setActivatedCreds] = useState<{
+    customerName: string;
+    phone: string;
+    tempPassword: string;
+    referenceNumber: string;
+  } | null>(null);
 
   // Form State
   const [formData, setFormData] = useState({
     // Step 1: Applicant Info
     ownership_id: existingApplication?.applicant_info?.ownership_id || '',
     application_date: existingApplication?.applicant_info?.application_date || new Date().toISOString().split('T')[0],
-    full_name_en: existingApplication?.applicant_info?.full_name_en || '',
+    full_name_en: existingApplication?.applicant_info?.full_name_en || incomingLead?.name || '',
     full_name_bn: existingApplication?.applicant_info?.full_name_bn || '',
     father_name: existingApplication?.applicant_info?.father_name || '',
     mother_name: existingApplication?.applicant_info?.mother_name || '',
     spouse_name: existingApplication?.applicant_info?.spouse_name || '',
     present_address: existingApplication?.applicant_info?.present_address || '',
     permanent_address: existingApplication?.applicant_info?.permanent_address || '',
-    mobile_number: existingApplication?.applicant_info?.mobile_number || '',
+    mobile_number: existingApplication?.applicant_info?.mobile_number || incomingLead?.phone || '',
     phone_number: existingApplication?.applicant_info?.phone_number || '',
     date_of_birth: existingApplication?.applicant_info?.date_of_birth || '',
     nationality: existingApplication?.applicant_info?.nationality || 'Bangladeshi',
     religion: existingApplication?.applicant_info?.religion || '',
     nid_or_passport: existingApplication?.applicant_info?.nid_or_passport || (existingApplication?.applicant_info as any)?.nid_number || '',
     tin_number: existingApplication?.applicant_info?.tin_number || '',
-    personal_email: existingApplication?.applicant_info?.personal_email || '',
+    personal_email: existingApplication?.applicant_info?.personal_email || incomingLead?.email || '',
 
     // Step 2: Profession / Occupation
     company_name: existingApplication?.applicant_info?.company_name || '',
@@ -974,6 +985,16 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
 
   // Save draft to backend
   const handleSaveDraft = async (silent = false) => {
+    // When filling from an unactivated lead, do NOT create customer account or draft prematurely
+    if (incomingLead && !applicationId) {
+      if (!silent) {
+        setStatusMessage({
+          type: 'success',
+          text: 'Form progress kept locally. Customer account & application will be created when you press Activate & Create Credential.',
+        });
+      }
+      return null;
+    }
     setIsSavingDraft(true);
     if (!silent) setStatusMessage(null);
     try {
@@ -1132,6 +1153,120 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
   // Submit Application
   const handleSubmit = async () => {
     if (!validateAllBeforeSubmit()) return;
+
+    // Lead Activation + Submission flow (creates customer account, credentials & application together)
+    if (incomingLead && !applicationId) {
+      setIsSubmitting(true);
+      setStatusMessage(null);
+      try {
+        const cleanDate = (val?: string | null) => (val && val.trim() ? val.trim() : null);
+        const res = await api.leads.activateAndSubmit({
+          lead_id: incomingLead.id,
+          business_id: Number(currentBusiness?.id) || 1,
+          temp_password: leadTempPassword.trim() || 'Sunset@123',
+          declaration_accepted: Boolean(formData.declaration_accepted),
+          applicant_info: {
+            ownership_id: formData.ownership_id || null,
+            application_date: formData.application_date || null,
+            full_name_en: formData.full_name_en || null,
+            full_name_bn: formData.full_name_bn || null,
+            father_name: formData.father_name || null,
+            mother_name: formData.mother_name || null,
+            spouse_name: formData.spouse_name || null,
+            present_address: formData.present_address || null,
+            permanent_address: formData.permanent_address || null,
+            mobile_number: formData.mobile_number || null,
+            phone_number: formData.phone_number || null,
+            date_of_birth: cleanDate(formData.date_of_birth),
+            nationality: formData.nationality || 'Bangladeshi',
+            religion: formData.religion || null,
+            nid_or_passport: formData.nid_or_passport || null,
+            nid_number: formData.nid_or_passport || null,
+            tin_number: formData.tin_number || null,
+            personal_email: formData.personal_email || null,
+            company_name: formData.company_name || null,
+            office_address: formData.office_address || null,
+            designation: formData.designation || null,
+            cell_number: formData.mobile_number || null,
+            office_phone: formData.office_phone || null,
+          },
+          nominees: (formData.nominees || []).map((nom: any, idx: number) => ({
+            nominee_number: idx + 1,
+            name: nom.name,
+            full_name: nom.name,
+            relationship: nom.relationship,
+            relation: nom.relationship,
+            nid_or_passport: nom.nid_or_passport,
+            nid_number: nom.nid_or_passport,
+            cell_number: nom.cell_number,
+            mobile_number: nom.cell_number,
+            date_of_birth: cleanDate(nom.date_of_birth),
+            father_or_husband_name: nom.father_or_husband_name || null,
+          })),
+          bank_detail: {
+            account_name: formData.account_name || null,
+            account_number: formData.account_number || null,
+            bank_name: formData.bank_name || null,
+            branch: formData.branch_name || null,
+            branch_name: formData.branch_name || null,
+          },
+          ownership_detail: {
+            package: formData.package_type || null,
+            package_type: formData.package_type || null,
+            number_of_ownership: Number(formData.number_of_ownership) || 1,
+            price_per_ownership: Number(formData.price_per_ownership) || 0,
+            discount: Number(formData.discount_amount) || 0,
+            discount_amount: Number(formData.discount_amount) || 0,
+            total_price: Number(formData.total_price) || 0,
+            amount_in_words: formData.amount_in_words || null,
+          },
+          payment_detail: {
+            token_money: Number(formData.token_money) || 0,
+            booking_money: Number(formData.booking_money) || 0,
+            booking_date: cleanDate(formData.booking_date),
+            booking_money_date: cleanDate(formData.booking_date),
+            booking_installment_count: Number(formData.booking_installment_count) || 1,
+            booking_installment_amount: Number(formData.booking_installment_amount) || 0,
+            booking_schedule: formData.booking_schedule || [],
+            installment_type: formData.installment_type || null,
+            number_of_installments: Number(formData.number_of_installments) || 0,
+            installment_amount: Number(formData.installment_amount) || 0,
+            installment_start_date: cleanDate(formData.installment_start_date),
+            installment_starting_date: cleanDate(formData.installment_start_date),
+            installment_schedule: formData.installment_schedule || [],
+            dues_amount: Number(formData.dues_amount) || 0,
+          },
+        });
+
+        const newAppId = String(res.application_id);
+        setApplicationId(newAppId);
+        setReferenceNumber(res.reference_number);
+        setActivatedCreds({
+          customerName: res.customer_name,
+          phone: res.phone_number,
+          tempPassword: res.temp_password,
+          referenceNumber: res.reference_number,
+        });
+
+        // Upload any documents queued during Step 7
+        const pendingEntries = Object.entries(pendingFiles);
+        for (const [docType, file] of pendingEntries) {
+          try {
+            await api.applications.uploadDocument(newAppId, docType, file);
+          } catch (uploadErr) {
+            console.error(`Failed to upload queued document ${docType}`, uploadErr);
+          }
+        }
+
+        setCurrentStep(9);
+      } catch (err: any) {
+        setStatusMessage({ type: 'error', text: err.message || 'Failed to activate lead and submit application' });
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!applicationId) {
       setStatusMessage({ type: 'error', text: 'Application draft not found. Please click Save Draft first.' });
       return;
@@ -1179,6 +1314,12 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         size: file.size,
       },
     }));
+
+    // If filling from an unactivated lead, queue file locally until Activate & Create Credential
+    if (incomingLead && !applicationId) {
+      setPendingFiles((prev) => ({ ...prev, [docType]: file }));
+      return;
+    }
 
     // Ensure application exists
     let targetAppId = applicationId;
@@ -1763,6 +1904,25 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             </div>
           </div>
 
+          {/* Portal Password input when activating an unactivated lead */}
+          {incomingLead && !applicationId && (
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-1.5">
+              <label className="block text-xs font-bold text-emerald-950">
+                Customer Portal Password (for New Account)
+              </label>
+              <input
+                type="text"
+                value={leadTempPassword}
+                onChange={(e) => setLeadTempPassword(e.target.value)}
+                placeholder="Sunset@123"
+                className="w-full px-3 py-2 bg-white border border-emerald-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+              />
+              <p className="text-[11px] text-emerald-800">
+                Customer account and login credentials will be created now upon submission.
+              </p>
+            </div>
+          )}
+
           {/* Action Buttons */}
           <div className="pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-2.5">
             <Button
@@ -1786,7 +1946,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
               leftIcon={<Icons.Check className="w-4 h-4" />}
               className="w-full sm:w-auto justify-center font-bold bg-[#006B3E] hover:bg-[#005230]"
             >
-              Confirm &amp; Final Submit
+              {incomingLead && !applicationId ? 'Activate & Create Credential' : 'Confirm & Final Submit'}
             </Button>
           </div>
         </div>
@@ -3331,6 +3491,41 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 <span className="text-xs text-slate-500">{new Date().toLocaleDateString()}</span>
               </div>
             </div>
+
+            {activatedCreds && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-left text-xs space-y-2">
+                <div className="font-bold text-emerald-950 flex items-center justify-between">
+                  <span>Customer Account &amp; Credentials Created</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="primary"
+                    onClick={() =>
+                      openSmsWithCredentials({
+                        phone: activatedCreds.phone,
+                        customerName: activatedCreds.customerName,
+                        tempPassword: activatedCreds.tempPassword,
+                        referenceNumber: activatedCreds.referenceNumber,
+                        businessCode: currentBusiness?.code,
+                      })
+                    }
+                    className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold text-xs px-3 py-1 h-7"
+                  >
+                    Send SMS
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 font-mono bg-white/80 p-2.5 rounded-lg border border-emerald-100">
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">Login Mobile:</span>
+                    <span className="font-bold text-[#008751]">{activatedCreds.phone}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">Password:</span>
+                    <span className="font-bold text-slate-900">{activatedCreds.tempPassword}</span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
               <Button

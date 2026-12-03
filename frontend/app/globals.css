@@ -1080,6 +1080,10 @@
     max-height: 100%;
   }
 
+  .min-h-\[2rem\] {
+    min-height: 2rem;
+  }
+
   .min-h-\[36px\] {
     min-height: 36px;
   }
@@ -5191,10 +5195,6 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 
-    .lg\:grid-cols-7 {
-      grid-template-columns: repeat(7, minmax(0, 1fr));
-    }
-
     .lg\:grid-cols-12 {
       grid-template-columns: repeat(12, minmax(0, 1fr));
     }
@@ -5214,6 +5214,12 @@
     .lg\:text-5xl {
       font-size: var(--text-5xl);
       line-height: var(--tw-leading, var(--text-5xl--line-height));
+    }
+  }
+
+  @media (min-width: 96rem) {
+    .\32 xl\:grid-cols-7 {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
     }
   }
 }

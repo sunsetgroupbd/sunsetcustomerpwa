@@ -22,7 +22,11 @@ from app.models.application import (
     ApplicationRemark,
     ApplicationStatus,
     ApplicationStatusHistory,
+    BankDetail,
     CRAssignment,
+    Nominee,
+    OwnershipDetail,
+    PaymentDetail,
     PaymentStatus,
 )
 from app.models.business import Business
@@ -30,6 +34,7 @@ from app.models.customer import CustomerProfile
 from app.models.incoming_lead import IncomingLead, LeadActivationStatus
 from app.models.user import User, UserRole
 from app.schemas.incoming_lead import (
+    ActivateAndSubmitLeadRequest,
     ActivateLeadRequest,
     ActivateLeadResponse,
     ExternalLeadWebhookPayload,
@@ -467,4 +472,218 @@ class IncomingLeadService:
         self.db.commit()
         logger.info("Bulk deleted %s incoming leads by Admin #%s (%s)", count, current_user.id, current_user.email)
         return {"success": True, "deleted_count": count, "message": f"{count} lead(s) deleted successfully."}
+
+    # -----------------------------------------------------------------------
+    # 5. Get Single Incoming Lead
+    # -----------------------------------------------------------------------
+    def get_incoming_lead(self, lead_id: int) -> IncomingLeadListItem:
+        l = self.db.query(IncomingLead).filter(IncomingLead.id == lead_id).first()
+        if not l:
+            raise NotFoundException(detail="Incoming lead not found.")
+        act_name = l.activated_by.full_name if l.activated_by else None
+        cust_id_num = l.customer_user.customer_id_number if l.customer_user else None
+        return IncomingLeadListItem(
+            id=l.id,
+            external_lead_id=l.external_lead_id,
+            event_type=l.event_type,
+            name=l.name,
+            phone=l.phone,
+            email=l.email,
+            status_raw=l.status_raw,
+            source=l.source,
+            lead_date=l.lead_date,
+            last_called_at=l.last_called_at,
+            total_calls_count=l.total_calls_count,
+            notes=l.notes,
+            owner_info=l.owner_info,
+            onboarded_by_info=l.onboarded_by_info,
+            external_onboarded_at=l.external_onboarded_at,
+            call_history=l.call_history,
+            activation_status=l.activation_status.value if hasattr(l.activation_status, "value") else str(l.activation_status),
+            activated_by_id=l.activated_by_id,
+            activated_by_name=act_name,
+            activated_at=l.activated_at,
+            customer_user_id=l.customer_user_id,
+            customer_id_number=cust_id_num,
+            application_id=l.application_id,
+            created_at=l.created_at,
+            updated_at=l.updated_at,
+        )
+
+    # -----------------------------------------------------------------------
+    # 6. Activate Lead & Submit Full Application Atomically
+    # -----------------------------------------------------------------------
+    async def activate_and_submit_lead(
+        self, req: ActivateAndSubmitLeadRequest, current_user: User
+    ) -> ActivateLeadResponse:
+        from datetime import date as dt_date
+        from app.services.application_service import (
+            _sanitize_applicant_info,
+            _sanitize_bank_detail,
+            _sanitize_ownership_detail,
+            _sanitize_payment_detail,
+        )
+        from app.schemas.application import parse_optional_date
+
+        lead = self.db.query(IncomingLead).filter(IncomingLead.id == req.lead_id).first()
+        if not lead:
+            raise NotFoundException(detail="Incoming lead not found.")
+        if lead.activation_status == LeadActivationStatus.activated:
+            raise ConflictException(detail="This lead has already been activated into a Customer Account.")
+
+        app_info_raw = req.applicant_info or {}
+        phone = normalize_bd_phone(str(app_info_raw.get("mobile_number") or lead.phone or "")) or lead.phone
+        full_name = str(app_info_raw.get("full_name_en") or lead.name or "").strip() or lead.name
+        email_val = str(app_info_raw.get("personal_email") or lead.email or "").strip() or None
+        temp_pass = (req.temp_password or "Sunset@123").strip() or "Sunset@123"
+
+        # 1. Resolve or Create Customer User
+        user = self.db.query(User).filter(User.phone_number == phone).first()
+        if not user:
+            if email_val:
+                dup_email = self.db.query(User).filter(User.email == email_val.lower()).first()
+                if dup_email:
+                    email_val = None
+            user = User(
+                phone_number=phone,
+                email=email_val.lower() if email_val else None,
+                full_name=full_name,
+                password_hash=get_password_hash(temp_pass),
+                role=UserRole.customer,
+                is_active=True,
+                is_verified=True,
+            )
+            self.db.add(user)
+            self.db.flush()
+
+            self.db.add(CustomerProfile(user_id=user.id, lead_source=lead.source or "External CRM"))
+            self.db.flush()
+        else:
+            user.is_active = True
+            user.is_verified = True
+            if not user.password_hash:
+                user.password_hash = get_password_hash(temp_pass)
+
+        # 2. Resolve Business
+        biz = self.db.query(Business).filter(Business.id == req.business_id).first()
+        if not biz:
+            biz = self.db.query(Business).filter(Business.is_active == True).first()
+        if not biz:
+            raise NotFoundException(detail="Business project not found.")
+
+        count = self.db.query(Application).count() + 1
+        month_prefix = f"{biz.code}-{datetime.now().strftime('%Y%m')}-"
+        ref_num = f"{month_prefix}{count:04d}"
+        while self.db.query(Application).filter(Application.application_number == ref_num).first():
+            count += 1
+            ref_num = f"{month_prefix}{count:04d}"
+
+        # Resolve Sales Agent from lead owner
+        sales_agent_id = None
+        if lead.owner_info:
+            s_email = lead.owner_info.get("email")
+            s_phone = lead.owner_info.get("phone")
+            s_emp = lead.owner_info.get("employee_id")
+            if s_email or s_phone or s_emp:
+                sales_user = (
+                    self.db.query(User)
+                    .filter(
+                        or_(
+                            (User.email == s_email) if s_email else False,
+                            (User.phone_number == s_phone) if s_phone else False,
+                            (User.employee_id == str(s_emp)) if s_emp else False,
+                        )
+                    )
+                    .first()
+                )
+                if sales_user:
+                    sales_agent_id = sales_user.id
+
+        app = Application(
+            customer_id=user.id,
+            business_id=biz.id,
+            assigned_cr_id=current_user.id if current_user.role == UserRole.cr else None,
+            sales_agent_id=sales_agent_id,
+            lead_source=lead.source or "External CRM",
+            application_status=ApplicationStatus.SUBMITTED,
+            payment_status=PaymentStatus.PENDING,
+            declaration_accepted=bool(req.declaration_accepted),
+            application_number=ref_num,
+            submitted_at=datetime.now(timezone.utc),
+            application_date=dt_date.today(),
+        )
+        self.db.add(app)
+        self.db.flush()
+
+        # 3. Save ApplicantInfo, OwnershipDetail, PaymentDetail, BankDetail, Nominees
+        sanitized_app_info = _sanitize_applicant_info(app_info_raw)
+        if "date_of_birth" in sanitized_app_info:
+            sanitized_app_info["date_of_birth"] = parse_optional_date(sanitized_app_info["date_of_birth"])
+        self.db.add(ApplicantInfo(application_id=app.id, **sanitized_app_info))
+
+        if req.ownership_detail:
+            self.db.add(OwnershipDetail(application_id=app.id, **_sanitize_ownership_detail(req.ownership_detail)))
+
+        if req.payment_detail:
+            sanitized_pd = _sanitize_payment_detail(req.payment_detail)
+            for dt_col in ("booking_money_date", "installment_starting_date"):
+                if dt_col in sanitized_pd:
+                    sanitized_pd[dt_col] = parse_optional_date(sanitized_pd[dt_col])
+            self.db.add(PaymentDetail(application_id=app.id, **sanitized_pd))
+
+        if req.bank_detail:
+            self.db.add(BankDetail(application_id=app.id, **_sanitize_bank_detail(req.bank_detail)))
+
+        for idx, nom in enumerate(req.nominees or [], 1):
+            name_val = nom.get("name") or nom.get("full_name") or ""
+            if not name_val:
+                continue
+            self.db.add(
+                Nominee(
+                    application_id=app.id,
+                    nominee_number=idx,
+                    name=name_val,
+                    relationship=nom.get("relationship") or nom.get("relation") or "",
+                    nid_or_passport=nom.get("nid_or_passport") or nom.get("nid_number") or None,
+                    cell_number=nom.get("cell_number") or nom.get("mobile_number") or None,
+                    date_of_birth=parse_optional_date(nom.get("date_of_birth")),
+                )
+            )
+
+        if current_user.role == UserRole.cr:
+            self.db.add(CRAssignment(application_id=app.id, cr_user_id=current_user.id))
+
+        self.db.add(
+            ApplicationStatusHistory(
+                application_id=app.id,
+                from_status=None,
+                to_status=ApplicationStatus.SUBMITTED,
+                changed_by_id=current_user.id,
+                remarks=f"Lead activated & application submitted by {current_user.full_name}.",
+            )
+        )
+
+        # 4. Mark Lead as Activated
+        lead.activation_status = LeadActivationStatus.activated
+        lead.activated_by_id = current_user.id
+        lead.activated_at = datetime.now(timezone.utc)
+        lead.customer_user_id = user.id
+        lead.application_id = app.id
+
+        self.db.commit()
+        self.db.refresh(lead)
+
+        return ActivateLeadResponse(
+            success=True,
+            message="Customer account, credentials, and application created successfully.",
+            lead_id=lead.id,
+            customer_id=user.id,
+            customer_name=user.full_name,
+            phone_number=phone,
+            temp_password=temp_pass,
+            application_id=app.id,
+            reference_number=ref_num,
+            sms_sent=False,
+        )
+
 

@@ -11,11 +11,13 @@ from app.core.config import get_settings
 from app.core.exceptions import ForbiddenException, UnauthorizedException
 from app.models.user import User, UserRole
 from app.schemas.incoming_lead import (
+    ActivateAndSubmitLeadRequest,
     ActivateLeadRequest,
     ActivateLeadResponse,
     BulkDeleteLeadsRequest,
     ExternalLeadWebhookPayload,
     ExternalLeadWebhookResponse,
+    IncomingLeadListItem,
     IncomingLeadListResponse,
 )
 from app.services.incoming_lead_service import IncomingLeadService
@@ -121,6 +123,41 @@ async def activate_incoming_lead(
 
     service = IncomingLeadService(db)
     return await service.activate_lead(req, current_user)
+
+
+@router.post(
+    "/activate-and-submit",
+    response_model=ActivateLeadResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Activate lead, create customer account/credentials, and submit full application",
+)
+async def activate_and_submit_incoming_lead(
+    req: ActivateAndSubmitLeadRequest,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role not in (UserRole.cr, UserRole.admin, UserRole.subadmin):
+        raise ForbiddenException(detail="Only CR officers and Administrators can activate leads.")
+
+    service = IncomingLeadService(db)
+    return await service.activate_and_submit_lead(req, current_user)
+
+
+@router.get(
+    "/{lead_id}",
+    response_model=IncomingLeadListItem,
+    status_code=status.HTTP_200_OK,
+    summary="Get a single incoming lead by ID",
+)
+def get_incoming_lead(
+    lead_id: int,
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    if current_user.role not in (UserRole.cr, UserRole.admin, UserRole.subadmin, UserRole.sales):
+        raise ForbiddenException(detail="You do not have access to incoming leads.")
+    service = IncomingLeadService(db)
+    return service.get_incoming_lead(lead_id)
 
 
 # ---------------------------------------------------------------------------

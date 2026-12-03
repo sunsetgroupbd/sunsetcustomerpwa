@@ -615,8 +615,15 @@ export const api = {
       const query = q.toString() ? `?${q.toString()}` : '';
       return request<{ items: import('./types').IncomingLeadItem[]; total: number }>(`/leads${query}`);
     },
+    get: (id: string | number) =>
+      request<import('./types').IncomingLeadItem>(`/leads/${id}`),
     activate: (data: import('./types').ActivateLeadPayload) =>
       request<import('./types').ActivateLeadResponse>('/leads/activate', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    activateAndSubmit: (data: any) =>
+      request<import('./types').ActivateLeadResponse>('/leads/activate-and-submit', {
         method: 'POST',
         body: JSON.stringify(data),
       }),

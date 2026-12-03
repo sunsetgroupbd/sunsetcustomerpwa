@@ -4,7 +4,7 @@ import React, { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
-import { Business, Application } from '@/lib/types';
+import { Business, Application, IncomingLeadItem } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { ApplicationWizard } from '@/components/application-form/ApplicationWizard';
 import { Card } from '@/components/ui/Card';
@@ -18,10 +18,12 @@ function ApplyContent() {
 
   const businessIdParam = searchParams.get('business_id');
   const appIdParam = searchParams.get('application_id');
+  const leadIdParam = searchParams.get('lead_id');
 
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [selectedBusiness, setSelectedBusiness] = useState<Business | null>(null);
   const [existingApp, setExistingApp] = useState<Application | null>(null);
+  const [incomingLead, setIncomingLead] = useState<IncomingLeadItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -46,6 +48,13 @@ function ApplyContent() {
         ]);
         const bizList: Business[] = Array.isArray(rawBiz) ? rawBiz : ((rawBiz as any)?.items || (rawBiz as any)?.data || []);
         setBusinesses(bizList);
+
+        if (leadIdParam) {
+          const leadData = await api.leads.get(leadIdParam).catch(() => null);
+          if (leadData) {
+            setIncomingLead(leadData);
+          }
+        }
 
         if (appIdParam) {
           const app = await api.applications.get(appIdParam);
@@ -76,7 +85,7 @@ function ApplyContent() {
     if (user) {
       init();
     }
-  }, [user, authLoading, businessIdParam, appIdParam, router]);
+  }, [user, authLoading, businessIdParam, appIdParam, leadIdParam, router]);
 
   if (isLoading) {
     return (
@@ -177,6 +186,7 @@ function ApplyContent() {
         availableBusinesses={businesses}
         onBusinessChange={(newBiz) => setSelectedBusiness(newBiz)}
         existingApplication={existingApp}
+        incomingLead={incomingLead}
         onSuccess={() => {
           // Success handled in step 9 of wizard
         }}
