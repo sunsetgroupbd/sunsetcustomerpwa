@@ -6,6 +6,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, status
+from fastapi.responses import Response
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -824,6 +825,50 @@ async def list_payment_audit_logs(
             "created_at": log.created_at.isoformat() if log.created_at else None,
         })
     return success_response(data=out)
+
+
+# ---------------------------------------------------------------------------
+# Legacy Application Bulk Import (Excel .xlsx / CSV) & Sample Template
+# ---------------------------------------------------------------------------
+
+@router.get(
+    "/applications/import-template",
+    status_code=status.HTTP_200_OK,
+    summary="Download sample Excel (.xlsx) or CSV template for importing legacy applications",
+)
+async def download_applications_import_template(
+    format: str = Query("xlsx", description="xlsx or csv"),
+    admin_user: User = Depends(require_roles(["admin", "subadmin"])),
+):
+    from app.services.legacy_import_service import generate_sample_template
+
+    content, media_type, filename = generate_sample_template(format)
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post(
+    "/applications/import",
+    status_code=status.HTTP_200_OK,
+    summary="Bulk import legacy application records from Excel (.xlsx) or CSV",
+)
+async def import_legacy_applications(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_roles(["admin", "subadmin"])),
+):
+    from app.services.legacy_import_service import LegacyImportService
+
+    content = await file.read()
+    service = LegacyImportService(db)
+    res = service.import_file(content, file.filename or "import.xlsx", admin_user)
+    return success_response(
+        data=res,
+        message=f"Import completed: {res['created']} created, {res['skipped']} skipped.",
+    )
 
 
 

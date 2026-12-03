@@ -491,6 +491,30 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ action, admin_notes: adminNotes }),
       }),
+    downloadApplicationImportTemplate: async (format: 'xlsx' | 'csv' = 'xlsx') => {
+      const { accessToken } = getStoredTokens();
+      const res = await fetch(`${API_BASE_URL}/admin/applications/import-template?format=${format}`, {
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      });
+      if (!res.ok) throw new Error('Failed to download sample template');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sunset_applications_import_template.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    },
+    importApplications: (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return request<{ created: number; skipped: number; total: number; errors: string[] }>('/admin/applications/import', {
+        method: 'POST',
+        body: fd,
+      });
+    },
   },
 
   // Customer Profile

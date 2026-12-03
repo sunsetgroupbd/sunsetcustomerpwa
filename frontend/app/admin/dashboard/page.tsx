@@ -59,6 +59,13 @@ function AdminDashboardContent() {
   const [isAssigning, setIsAssigning] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Legacy Applications Excel / CSV Import Modal
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [isImportingApps, setIsImportingApps] = useState(false);
+  const [importResult, setImportResult] = useState<{ created: number; skipped: number; total: number; errors: string[] } | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
   // Lead Integrations copy / reveal states
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
@@ -975,6 +982,21 @@ function AdminDashboardContent() {
                   <Button type="submit" variant="primary" size="sm" className="bg-[#008751] hover:bg-[#007043]">
                     Search
                   </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setImportFile(null);
+                      setImportResult(null);
+                      setImportError(null);
+                      setIsImportModalOpen(true);
+                    }}
+                    className="text-xs border-emerald-300 text-[#008751] hover:bg-emerald-50 flex items-center gap-1"
+                  >
+                    <Icons.Upload className="w-3.5 h-3.5" />
+                    <span>Import Excel/CSV</span>
+                  </Button>
                   {(searchTerm || statusFilter || businessFilter) && (
                     <Button
                       type="button"
@@ -1294,6 +1316,114 @@ function AdminDashboardContent() {
         onClose={() => setSelectedSuperComboApp(null)}
         application={selectedSuperComboApp}
       />
+
+      {/* Minimal Legacy Applications Excel / CSV Import Modal */}
+      <Modal
+        isOpen={isImportModalOpen}
+        onClose={() => {
+          if (!isImportingApps) setIsImportModalOpen(false);
+        }}
+        title="Import Previous Applications"
+        description="Upload an Excel (.xlsx) or CSV file to bulk-import legacy application records."
+      >
+        <div className="space-y-4 text-xs">
+          {/* Step 1: Sample Template Download */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div>
+              <p className="font-bold text-slate-800">1. Download Sample Format</p>
+              <p className="text-[11px] text-slate-500">Fill in your previous application data using our official columns.</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => api.admin.downloadApplicationImportTemplate('xlsx')}
+                className="text-xs border-emerald-300 text-[#008751] hover:bg-emerald-50"
+              >
+                Excel (.xlsx)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => api.admin.downloadApplicationImportTemplate('csv')}
+                className="text-xs"
+              >
+                CSV (.csv)
+              </Button>
+            </div>
+          </div>
+
+          {/* Step 2: File Upload */}
+          <div className="border border-dashed border-slate-300 rounded-xl p-3.5 bg-white space-y-2">
+            <label className="block font-bold text-slate-800">2. Upload Filled Excel or CSV File</label>
+            <input
+              type="file"
+              accept=".xlsx,.xlsm,.csv"
+              onChange={(e) => {
+                setImportFile(e.target.files?.[0] || null);
+                setImportError(null);
+                setImportResult(null);
+              }}
+              className="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#008751]/10 file:text-[#008751] hover:file:bg-[#008751]/20 cursor-pointer"
+            />
+          </div>
+
+          {importError && <Alert type="error">{importError}</Alert>}
+
+          {importResult && (
+            <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/70 space-y-1.5">
+              <p className="font-bold text-emerald-900">
+                Import Finished: {importResult.created} Created · {importResult.skipped} Skipped (Total {importResult.total})
+              </p>
+              {importResult.errors && importResult.errors.length > 0 && (
+                <div className="max-h-28 overflow-y-auto text-[11px] text-rose-700 space-y-0.5 pt-1 border-t border-emerald-200/70">
+                  {importResult.errors.map((err, i) => (
+                    <div key={i}>• {err}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setIsImportModalOpen(false)}
+              disabled={isImportingApps}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={!importFile}
+              isLoading={isImportingApps}
+              onClick={async () => {
+                if (!importFile) return;
+                setIsImportingApps(true);
+                setImportError(null);
+                try {
+                  const res = await api.admin.importApplications(importFile);
+                  setImportResult(res);
+                  if (res.created > 0) loadData();
+                } catch (err: any) {
+                  setImportError(err.message || 'Failed to import applications.');
+                } finally {
+                  setIsImportingApps(false);
+                }
+              }}
+              className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold px-4"
+            >
+              Start Import
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </DashboardShell>
   );
 }

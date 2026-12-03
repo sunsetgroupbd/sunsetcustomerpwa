@@ -1012,6 +1012,10 @@
     height: 100%;
   }
 
+  .max-h-28 {
+    max-height: calc(var(--spacing) * 28);
+  }
+
   .max-h-32 {
     max-height: calc(var(--spacing) * 32);
   }
@@ -4184,6 +4188,10 @@
 
   .file\:py-1::file-selector-button {
     padding-block: var(--spacing);
+  }
+
+  .file\:py-1\.5::file-selector-button {
+    padding-block: calc(var(--spacing) * 1.5);
   }
 
   .file\:py-2::file-selector-button {
