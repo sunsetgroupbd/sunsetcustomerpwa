@@ -26,6 +26,13 @@ function ApplyContent() {
   const [incomingLead, setIncomingLead] = useState<IncomingLeadItem | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  function selectProject(biz: Business) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('business_id', String(biz.id));
+    window.history.replaceState(null, '', url);
+    setSelectedBusiness(biz);
+  }
+
   useEffect(() => {
     if (!authLoading && !user) {
       router.push('/login');
@@ -164,7 +171,7 @@ function ApplyContent() {
                   variant="primary"
                   size="sm"
                   className="w-full"
-                  onClick={() => setSelectedBusiness(biz)}
+                  onClick={() => selectProject(biz)}
                 >
                   Select &amp; Continue
                 </Button>
@@ -184,7 +191,7 @@ function ApplyContent() {
       <ApplicationWizard
         business={selectedBusiness}
         availableBusinesses={businesses}
-        onBusinessChange={(newBiz) => setSelectedBusiness(newBiz)}
+        onBusinessChange={selectProject}
         existingApplication={existingApp}
         incomingLead={incomingLead}
         onSuccess={() => {
@@ -202,4 +209,3 @@ export default function ApplyPage() {
     </Suspense>
   );
 }
-

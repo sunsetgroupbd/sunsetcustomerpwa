@@ -649,6 +649,43 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     loadConfig();
   }, [currentBusiness.id, existingApplication]);
 
+  // Keep a tab-local checkpoint on reload, separate from an explicit server draft.
+  const checkpointKey = user && `ownership:reload:${user.id}:${business.id}:${existingApplication?.id || ''}:${incomingLead?.id || ''}`;
+  useEffect(() => {
+    if (!checkpointKey) return;
+    try {
+      const raw = sessionStorage.getItem(checkpointKey);
+      sessionStorage.removeItem(checkpointKey);
+      const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      if (!raw || navigation?.type !== 'reload') return;
+      const saved = JSON.parse(raw);
+      if (!saved.formData || !Array.isArray(saved.visitedSteps)) return;
+      setFormData(saved.formData);
+      setCurrentStep(normalizePhase1Step(saved.currentStep));
+      setVisitedSteps(new Set(saved.visitedSteps));
+      setApplicationId(saved.applicationId);
+      setReferenceNumber(saved.referenceNumber);
+      setDiscountPercent(saved.discountPercent);
+      setBookingPerEmiInput(saved.bookingPerEmiInput);
+      setIsBookingPerEmiCustom(saved.isBookingPerEmiCustom);
+      setBookingScheduleError(saved.bookingScheduleError);
+    } catch { /* Storage may be unavailable in private browsing. */ }
+  }, [checkpointKey]);
+
+  useEffect(() => {
+    if (!checkpointKey || currentStep === 9) return;
+    const checkpoint = () => {
+      try {
+        sessionStorage.setItem(checkpointKey, JSON.stringify({ formData, currentStep,
+          visitedSteps: [...visitedSteps], applicationId, referenceNumber, discountPercent,
+          bookingPerEmiInput, isBookingPerEmiCustom, bookingScheduleError }));
+      } catch { /* The project URL still survives a refresh. */ }
+    };
+    window.addEventListener('pagehide', checkpoint);
+    return () => window.removeEventListener('pagehide', checkpoint);
+  }, [checkpointKey, formData, currentStep, visitedSteps, applicationId, referenceNumber,
+    discountPercent, bookingPerEmiInput, isBookingPerEmiCustom, bookingScheduleError]);
+
   // Handler to switch division from any step/page of the form
   const handleSwitchDivision = async (newBiz: Business, preserveInfo: boolean = true) => {
     if (newBiz.id === currentBusiness.id) {
