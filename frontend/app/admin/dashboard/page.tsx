@@ -1074,9 +1074,9 @@ function AdminDashboardContent() {
           /* ---------------- EXECUTIVE OVERVIEW ---------------- */
           <div className="space-y-6">
             {/* Top Metric Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-7 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-3 sm:gap-4">
               <Card className="border-slate-200">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block truncate">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block leading-tight min-h-[2rem]">
                   Total Applications
                 </span>
                 <span className="text-2xl font-bold text-slate-900 mt-2 block">
@@ -1085,11 +1085,11 @@ function AdminDashboardContent() {
               </Card>
 
               <Card className="border-slate-200 bg-emerald-50/30">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider block truncate">
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wider block leading-tight min-h-[2rem] flex-1 min-w-0">
                     Total Customers
                   </span>
-                  <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+                  <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded shrink-0">
                     Approved
                   </span>
                 </div>
@@ -1099,7 +1099,7 @@ function AdminDashboardContent() {
               </Card>
 
               <Card className="border-slate-200">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block truncate" title="Customers who registered an account but do not have an approved application yet">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block leading-tight min-h-[2rem]" title="Customers who registered an account but do not have an approved application yet">
                   Registered Customers
                 </span>
                 <span className="text-2xl font-bold text-slate-700 mt-2 block">
@@ -1108,7 +1108,7 @@ function AdminDashboardContent() {
               </Card>
 
               <Card className="border-slate-200">
-                <span className="text-[11px] font-semibold text-blue-600 uppercase tracking-wider block truncate">
+                <span className="text-[11px] font-semibold text-blue-600 uppercase tracking-wider block leading-tight min-h-[2rem]">
                   Under Review
                 </span>
                 <span className="text-2xl font-bold text-blue-600 mt-2 block">
@@ -1117,7 +1117,7 @@ function AdminDashboardContent() {
               </Card>
 
               <Card className="border-slate-200">
-                <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider block truncate">
+                <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wider block leading-tight min-h-[2rem]">
                   Approved Apps
                 </span>
                 <span className="text-2xl font-bold text-emerald-600 mt-2 block">
@@ -1126,7 +1126,7 @@ function AdminDashboardContent() {
               </Card>
 
               <Card className="border-slate-200">
-                <span className="text-[11px] font-semibold text-amber-600 uppercase tracking-wider block truncate">
+                <span className="text-[11px] font-semibold text-amber-600 uppercase tracking-wider block leading-tight min-h-[2rem]">
                   Action Required
                 </span>
                 <span className="text-2xl font-bold text-amber-600 mt-2 block">
@@ -1135,7 +1135,7 @@ function AdminDashboardContent() {
               </Card>
 
               <Card className="border-slate-200">
-                <span className="text-[11px] font-semibold text-rose-600 uppercase tracking-wider block truncate">
+                <span className="text-[11px] font-semibold text-rose-600 uppercase tracking-wider block leading-tight min-h-[2rem]">
                   Rejected
                 </span>
                 <span className="text-2xl font-bold text-rose-600 mt-2 block">
