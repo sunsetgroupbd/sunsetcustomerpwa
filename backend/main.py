@@ -256,6 +256,15 @@ def create_app() -> FastAPI:
                 if "receipt_documents" not in pt_cols:
                     conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN receipt_documents JSON"))
                     conn.commit()
+                if "scheduled_amount" not in pt_cols:
+                    conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN scheduled_amount NUMERIC(12, 2)"))
+                    conn.commit()
+                if "carried_due" not in pt_cols:
+                    conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN carried_due NUMERIC(12, 2)"))
+                    conn.commit()
+                if "outstanding_after" not in pt_cols:
+                    conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN outstanding_after NUMERIC(12, 2)"))
+                    conn.commit()
             if engine.dialect.name == "postgresql":
                 try:
                     conn.execute(text("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'subadmin'"))

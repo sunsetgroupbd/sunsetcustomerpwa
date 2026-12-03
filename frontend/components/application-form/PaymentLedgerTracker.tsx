@@ -27,7 +27,6 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   canVerifyPayment = false,
   onPaymentUpdated,
   refreshTrigger,
-  paymentDetail,
 }) => {
   const { user } = useAuth();
   const [ledger, setLedger] = useState<PaymentLedgerSummary | null>(null);
@@ -48,12 +47,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
   const [notes, setNotes] = useState('');
 
-  // Editable Schedule Draft inside Record Payment Modal
-  const [bookingDraft, setBookingDraft] = useState<Array<{ installment_no: number; date: string; amount: number }>>([]);
-  const [installmentDraft, setInstallmentDraft] = useState<Array<{ installment_no: number; date: string; amount: number }>>([]);
-  const [selectedScheduleIdx, setSelectedScheduleIdx] = useState<number | null>(null);
-  const [scheduleModified, setScheduleModified] = useState(false);
-
+  const rows = (ledger?.schedule_breakdown || []).filter(row => row.schedule_type === category);
   // Receipt Preview Modal
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
 
@@ -80,29 +74,6 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
     }
   }, [applicationId, refreshTrigger]);
 
-  useEffect(() => {
-    if (isRecordModalOpen && paymentDetail) {
-      const bSched = Array.isArray(paymentDetail.booking_schedule) ? paymentDetail.booking_schedule : [];
-      const iSched = Array.isArray(paymentDetail.installment_schedule) ? paymentDetail.installment_schedule : [];
-      setBookingDraft(
-        bSched.map((r: any, idx: number) => ({
-          installment_no: r.installment_no || idx + 1,
-          date: r.date || '',
-          amount: Number(r.amount) || 0,
-        }))
-      );
-      setInstallmentDraft(
-        iSched.map((r: any, idx: number) => ({
-          installment_no: r.installment_no || idx + 1,
-          date: r.date || '',
-          amount: Number(r.amount) || 0,
-        }))
-      );
-      setSelectedScheduleIdx(null);
-      setScheduleModified(false);
-    }
-  }, [isRecordModalOpen, paymentDetail]);
-
   const handleRecordPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!amount || Number(amount) <= 0) {
@@ -110,22 +81,16 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
       return;
     }
 
+    if (rows.length && !rows.some(row => String(row.installment_no) === installmentNum)) {
+      setStatusMsg({ type: 'error', text: 'Select the installment being paid.' });
+      return;
+    }
     setIsSubmitting(true);
     setStatusMsg(null);
     try {
-      // If CR modified any scheduled date or amount inside the modal, update schedule & log to Admin Audit
-      if (scheduleModified) {
-        await api.applications.updatePaymentSchedule(String(applicationId), {
-          booking_installment_count: bookingDraft.length || 1,
-          booking_schedule: bookingDraft,
-          number_of_installments: installmentDraft.length,
-          installment_schedule: installmentDraft,
-        });
-      }
-
       const formData = new FormData();
       formData.append('category', category);
-      if (category === 'installment' && installmentNum) {
+      if ((category === 'installment' || category === 'booking_money') && installmentNum) {
         formData.append('installment_number', installmentNum);
       }
       formData.append('amount', amount);
@@ -515,7 +480,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                   type="button"
                   onClick={() => {
                     setCategory(c.id as any);
-                    setSelectedScheduleIdx(null);
+                    setInstallmentNum(''); setAmount('');
                   }}
                   className={`py-2.5 px-2.5 text-xs font-semibold rounded-xl border text-center transition-all active:scale-[0.98] ${
                     category === c.id
@@ -529,82 +494,26 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
             </div>
           </div>
 
-          {/* Date-Wise Editable Schedule Picker (for Booking Money & EMI / Installment) */}
-          {((category === 'booking_money' && bookingDraft.length > 0) ||
-            (category === 'installment' && installmentDraft.length > 0)) && (
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                  {category === 'booking_money' ? 'Booking EMI Schedule' : 'Installment Schedule'} (Select &amp; Edit Date/Amount)
-                </span>
-                <span className="text-[10px] text-slate-500">Click a row to pay</span>
-              </div>
-              <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
-                {(category === 'booking_money' ? bookingDraft : installmentDraft).map((row, idx) => {
-                  const isPicked = selectedScheduleIdx === idx;
-                  return (
-                    <div
-                      key={idx}
-                      onClick={() => {
-                        setSelectedScheduleIdx(idx);
-                        if (category === 'installment') {
-                          setInstallmentNum(String(row.installment_no || idx + 1));
-                        }
-                        setAmount(String(row.amount || ''));
-                        if (row.date) setPaymentDate(row.date);
-                      }}
-                      className={`flex flex-wrap sm:flex-nowrap items-center gap-2 p-2 rounded-lg border cursor-pointer transition-all ${
-                        isPicked
-                          ? 'bg-emerald-50 border-[#008751] ring-1 ring-[#008751]/30'
-                          : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <span className="font-mono font-bold text-slate-500 w-7 shrink-0">#{row.installment_no || idx + 1}</span>
-                      <input
-                        type="date"
-                        value={row.date}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => {
-                          const newDate = e.target.value;
-                          setScheduleModified(true);
-                          if (category === 'booking_money') {
-                            setBookingDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, date: newDate } : r)));
-                          } else {
-                            setInstallmentDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, date: newDate } : r)));
-                          }
-                          if (isPicked) setPaymentDate(newDate);
-                        }}
-                        className="flex-1 min-w-[120px] px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#008751]"
-                      />
-                      <input
-                        type="number"
-                        value={row.amount}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => {
-                          const newAmt = parseFloat(e.target.value) || 0;
-                          setScheduleModified(true);
-                          if (category === 'booking_money') {
-                            setBookingDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, amount: newAmt } : r)));
-                          } else {
-                            setInstallmentDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, amount: newAmt } : r)));
-                          }
-                          if (isPicked) setAmount(String(newAmt));
-                        }}
-                        className="w-24 px-2 py-1 text-xs bg-white border border-slate-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#008751]"
-                      />
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                        isPicked ? 'bg-[#008751] text-white' : 'bg-slate-100 text-slate-600'
-                      }`}>
-                        {isPicked ? 'Selected' : 'Select'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Installment # & Amount (BDT) */}
+          {rows.length > 0 ? (
+            <fieldset className="space-y-2">
+              <legend className="font-semibold">Select one installment and enter the amount received</legend>
+              {ledger?.transactions.some(tx => tx.category === category && tx.verification_status === 'verified' && !rows.some(row => row.installment_no === tx.installment_number)) && (
+                <p className="text-amber-800">An earlier verified payment is not linked to a saved installment. It is included in the overall paid total. Reconcile it with Accounts before collecting the row balances below.</p>
+              )}
+              {rows.map(row => {
+                const id = String(row.installment_no);
+                const selected = installmentNum === id;
+                return <div key={id} className="rounded border p-2 space-y-1">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label><input type="radio" name="scheduledRow" checked={selected} onChange={() => { setInstallmentNum(id); setAmount(''); }} /> #{id} · Due {row.date || '—'}</label>
+                    <span>Planned: <strong>{formatCurrency(row.planned_amount)}</strong></span>
+                    <label>Received (BDT) <input type="number" step="0.01" min="0.01" aria-label={`Amount received for installment ${id}`} className="border rounded w-28 p-1" value={selected ? amount : ''} required={selected} onFocus={() => { if (!selected) { setInstallmentNum(id); setAmount(''); } }} onChange={e => { setInstallmentNum(id); setAmount(e.target.value); }} /></label>
+                  </div>
+                  <p>Earlier unpaid: {formatCurrency(row.carried_due)} · Due through #{id}: <strong>{formatCurrency(row.due_amount)}</strong> · Received here (verified): {formatCurrency(row.verified_paid)} · Pending: {formatCurrency(row.pending_amount)}</p>
+                </div>;
+              })}
+            </fieldset>
+          ) : (
           <div className={`grid grid-cols-1 ${category === 'installment' ? 'sm:grid-cols-2' : ''} gap-3`}>
             {category === 'installment' && (
               <div>
@@ -641,6 +550,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
               </div>
             </div>
           </div>
+          )}
 
           {/* Payment Method Pills */}
           <div>

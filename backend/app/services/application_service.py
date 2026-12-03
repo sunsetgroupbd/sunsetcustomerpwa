@@ -446,6 +446,8 @@ class ApplicationService:
             else str(app.application_status)
         )
         is_draft_or_corr = status_val in ("draft", "correction_required")
+        if role_str == 'cr' and status_val == 'approved' and data.payment_detail is not None:
+            raise AuthorizationError('Approved payment terms are locked. Use Edit due dates or Record Payment.')
         can_edit = is_draft_or_corr or app.is_edit_unlocked or role_str == "admin"
 
         if not can_edit:
@@ -593,7 +595,7 @@ class ApplicationService:
     ) -> Application:
         """Allow CR or Admin to update booking/installment dates and amounts with full audit log."""
         if user.role not in (UserRole.cr, UserRole.admin, UserRole.subadmin):
-            raise ForbiddenException(detail="Only CR Officers and Administrators can edit payment schedules.")
+            raise AuthorizationError("Only CR Officers and Administrators can edit payment schedules.")
 
         app = await self.get_application(application_id, user)
         pay = self.db.query(PaymentDetail).filter(PaymentDetail.application_id == app.id).first()
@@ -602,6 +604,17 @@ class ApplicationService:
             self.db.add(pay)
 
         new_pd = _sanitize_payment_detail(data)
+        if user.role == UserRole.cr:
+            if set(new_pd) - {'booking_schedule', 'installment_schedule'}:
+                raise AuthorizationError('Only installment due dates can be changed here.')
+            for field, rows in new_pd.items():
+                original = getattr(pay, field) or []
+                if rows is None or len(rows) != len(original) or any(
+                    r['installment_no'] != old.get('installment_no', i + 1)
+                    or r['amount'] != float(old.get('amount') or 0)
+                    for i, (r, old) in enumerate(zip(rows, original))
+                ):
+                    raise AuthorizationError('Installment numbers and planned amounts are locked.')
         tracked_fields = [
             "booking_money",
             "booking_money_date",

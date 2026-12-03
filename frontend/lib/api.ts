@@ -11,6 +11,7 @@ import {
   InAppNotification,
   NotificationListResponse,
   PackagePricing,
+  PaymentAuditRecord,
   PaymentLedgerSummary,
   PaymentTransaction,
   TermsAndConditions,
@@ -507,6 +508,8 @@ export const api = {
         actual_payments?: Array<{ date: string | null; amount: number; category: string; status: string }>;
         created_at: string | null;
       }>>('/admin/payment-audit-logs'),
+    getPaymentAuditRecords: (offset = 0) =>
+      request<PaymentAuditRecord[]>(`/admin/payment-audit-records?offset=${offset}`),
     reviewEditRequest: (requestId: number | string, action: 'approve' | 'reject', adminNotes?: string) =>
       request<{ status: string; application_id: number }>(`/admin/edit-requests/${requestId}/review`, {
         method: 'POST',

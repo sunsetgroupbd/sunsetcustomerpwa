@@ -24,6 +24,18 @@ class PaymentTransactionVerifyRequest(BaseModel):
     notes: Optional[str] = None
 
 
+class PaymentScheduleRowSummary(BaseModel):
+    schedule_type: str
+    installment_no: int
+    date: Optional[str] = None
+    planned_amount: float
+    verified_paid: float = 0
+    pending_amount: float = 0
+    carried_due: float = 0
+    due_amount: float = 0
+    status: str = "pending"
+
+
 class PaymentTransactionResponse(BaseModel):
     id: int
     application_id: int
@@ -34,6 +46,9 @@ class PaymentTransactionResponse(BaseModel):
     category: str
     installment_number: Optional[int] = None
     amount: float
+    scheduled_amount: Optional[float] = None
+    carried_due: Optional[float] = None
+    outstanding_after: Optional[float] = None
     payment_method: str
     bank_name: Optional[str] = None
     branch_name: Optional[str] = None
@@ -64,3 +79,4 @@ class PaymentLedgerSummary(BaseModel):
     total_installments_count: Optional[int] = None
     cleared_installments_count: int = 0
     transactions: List[PaymentTransactionResponse] = []
+    schedule_breakdown: List[PaymentScheduleRowSummary] = []

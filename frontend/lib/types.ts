@@ -188,6 +188,9 @@ export interface PaymentTransaction {
   category: 'booking_money' | 'down_payment' | 'installment' | 'one_time_full' | 'other' | string;
   installment_number?: number | null;
   amount: number;
+  scheduled_amount?: number | null;
+  carried_due?: number | null;
+  outstanding_after?: number | null;
   payment_method: string;
   bank_name?: string | null;
   branch_name?: string | null;
@@ -205,6 +208,18 @@ export interface PaymentTransaction {
   created_at: string;
 }
 
+export interface PaymentScheduleRowSummary {
+  schedule_type: 'booking_money' | 'installment' | string;
+  installment_no: number;
+  date?: string | null;
+  planned_amount: number;
+  verified_paid: number;
+  pending_amount: number;
+  carried_due: number;
+  due_amount: number;
+  status: 'pending' | 'partial' | 'paid' | string;
+}
+
 export interface PaymentLedgerSummary {
   total_price: number;
   total_paid: number;
@@ -215,6 +230,26 @@ export interface PaymentLedgerSummary {
   total_installments_count?: number | null;
   cleared_installments_count: number;
   transactions: PaymentTransaction[];
+  schedule_breakdown?: PaymentScheduleRowSummary[];
+}
+
+export interface PaymentAuditRecord {
+  id: number;
+  application_id: number;
+  application_number: string;
+  category: string;
+  schedule_type: 'booking_money' | 'installment' | null;
+  installment_number: number | null;
+  scheduled_amount: number | null;
+  paid_amount: number;
+  carried_due: number | null;
+  outstanding_after: number | null;
+  payment_date: string | null;
+  payment_method: string;
+  status: 'pending_verification' | 'verified' | 'rejected' | string;
+  recorded_by_name: string | null;
+  verified_by_name: string | null;
+  created_at: string | null;
 }
 
 export interface ApplicationDocument {

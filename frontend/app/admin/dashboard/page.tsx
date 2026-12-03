@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
-import { Application, ApplicationEditRequest, Business, DashboardStats, User } from '@/lib/types';
+import { Application, ApplicationEditRequest, PaymentAuditRecord, Business, DashboardStats, User } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -45,7 +45,8 @@ function AdminDashboardContent() {
 
   // Edit Requests State
   const [editReqStatusFilter, setEditReqStatusFilter] = useState('');
-  const [paymentAuditLogs, setPaymentAuditLogs] = useState<any[]>([]);
+  const [paymentAuditLogs, setPaymentAuditLogs] = useState<PaymentAuditRecord[]>([]);
+  const [auditHasMore, setAuditHasMore] = useState(false);
   const [leadIntegrationConfig, setLeadIntegrationConfig] = useState<{ api_key: string } | null>(null);
   const [reviewingReq, setReviewingReq] = useState<ApplicationEditRequest | null>(null);
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
@@ -81,8 +82,9 @@ function AdminDashboardContent() {
         const config = await api.admin.getLeadIntegrationConfig();
         setLeadIntegrationConfig(config);
       } else if (isPaymentAuditTab) {
-        const logs = await api.admin.getPaymentAuditLogs().catch(() => []);
-        setPaymentAuditLogs(Array.isArray(logs) ? logs : (logs as any)?.data || []);
+        const logs = await api.admin.getPaymentAuditRecords();
+        setPaymentAuditLogs(logs);
+        setAuditHasMore(logs.length === 200);
       } else if (isEditRequestsTab) {
         const reqs = await api.admin.listEditRequests(editReqStatusFilter || undefined).catch(() => []);
         setEditRequests(Array.isArray(reqs) ? reqs : (reqs as any)?.data || []);
@@ -476,7 +478,7 @@ function AdminDashboardContent() {
     <DashboardShell
       title={
         isPaymentAuditTab
-          ? "Payment Plan Audit Logs"
+          ? "Payment Audit"
           : isLeadIntegrationsTab
           ? "External Lead Inbound Integration"
           : isEditRequestsTab
@@ -487,7 +489,7 @@ function AdminDashboardContent() {
       }
       subtitle={
         isPaymentAuditTab
-          ? "Complete audit trail of all changes to booking EMI dates, installment dates, and amounts."
+          ? "Recorded customer payments and Accounts clearance."
           : isLeadIntegrationsTab
           ? "Webhook endpoint configuration and API secret key for syncing onboarded leads from external CRM / Web Apps."
           : isEditRequestsTab
@@ -534,102 +536,28 @@ function AdminDashboardContent() {
         {/* ---------------- PAYMENT AUDIT LOGS TAB VIEW ---------------- */}
         {isPaymentAuditTab ? (
           <Card
-            title="Payment Schedule & Amount Change Audit Logs"
-            subtitle="Tracks every modification to Booking EMI dates, Installment dates, and amounts"
+            title="Payment Audit"
+            subtitle="One entry per payment. Only verified payments reduce the balance."
           >
-            {isLoading ? (
-              <div className="py-12 text-center text-xs text-slate-500">
-                <Icons.Spinner className="w-6 h-6 text-[#008751] mx-auto mb-2" />
-                Loading payment audit logs...
-              </div>
-            ) : paymentAuditLogs.length === 0 ? (
-              <div className="text-center py-12 text-xs text-slate-500">
-                No payment schedule or amount changes have been recorded yet.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
-                    <tr>
-                      <th className="py-3 px-4">Application #</th>
-                      <th className="py-3 px-4">Changed By</th>
-                      <th className="py-3 px-4">Schedule Changes (Before → After)</th>
-                      <th className="py-3 px-4">Actual Customer Paid &amp; Dates</th>
-                      <th className="py-3 px-4">Modified At</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {paymentAuditLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-slate-50/70 align-top">
-                        <td className="py-3 px-4 font-mono font-bold text-[#008751]">
-                          {log.application_id ? (
-                            <Link href={`/cr/applications/${log.application_id}`} className="hover:underline">
-                              {log.application_number}
-                            </Link>
-                          ) : (
-                            log.application_number
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-slate-900">{log.changed_by_name}</div>
-                          <span className="text-[10px] uppercase font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                            {log.changed_by_role}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 space-y-1.5 max-w-md">
-                          {(log.changes || []).map((c: any, idx: number) => {
-                            const formatVal = (val: any) => {
-                              if (Array.isArray(val)) {
-                                return val.length === 0
-                                  ? 'None'
-                                  : val
-                                      .map((item: any, i: number) => `#${item.installment_no || i + 1}: ${item.date || 'No date'} (৳${Number(item.amount || 0).toLocaleString('en-IN')})`)
-                                      .join(', ');
-                              }
-                              if (typeof val === 'object' && val !== null) return JSON.stringify(val);
-                              return String(val ?? 'Empty');
-                            };
-                            return (
-                              <div key={idx} className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] space-y-0.5">
-                                <div className="font-bold text-slate-700 capitalize">
-                                  {String(c.field || '').replace(/_/g, ' ')}
-                                </div>
-                                <div className="text-rose-600 line-through break-words">
-                                  Before: {formatVal(c.old)}
-                                </div>
-                                <div className="text-emerald-700 font-semibold break-words">
-                                  After: {formatVal(c.new)}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </td>
-                        <td className="py-3 px-4 space-y-1.5">
-                          <div className="font-bold text-slate-900">
-                            Verified Paid: <span className="text-[#008751]">৳ {(Number(log.actual_paid_amount) || 0).toLocaleString('en-IN')}</span>
-                          </div>
-                          {Array.isArray(log.actual_payments) && log.actual_payments.length > 0 ? (
-                            <div className="space-y-1 max-h-32 overflow-y-auto">
-                              {log.actual_payments.map((p: any, pIdx: number) => (
-                                <div key={pIdx} className="text-[11px] bg-emerald-50/70 border border-emerald-200/70 rounded px-2 py-0.5 flex items-center justify-between gap-2">
-                                  <span className="font-mono text-slate-600">{p.date || '-'}</span>
-                                  <span className="font-bold text-emerald-800">৳ {Number(p.amount || 0).toLocaleString('en-IN')}</span>
-                                  <span className="text-[10px] uppercase text-slate-500">{p.status === 'verified' ? 'Cleared' : 'Pending'}</span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 italic">No customer payments recorded yet</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap">
-                          {log.created_at ? new Date(log.created_at).toLocaleString() : '-'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            {isLoading ? 'Loading payments…' : !paymentAuditLogs.length ? 'No payments recorded.' : (
+              <div className="overflow-x-auto"><table className="w-full text-left text-xs">
+                <thead><tr>{['Application / payment', 'Installment', 'Planned', 'Earlier unpaid¹', 'Received', 'Due after clearance¹', 'Payment date', 'Status', 'Recorded / reviewed by'].map(col => <th className="p-2" key={col}>{col}</th>)}</tr></thead>
+                <tbody>{paymentAuditLogs.map(tx => {
+                  const money = (n: number | null) => n == null ? '—' : `৳ ${Number(n).toLocaleString('en-IN')}`;
+                  return <tr key={tx.id} className="border-t">
+                    <td className="p-2"><Link href={`/cr/applications/${tx.application_id}`}>{tx.application_number}</Link> · #{tx.id}</td>
+                    <td>{tx.category.replaceAll('_', ' ')} {tx.installment_number != null && `#${tx.installment_number}`}</td>
+                    <td>{money(tx.scheduled_amount)}</td><td>{money(tx.carried_due)}</td><td>{money(tx.paid_amount)}</td><td>{money(tx.outstanding_after)}</td>
+                    <td>{tx.payment_date}</td><td>{tx.status.replaceAll('_', ' ')}</td><td>{tx.recorded_by_name || '—'} / {tx.verified_by_name || '—'}</td>
+                  </tr>;
+                })}</tbody></table><p className="p-2 text-xs">¹ Balance through the selected installment. A dash means no snapshot is available.</p>
+                {auditHasMore && <Button variant="outline" size="sm" onClick={async () => {
+                  try {
+                    const more = await api.admin.getPaymentAuditRecords(paymentAuditLogs.length);
+                    setPaymentAuditLogs(prev => [...prev, ...more.filter(item => !prev.some(old => old.id === item.id))]);
+                    setAuditHasMore(more.length === 200);
+                  } catch { setStatusMsg({type: 'error', text: 'Could not load older payments.'}); }
+                }}>Load older payments</Button>}</div>
             )}
           </Card>
         ) : isLeadIntegrationsTab ? (

@@ -850,6 +850,82 @@ async def list_payment_audit_logs(
     return success_response(data=out)
 
 
+@router.get(
+    "/payment-audit-records",
+    status_code=status.HTTP_200_OK,
+    summary="List every recorded payment with planned / paid / carried / due amounts",
+)
+async def list_payment_audit_records(
+    limit: int = Query(200, ge=1, le=1000),
+    db: Session = Depends(get_db),
+    offset: int = 0,
+):
+    """Return one audit row per recorded payment, including the agreed planned
+    amount, the amount actually paid, the shortfall carried in from earlier
+    installments, and the outstanding balance after the payment."""
+    from app.models.payment_transaction import PaymentTransaction
+
+    txs = (
+        db.query(PaymentTransaction)
+        .order_by(PaymentTransaction.id.desc())
+        .offset(max(0, offset))
+        .limit(limit)
+        .all()
+    )
+
+    app_ids = {tx.application_id for tx in txs}
+    apps = (
+        {a.id: a for a in db.query(Application).filter(Application.id.in_(app_ids)).all()}
+        if app_ids
+        else {}
+    )
+
+    user_ids = set()
+    for tx in txs:
+        if tx.recorded_by_id:
+            user_ids.add(tx.recorded_by_id)
+        if tx.verified_by_id:
+            user_ids.add(tx.verified_by_id)
+    users = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()}
+        if user_ids
+        else {}
+    )
+
+    out = []
+    for tx in txs:
+        app = apps.get(tx.application_id)
+        cat = tx.category.value if hasattr(tx.category, "value") else str(tx.category)
+        schedule_type = (
+            "booking_money"
+            if cat == "booking_money"
+            else "installment"
+            if cat == "installment"
+            else None
+        )
+        recorded_by = users.get(tx.recorded_by_id) if tx.recorded_by_id else None
+        verified_by = users.get(tx.verified_by_id) if tx.verified_by_id else None
+        out.append({
+            "id": tx.id,
+            "application_id": tx.application_id,
+            "application_number": app.application_number if app else f"APP-{tx.application_id}",
+            "category": cat,
+            "schedule_type": schedule_type,
+            "installment_number": tx.installment_number,
+            "scheduled_amount": float(tx.scheduled_amount) if tx.scheduled_amount is not None else None,
+            "paid_amount": float(tx.amount) if tx.amount is not None else 0.0,
+            "carried_due": float(tx.carried_due) if tx.carried_due is not None else None,
+            "outstanding_after": float(tx.outstanding_after) if tx.outstanding_after is not None else None,
+            "payment_date": tx.payment_date.isoformat() if tx.payment_date else None,
+            "payment_method": tx.payment_method,
+            "status": tx.verification_status.value if hasattr(tx.verification_status, "value") else str(tx.verification_status),
+            "recorded_by_name": recorded_by.full_name if recorded_by else None,
+            "verified_by_name": verified_by.full_name if verified_by else None,
+            "created_at": tx.created_at.isoformat() if tx.created_at else None,
+        })
+    return success_response(data=out)
+
+
 # ---------------------------------------------------------------------------
 # Legacy Application Bulk Import (Excel .xlsx / CSV) & Sample Template
 # ---------------------------------------------------------------------------
@@ -892,6 +968,5 @@ async def import_legacy_applications(
         data=res,
         message=f"Import completed: {res['created']} created, {res['skipped']} skipped.",
     )
-
 
 

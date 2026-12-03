@@ -1,0 +1,71 @@
+"""Exercise the CR -> Accounts -> admin audit flow on an isolated in-memory DB."""
+import asyncio
+import unittest
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.api.v1.endpoints.admin import list_payment_audit_records
+from app.core.exceptions import AuthorizationError
+from app.db.base import Base
+from app.models.application import Application, ApplicationStatus, OwnershipDetail, PaymentDetail
+from app.models.user import User, UserRole
+from app.schemas.application import PaymentDetailCreate
+from app.schemas.payment_transaction import PaymentTransactionCreate
+from app.services.application_service import ApplicationService
+from app.services.payment_transaction_service import PaymentTransactionService
+
+
+class PaymentCarryTest(unittest.TestCase):
+    def setUp(self):
+        engine = create_engine('sqlite://')
+        self.addCleanup(engine.dispose)
+        Base.metadata.create_all(engine)
+        self.db = Session(engine, autoflush=False)
+        self.addCleanup(self.db.close)
+        self.cr = User(full_name='Test CR', role=UserRole.cr, mobile='1001')
+        self.accounts = User(full_name='Test Accounts', role=UserRole.accounts, mobile='1002')
+        self.db.add_all([self.cr, self.accounts]); self.db.flush()
+        self.rows = [dict(installment_no=i, date=f'2026-0{i}-01', amount=60000) for i in (1, 2)]
+        self.app = Application(application_number='TEST-1', customer_id=1, business_id=1,
+                               assigned_cr_id=self.cr.id, application_status=ApplicationStatus.APPROVED,
+                               ownership_detail=OwnershipDetail(total_price=240000),
+                               payment_detail=PaymentDetail(booking_schedule=self.rows, installment_schedule=self.rows, number_of_installments=2))
+        self.db.add(self.app); self.db.commit()
+        self.service = PaymentTransactionService(self.db)
+
+    def record(self, row, amount, category='installment'):
+        data = PaymentTransactionCreate(category=category, installment_number=row, amount=amount)
+        return asyncio.run(self.service.record_payment(self.app.id, data, self.cr))
+
+    def test_partial_and_final_clearance(self):
+        first = self.record(1, 40000)
+        rejected = self.record(1, 3000)
+        self.service.verify_transaction(self.app.id, rejected.id, 'reject', self.accounts)
+        ledger = self.service.get_ledger(self.app.id, self.cr)
+        self.assertEqual((ledger.total_paid, ledger.total_pending_verification), (0, 40000))
+        final = self.record(2, 80000)  # recorded while first payment still pending
+        self.service.verify_transaction(self.app.id, first.id, 'verify', self.accounts)
+        ledger = self.service.get_ledger(self.app.id, self.cr)
+        second = ledger.schedule_breakdown[-1]
+        self.assertEqual((ledger.cleared_installments_count, second.planned_amount, second.carried_due, second.due_amount), (0, 60000, 20000, 80000))
+        self.service.verify_transaction(self.app.id, final.id, 'verify', self.accounts)
+        ledger = self.service.get_ledger(self.app.id, self.cr)
+        self.assertEqual((ledger.cleared_installments_count, ledger.schedule_breakdown[-1].due_amount, ledger.total_paid), (2, 0, 120000))
+        booking = self.record(1, 15000, 'booking_money')
+        self.assertEqual(booking.installment_number, 1)
+        audit = asyncio.run(list_payment_audit_records(limit=20, db=self.db))['data']
+        self.assertEqual(len(audit), 4)
+        indexed = {r['id']: r for r in audit}
+        self.assertEqual((indexed[final.id]['carried_due'], indexed[final.id]['outstanding_after']), (20000, 0))
+        self.assertIsNone(indexed[rejected.id]['outstanding_after'])
+        self.assertIsNone(indexed[booking.id]['outstanding_after'])
+
+    def test_due_date_only(self):
+        svc = ApplicationService(self.db)
+        rows = [dict(self.rows[0], date='2026-03-05'), self.rows[1]]
+        asyncio.run(svc.update_payment_schedule(self.app.id, PaymentDetailCreate(booking_schedule=rows), self.cr))
+        self.assertEqual(self.app.payment_detail.booking_schedule[0]['date'], '2026-03-05')
+        rows[0] = dict(rows[0], amount=40000)
+        with self.assertRaises(AuthorizationError):
+            asyncio.run(svc.update_payment_schedule(self.app.id, PaymentDetailCreate(booking_schedule=rows), self.cr))

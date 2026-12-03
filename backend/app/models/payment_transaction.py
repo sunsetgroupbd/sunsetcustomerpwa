@@ -61,6 +61,14 @@ class PaymentTransaction(Base):
     )
     installment_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     amount: Mapped[Numeric] = mapped_column(Numeric(12, 2), nullable=False)  # type: ignore[type-arg]
+
+    # Schedule snapshot captured when the payment is recorded. The planned
+    # amount of the agreed row stays fixed; carried_due is the shortfall rolled
+    # forward from earlier rows, and outstanding_after is what remains on this
+    # row after this payment.
+    scheduled_amount: Mapped[Numeric | None] = mapped_column(Numeric(12, 2), nullable=True)  # type: ignore[type-arg]
+    carried_due: Mapped[Numeric | None] = mapped_column(Numeric(12, 2), nullable=True)  # type: ignore[type-arg]
+    outstanding_after: Mapped[Numeric | None] = mapped_column(Numeric(12, 2), nullable=True)  # type: ignore[type-arg]
     payment_method: Mapped[str] = mapped_column(String(50), nullable=False, default="bank_transfer")
     
     # Banking / Reference Details

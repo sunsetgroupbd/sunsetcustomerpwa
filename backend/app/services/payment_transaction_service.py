@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from typing import Any, List, Optional, Tuple
 from fastapi import UploadFile
 from sqlalchemy import desc
@@ -25,6 +26,7 @@ from app.models.payment_transaction import (
 from app.models.user import User, UserRole
 from app.schemas.payment_transaction import (
     PaymentLedgerSummary,
+    PaymentScheduleRowSummary,
     PaymentTransactionCreate,
     PaymentTransactionResponse,
 )
@@ -71,6 +73,9 @@ class PaymentTransactionService:
             category=tx.category.value if hasattr(tx.category, "value") else str(tx.category),
             installment_number=tx.installment_number,
             amount=float(tx.amount) if tx.amount is not None else 0.0,
+            scheduled_amount=float(tx.scheduled_amount) if tx.scheduled_amount is not None else None,
+            carried_due=float(tx.carried_due) if tx.carried_due is not None else None,
+            outstanding_after=float(tx.outstanding_after) if tx.outstanding_after is not None else None,
             payment_method=tx.payment_method,
             bank_name=tx.bank_name,
             branch_name=tx.branch_name,
@@ -87,6 +92,156 @@ class PaymentTransactionService:
             notes=tx.notes,
             created_at=tx.created_at,
         )
+
+    # ------------------------------------------------------------------
+    # Schedule helpers (planned amount, carried shortfall, remaining due)
+    # ------------------------------------------------------------------
+    def _normalized_schedule_rows(self, rows: Optional[list]) -> List[dict]:
+        """Return a clean, ordered list of schedule rows for calculations."""
+        normalized: List[dict] = []
+        for idx, row in enumerate(rows or []):
+            if not isinstance(row, dict):
+                continue
+            try:
+                no = int(row.get("installment_no") or idx + 1)
+            except (TypeError, ValueError):
+                no = idx + 1
+            try:
+                amount = float(row.get("amount") or 0)
+            except (TypeError, ValueError):
+                amount = 0.0
+            normalized.append({
+                "installment_no": no,
+                "date": row.get("date"),
+                "amount": amount,
+            })
+        return sorted(normalized, key=lambda row: row['installment_no'])
+
+    def _schedule_rows_for_category(
+        self, app: Application, category: PaymentCategory
+    ) -> List[dict]:
+        pd = app.payment_detail
+        if not pd:
+            return []
+        if category == PaymentCategory.BOOKING_MONEY:
+            return self._normalized_schedule_rows(pd.booking_schedule)
+        if category == PaymentCategory.INSTALLMENT:
+            return self._normalized_schedule_rows(pd.installment_schedule)
+        return []
+
+    def _verified_paid_by_installment(
+        self, application_id: int, category: PaymentCategory
+    ) -> dict[int, Decimal]:
+        txs = (
+            self.db.query(PaymentTransaction)
+            .filter(
+                PaymentTransaction.application_id == application_id,
+                PaymentTransaction.category == category,
+                PaymentTransaction.verification_status == PaymentTransactionStatus.VERIFIED,
+            )
+            .all()
+        )
+        paid: dict[int, Decimal] = {}
+        for t in txs:
+            if t.installment_number is None:
+                continue
+            paid[t.installment_number] = paid.get(t.installment_number, Decimal(0)) + t.amount
+        return paid
+
+    def _schedule_payment_context(
+        self,
+        app: Application,
+        category: PaymentCategory,
+        installment_number: Optional[int],
+        payable_amount: float,
+    ) -> dict[str, float]:
+        """Compute the planned amount, carried shortfall, and remaining due
+        for a payment being recorded against a schedule row."""
+        rows = self._schedule_rows_for_category(app, category)
+        if not rows:
+            return {}
+
+        idx = next(
+            (i for i, row in enumerate(rows) if row["installment_no"] == installment_number),
+            None,
+        )
+        if idx is None:
+            raise ValidationException(detail="Choose an existing installment from this schedule.")
+
+        paid_map = self._verified_paid_by_installment(app.id, category)
+        # Apply cleared money to the oldest unpaid row in the same schedule.
+        credit = sum(Decimal(str(paid_map.get(r['installment_no'], 0))) for r in rows)
+        before = sum(Decimal(str(r['amount'])) for r in rows[:idx]) - credit
+        planned = rows[idx]["amount"]
+        return {
+            "scheduled_amount": planned,
+            "carried_due": float(max(0, before)),
+            "outstanding_after": float(max(0, before + Decimal(str(planned)) - Decimal(str(payable_amount)))),
+        }
+
+    def _build_schedule_breakdown(
+        self, app: Application, txs: List[PaymentTransaction]
+    ) -> List[PaymentScheduleRowSummary]:
+        """Live planned vs paid vs carried-forward status for every row."""
+        if not app.payment_detail:
+            return []
+
+        specs = [
+            ("booking_money", PaymentCategory.BOOKING_MONEY, app.payment_detail.booking_schedule),
+            ("installment", PaymentCategory.INSTALLMENT, app.payment_detail.installment_schedule),
+        ]
+        breakdown: List[PaymentScheduleRowSummary] = []
+
+        for schedule_type, category, raw_rows in specs:
+            rows = self._normalized_schedule_rows(raw_rows)
+            if not rows:
+                continue
+
+            paid_map: dict[int, Decimal] = {}
+            pending_map: dict[int, Decimal] = {}
+            for t in txs:
+                if t.category != category or t.installment_number is None:
+                    continue
+                amt = t.amount
+                if t.verification_status == PaymentTransactionStatus.VERIFIED:
+                    paid_map[t.installment_number] = paid_map.get(t.installment_number, Decimal(0)) + amt
+                elif t.verification_status == PaymentTransactionStatus.PENDING_VERIFICATION:
+                    pending_map[t.installment_number] = pending_map.get(t.installment_number, Decimal(0)) + amt
+
+            carry = -sum(Decimal(str(paid_map.get(r['installment_no'], 0))) for r in rows)
+            for row in rows:
+                no = row["installment_no"]
+                planned = row["amount"]
+                verified_paid = paid_map.get(no, 0.0)
+                pending = pending_map.get(no, 0.0)
+                due_before = Decimal(str(planned)) + carry
+                due_after = max(0, due_before)
+
+                if due_after <= 0:
+                    status = "paid"
+                elif carry < 0:
+                    status = "partial"
+                else:
+                    status = "pending"
+
+                breakdown.append(
+                    PaymentScheduleRowSummary(
+                        schedule_type=schedule_type,
+                        installment_no=no,
+                        date=str(row["date"]) if row.get("date") else None,
+                        planned_amount=round(planned, 2),
+                        verified_paid=round(verified_paid, 2),
+                        pending_amount=round(pending, 2),
+                        carried_due=round(max(0.0, carry), 2),
+                        due_amount=round(due_after, 2),
+                        status=status,
+                    )
+                )
+                # A shortfall rolls forward; an overpayment becomes a credit
+                # that reduces the next row's due.
+                carry = due_before
+
+        return breakdown
 
     async def record_payment(
         self,
@@ -138,12 +293,25 @@ class PaymentTransactionService:
                 category_enum = c
                 break
 
+        # Link the payment to its agreed schedule row. Booking-money EMI rows
+        # are tracked the same way as regular installment rows.
+        schedule_categories = (PaymentCategory.BOOKING_MONEY, PaymentCategory.INSTALLMENT)
+        linked_installment_no = (
+            data.installment_number if category_enum in schedule_categories else None
+        )
+        schedule_context = self._schedule_payment_context(
+            app, category_enum, linked_installment_no, float(data.amount)
+        )
+
         tx = PaymentTransaction(
             application_id=application_id,
             recorded_by_id=user.id,
             category=category_enum,
-            installment_number=data.installment_number if category_enum == PaymentCategory.INSTALLMENT else None,
+            installment_number=linked_installment_no,
             amount=data.amount,
+            scheduled_amount=schedule_context.get("scheduled_amount"),
+            carried_due=schedule_context.get("carried_due"),
+            outstanding_after=None,  # Populated on clearance, never on submission.
             payment_method=data.payment_method or "bank_transfer",
             bank_name=data.bank_name.strip() if data.bank_name else None,
             branch_name=data.branch_name.strip() if data.branch_name else None,
@@ -218,16 +386,24 @@ class PaymentTransactionService:
 
         total_paid = 0.0
         total_pending = 0.0
-        cleared_installments = 0
 
         for t in txs:
             amt = float(t.amount) if t.amount else 0.0
             if t.verification_status == PaymentTransactionStatus.VERIFIED:
                 total_paid += amt
-                if t.category == PaymentCategory.INSTALLMENT:
-                    cleared_installments += 1
             elif t.verification_status == PaymentTransactionStatus.PENDING_VERIFICATION:
                 total_pending += amt
+
+        schedule_breakdown = self._build_schedule_breakdown(app, txs)
+        # Only fully cleared regular installment rows count as cleared EMIs;
+        # a partial payment no longer marks an installment complete.
+        cleared_installments = sum(
+            1
+            for row in schedule_breakdown
+            if row.schedule_type == "installment"
+            and row.status == "paid"
+            and (row.planned_amount + row.carried_due) > 0
+        )
 
         total_due = max(0.0, total_price - total_paid)
         pct = round((total_paid / total_price * 100), 1) if total_price > 0 else 0.0
@@ -248,6 +424,7 @@ class PaymentTransactionService:
             total_installments_count=total_installments,
             cleared_installments_count=cleared_installments,
             transactions=[self._to_response(t) for t in txs],
+            schedule_breakdown=schedule_breakdown,
         )
 
     def verify_transaction(
@@ -267,6 +444,7 @@ class PaymentTransactionService:
         if role_str not in ("accounts", "admin", "subadmin"):
             raise ForbiddenException(detail="Only Accounts department or Admin can verify payments.")
 
+        app = self.db.query(Application).filter(Application.id == application_id).with_for_update().first()
         tx = (
             self.db.query(PaymentTransaction)
             .filter(
@@ -278,10 +456,15 @@ class PaymentTransactionService:
         if not tx:
             raise NotFoundException(resource="PaymentTransaction", detail=f"Payment transaction {transaction_id} not found.")
 
-        app = self.db.query(Application).filter(Application.id == application_id).first()
+        if tx.verification_status != PaymentTransactionStatus.PENDING_VERIFICATION:
+            raise ValidationException(detail="This payment has already been reviewed.")
         action_clean = action.strip().lower()
 
         if action_clean == "verify":
+            if tx.scheduled_amount is not None:
+                snapshot = self._schedule_payment_context(app, tx.category, tx.installment_number, float(tx.amount))
+                tx.carried_due = snapshot.get('carried_due')
+                tx.outstanding_after = snapshot.get('outstanding_after')
             tx.verification_status = PaymentTransactionStatus.VERIFIED
             tx.accounts_verified_at = datetime.now(timezone.utc)
             tx.verified_by_id = user.id
@@ -297,6 +480,7 @@ class PaymentTransactionService:
 
             # Recalculate totals
             total_price = float(app.ownership_detail.total_price) if (app.ownership_detail and app.ownership_detail.total_price) else 0.0
+            self.db.flush()
             all_verified = (
                 self.db.query(PaymentTransaction)
                 .filter(
@@ -305,7 +489,7 @@ class PaymentTransactionService:
                 )
                 .all()
             )
-            current_total_paid = sum(float(t.amount) for t in all_verified) + float(tx.amount)
+            current_total_paid = sum(t.amount for t in all_verified)
 
             # Auto-update application payment status
             if total_price > 0 and current_total_paid >= total_price:
@@ -315,7 +499,7 @@ class PaymentTransactionService:
 
             # Auto-update dues in payment detail
             if app.payment_detail:
-                app.payment_detail.dues_amount = max(0.0, total_price - current_total_paid)
+                app.payment_detail.dues_amount = max(0, Decimal(str(total_price)) - current_total_paid)
 
             # Log Remark
             msg = f"Accounts verified payment of ৳ {float(tx.amount):,.2f} ({tx.category.value}). Clearance granted."
