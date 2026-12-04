@@ -30,6 +30,12 @@ function ApplyContent() {
     const url = new URL(window.location.href);
     url.searchParams.set('business_id', String(biz.id));
     window.history.replaceState(null, '', url);
+    // Remember the project per user so a later lead activation can skip the picker.
+    try {
+      if (user?.id) localStorage.setItem(`sunset:last-business:${user.id}`, String(biz.id));
+    } catch {
+      /* Storage may be unavailable in private browsing. */
+    }
     setSelectedBusiness(biz);
   }
 
@@ -76,10 +82,22 @@ function ApplyContent() {
               setSelectedBusiness(bizList[0]);
             }
           }
-        } else if (businessIdParam) {
-          const matchedBiz = bizList.find(
-            (b) => String(b.id) === String(businessIdParam) || b.code === businessIdParam
-          );
+        } else {
+          // Explicit URL wins; otherwise reuse the project last picked for lead activation.
+          let preferredId = businessIdParam;
+          if (!preferredId && leadIdParam) {
+            try {
+              const storageKey = user?.id ? `sunset:last-business:${user.id}` : null;
+              preferredId = storageKey ? localStorage.getItem(storageKey) : null;
+            } catch {
+              /* Storage may be unavailable in private browsing. */
+            }
+          }
+          const matchedBiz = preferredId
+            ? bizList.find(
+                (b) => String(b.id) === String(preferredId) || b.code === preferredId
+              )
+            : null;
           if (matchedBiz) setSelectedBusiness(matchedBiz);
         }
       } catch (err) {
