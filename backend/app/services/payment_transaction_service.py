@@ -114,6 +114,7 @@ class PaymentTransactionService:
                 "installment_no": no,
                 "date": row.get("date"),
                 "amount": amount,
+                "row_type": "rest_due" if str(row.get("row_type") or "").strip().lower() == "rest_due" else "installment",
             })
         return sorted(normalized, key=lambda row: row['installment_no'])
 
@@ -229,6 +230,8 @@ class PaymentTransactionService:
                         schedule_type=schedule_type,
                         installment_no=no,
                         date=str(row["date"]) if row.get("date") else None,
+                        row_type=row.get("row_type") or "installment",
+                        is_rest_due=row.get("row_type") == "rest_due",
                         planned_amount=round(planned, 2),
                         verified_paid=round(verified_paid, 2),
                         pending_amount=round(pending, 2),
@@ -401,6 +404,7 @@ class PaymentTransactionService:
             1
             for row in schedule_breakdown
             if row.schedule_type == "installment"
+            and not row.is_rest_due
             and row.status == "paid"
             and (row.planned_amount + row.carried_due) > 0
         )

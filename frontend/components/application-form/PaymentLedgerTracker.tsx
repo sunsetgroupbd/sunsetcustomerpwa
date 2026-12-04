@@ -48,6 +48,24 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   const [notes, setNotes] = useState('');
 
   const rows = (ledger?.schedule_breakdown || []).filter(row => row.schedule_type === category);
+  const restDueRowKeys = new Set(
+    (ledger?.schedule_breakdown || [])
+      .filter(row => row.is_rest_due || row.row_type === 'rest_due')
+      .map(row => `${row.schedule_type}:${row.installment_no}`)
+  );
+  const txIsRestDue = (tx: PaymentTransaction) => {
+    const scheduleType =
+      tx.category === 'booking_money'
+        ? 'booking_money'
+        : tx.category === 'installment'
+        ? 'installment'
+        : null;
+    return (
+      scheduleType !== null &&
+      tx.installment_number != null &&
+      restDueRowKeys.has(`${scheduleType}:${tx.installment_number}`)
+    );
+  };
   // Receipt Preview Modal
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
 
@@ -350,7 +368,11 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                       </span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
                         {tx.category.replace('_', ' ')}
-                        {tx.installment_number ? ` #${tx.installment_number}` : ''}
+                        {txIsRestDue(tx)
+                          ? ' · Rest Due'
+                          : tx.installment_number
+                          ? ` #${tx.installment_number}`
+                          : ''}
                       </span>
                       <span className="text-[10px] text-slate-500 font-medium capitalize">
                         • {tx.payment_method.replace('_', ' ')}
@@ -503,14 +525,68 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
               {rows.map(row => {
                 const id = String(row.installment_no);
                 const selected = installmentNum === id;
-                return <div key={id} className="rounded border p-2 space-y-1">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label><input type="radio" name="scheduledRow" checked={selected} onChange={() => { setInstallmentNum(id); setAmount(''); }} /> #{id} · Due {row.date || '—'}</label>
-                    <span>Planned: <strong>{formatCurrency(row.planned_amount)}</strong></span>
-                    <label>Received (BDT) <input type="number" step="0.01" min="0.01" aria-label={`Amount received for installment ${id}`} className="border rounded w-28 p-1" value={selected ? amount : ''} required={selected} onFocus={() => { if (!selected) { setInstallmentNum(id); setAmount(''); } }} onChange={e => { setInstallmentNum(id); setAmount(e.target.value); }} /></label>
+                const isRestDue = row.is_rest_due || row.row_type === 'rest_due';
+                return (
+                  <div
+                    key={id}
+                    className={`rounded-xl border p-2.5 space-y-1.5 ${
+                      isRestDue
+                        ? 'border-amber-300 bg-amber-50/60'
+                        : 'border-slate-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="font-semibold text-slate-800">
+                        <input
+                          type="radio"
+                          name="scheduledRow"
+                          checked={selected}
+                          onChange={() => { setInstallmentNum(id); setAmount(''); }}
+                        />{' '}
+                        {isRestDue ? (
+                          <span className="text-amber-900">
+                            Rest Due (after last EMI) · Due {row.date || '—'}
+                          </span>
+                        ) : (
+                          <span>#{id} · Due {row.date || '—'}</span>
+                        )}
+                      </label>
+                      <span>
+                        Planned: <strong>{formatCurrency(row.planned_amount)}</strong>
+                      </span>
+                      <span className="text-slate-700">
+                        Remaining: <strong className="text-rose-700">{formatCurrency(row.due_amount)}</strong>
+                      </span>
+                      <label className="flex items-center gap-1">
+                        Received (BDT)
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          aria-label={`Amount received for ${isRestDue ? 'rest due' : `installment ${id}`}`}
+                          className="border rounded w-28 p-1"
+                          value={selected ? amount : ''}
+                          required={selected}
+                          onFocus={() => { if (!selected) { setInstallmentNum(id); setAmount(''); } }}
+                          onChange={e => { setInstallmentNum(id); setAmount(e.target.value); }}
+                        />
+                      </label>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Earlier unpaid: {formatCurrency(row.carried_due)} · Due through{' '}
+                      {isRestDue ? 'Rest Due' : `#${id}`}:{' '}
+                      <strong>{formatCurrency(row.due_amount)}</strong> · Received here
+                      (verified): {formatCurrency(row.verified_paid)} · Pending:{' '}
+                      {formatCurrency(row.pending_amount)}
+                      {isRestDue && (
+                        <span className="block text-amber-800 mt-0.5">
+                          Any amount left after the last installment flows here. You can
+                          record partial payments against this row multiple times.
+                        </span>
+                      )}
+                    </p>
                   </div>
-                  <p>Earlier unpaid: {formatCurrency(row.carried_due)} · Due through #{id}: <strong>{formatCurrency(row.due_amount)}</strong> · Received here (verified): {formatCurrency(row.verified_paid)} · Pending: {formatCurrency(row.pending_amount)}</p>
-                </div>;
+                );
               })}
             </fieldset>
           ) : (

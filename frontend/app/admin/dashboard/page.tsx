@@ -546,7 +546,14 @@ function AdminDashboardContent() {
                   const money = (n: number | null) => n == null ? '—' : `৳ ${Number(n).toLocaleString('en-IN')}`;
                   return <tr key={tx.id} className="border-t">
                     <td className="p-2"><Link href={`/cr/applications/${tx.application_id}`}>{tx.application_number}</Link> · #{tx.id}</td>
-                    <td>{tx.category.replaceAll('_', ' ')} {tx.installment_number != null && `#${tx.installment_number}`}</td>
+                    <td>
+                      {tx.category.replaceAll('_', ' ')}{' '}
+                      {tx.is_rest_due || tx.row_type === 'rest_due'
+                        ? '· Rest Due'
+                        : tx.installment_number != null
+                        ? `#${tx.installment_number}`
+                        : ''}
+                    </td>
                     <td>{money(tx.scheduled_amount)}</td><td>{money(tx.carried_due)}</td><td>{money(tx.paid_amount)}</td><td>{money(tx.outstanding_after)}</td>
                     <td>{tx.payment_date}</td><td>{tx.status.replaceAll('_', ' ')}</td><td>{tx.recorded_by_name || '—'} / {tx.verified_by_name || '—'}</td>
                   </tr>;

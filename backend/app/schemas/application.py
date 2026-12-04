@@ -8,7 +8,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr, field_validator, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, computed_field, model_validator
 
 
 def parse_optional_date(v: Any) -> date | None:
@@ -189,6 +189,10 @@ class PaymentScheduleItem(BaseModel):
     installment_no: int
     date: str | None = None
     amount: float = 0
+    row_type: str | None = Field(
+        default=None,
+        description="'installment' (default) or 'rest_due'",
+    )
 
     model_config = ConfigDict(extra="ignore")
 

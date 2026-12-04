@@ -75,6 +75,7 @@ export default function CrApplicationDetailPage({
       installment_no: number;
       date: string;
       amount: number;
+      row_type?: 'installment' | 'rest_due';
       recordPayment?: boolean;
       paymentMethod?: 'mfs' | 'bank_transfer' | 'pos' | 'bangla_qr';
       trxRef?: string;
@@ -86,6 +87,7 @@ export default function CrApplicationDetailPage({
       installment_no: number;
       date: string;
       amount: number;
+      row_type?: 'installment' | 'rest_due';
       recordPayment?: boolean;
       paymentMethod?: 'mfs' | 'bank_transfer' | 'pos' | 'bangla_qr';
       trxRef?: string;
@@ -1029,12 +1031,17 @@ export default function CrApplicationDetailPage({
                         Booking EMI Schedule
                       </span>
                       <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
-                        {(application.payment_detail as any).booking_schedule.map((item: any, idx: number) => (
-                          <div key={idx} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 text-[11px]">
-                            <span className="font-mono text-slate-600">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
-                            <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
-                          </div>
-                        ))}
+                        {(application.payment_detail as any).booking_schedule.map((item: any, idx: number) => {
+                          const isRestDue = item.row_type === 'rest_due';
+                          return (
+                            <div key={idx} className={`flex justify-between items-center px-2.5 py-1.5 rounded-lg border text-[11px] ${isRestDue ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-100'}`}>
+                              <span className={`font-mono ${isRestDue ? 'text-amber-900 font-semibold' : 'text-slate-600'}`}>
+                                {isRestDue ? 'Rest Due · ' : `#${item.installment_no || idx + 1} · `}{item.date || 'No date'}
+                              </span>
+                              <span className={`font-bold ${isRestDue ? 'text-amber-900' : 'text-slate-800'}`}>৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -1044,15 +1051,20 @@ export default function CrApplicationDetailPage({
                   (application.payment_detail as any).installment_schedule.length > 0 && (
                     <div className="pt-2 space-y-1.5">
                       <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider block">
-                        Installment Schedule ({(application.payment_detail as any).installment_schedule.length})
+                        Installment Schedule ({((application.payment_detail as any).installment_schedule || []).filter((r: any) => r.row_type !== 'rest_due').length})
                       </span>
                       <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
-                        {(application.payment_detail as any).installment_schedule.map((item: any, idx: number) => (
-                          <div key={idx} className="flex justify-between items-center bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100 text-[11px]">
-                            <span className="font-mono text-slate-600">#{item.installment_no || idx + 1} · {item.date || 'No date'}</span>
-                            <span className="font-bold text-slate-800">৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
-                          </div>
-                        ))}
+                        {(application.payment_detail as any).installment_schedule.map((item: any, idx: number) => {
+                          const isRestDue = item.row_type === 'rest_due';
+                          return (
+                            <div key={idx} className={`flex justify-between items-center px-2.5 py-1.5 rounded-lg border text-[11px] ${isRestDue ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-100'}`}>
+                              <span className={`font-mono ${isRestDue ? 'text-amber-900 font-semibold' : 'text-slate-600'}`}>
+                                {isRestDue ? 'Rest Due · ' : `#${item.installment_no || idx + 1} · `}{item.date || 'No date'}
+                              </span>
+                              <span className={`font-bold ${isRestDue ? 'text-amber-900' : 'text-slate-800'}`}>৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -1402,9 +1414,9 @@ export default function CrApplicationDetailPage({
           {([{title: 'Booking EMIs', rows: bookingScheduleDraft, update: setBookingScheduleDraft}, {title: 'Regular installments', rows: installmentScheduleDraft, update: setInstallmentScheduleDraft}]).map(group => (
             <fieldset key={group.title} className="space-y-2"><legend className="font-bold">{group.title}</legend>
               {!group.rows.length && <p>No saved schedule rows.</p>}
-              {group.rows.map((row, i) => <label key={row.installment_no} className="flex gap-3 items-center">
-                #{row.installment_no} · Planned ৳ {Number(row.amount).toLocaleString('en-IN')}
-                <input type="date" aria-label={`${group.title} ${row.installment_no} due date`} className="border rounded p-1" value={row.date || ''} onChange={e => { const date = e.target.value; group.update(prev => prev.map((r, j) => j === i ? {...r, date} : r)); }} />
+              {group.rows.map((row, i) => <label key={row.installment_no} className={`flex gap-3 items-center ${row.row_type === 'rest_due' ? 'text-amber-900 font-semibold' : ''}`}>
+                {row.row_type === 'rest_due' ? 'Rest Due' : `#${row.installment_no}`} · Planned ৳ {Number(row.amount).toLocaleString('en-IN')}
+                <input type="date" aria-label={`${group.title} ${row.row_type === 'rest_due' ? 'rest due' : row.installment_no} due date`} className="border rounded p-1" value={row.date || ''} onChange={e => { const date = e.target.value; group.update(prev => prev.map((r, j) => j === i ? {...r, date} : r)); }} />
               </label>)}
             </fieldset>
           ))}

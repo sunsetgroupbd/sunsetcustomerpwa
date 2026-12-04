@@ -69,3 +69,42 @@ class PaymentCarryTest(unittest.TestCase):
         rows[0] = dict(rows[0], amount=40000)
         with self.assertRaises(AuthorizationError):
             asyncio.run(svc.update_payment_schedule(self.app.id, PaymentDetailCreate(booking_schedule=rows), self.cr))
+
+    def test_rest_due_row_partial_payments(self):
+        rest_rows = [
+            *self.rows,
+            dict(installment_no=3, date='2026-04-01', amount=20000, row_type='rest_due'),
+        ]
+        self.app.payment_detail.installment_schedule = rest_rows
+        self.app.payment_detail.number_of_installments = 2
+        self.db.commit()
+
+        first = self.record(1, 60000)
+        second = self.record(2, 60000)
+        self.service.verify_transaction(self.app.id, first.id, 'verify', self.accounts)
+        self.service.verify_transaction(self.app.id, second.id, 'verify', self.accounts)
+
+        ledger = self.service.get_ledger(self.app.id, self.cr)
+        rest_row = ledger.schedule_breakdown[-1]
+        self.assertTrue(rest_row.is_rest_due)
+        self.assertEqual(rest_row.row_type, 'rest_due')
+        self.assertEqual((rest_row.planned_amount, rest_row.due_amount), (20000, 20000))
+        # The Rest Due row must not be counted as a cleared EMI.
+        self.assertEqual(ledger.cleared_installments_count, 2)
+
+        partial1 = self.record(3, 5000)
+        self.service.verify_transaction(self.app.id, partial1.id, 'verify', self.accounts)
+        partial2 = self.record(3, 15000)
+        self.service.verify_transaction(self.app.id, partial2.id, 'verify', self.accounts)
+
+        ledger = self.service.get_ledger(self.app.id, self.cr)
+        rest_row = ledger.schedule_breakdown[-1]
+        self.assertEqual((rest_row.verified_paid, rest_row.due_amount), (20000, 0))
+        self.assertEqual(ledger.cleared_installments_count, 2)
+
+        audit = asyncio.run(list_payment_audit_records(limit=20, db=self.db))['data']
+        indexed = {r['id']: r for r in audit}
+        self.assertTrue(indexed[partial1.id]['is_rest_due'])
+        self.assertTrue(indexed[partial2.id]['is_rest_due'])
+        self.assertEqual(indexed[partial1.id]['row_type'], 'rest_due')
+        self.assertFalse(indexed[first.id]['is_rest_due'])

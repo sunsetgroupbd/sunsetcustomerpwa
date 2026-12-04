@@ -51,6 +51,7 @@ export interface ReceiptData {
       installment_no: number;
       date: string;
       amount: number;
+      row_type?: 'installment' | 'rest_due';
     }> | null;
     installment_type?: string | null;
     number_of_installments?: number | null;
@@ -60,6 +61,7 @@ export interface ReceiptData {
       installment_no: number;
       date: string;
       amount: number;
+      row_type?: 'installment' | 'rest_due';
     }> | null;
     dues_amount?: number | null;
   };
@@ -164,7 +166,14 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
   const bookingTotal = Number(pay.booking_money) || Number(pay.token_money) || 0;
   const bookingRemaining = Math.max(0, bookingTotal - tokenMoney);
   const bookingCount = Number(pay.booking_installment_count) || 1;
-  const bookingSchedule = Array.isArray(pay.booking_schedule) ? pay.booking_schedule : [];
+  const bookingScheduleAll = Array.isArray(pay.booking_schedule) ? pay.booking_schedule : [];
+  const bookingRestDueRow = bookingScheduleAll.find(
+    (row) => row.row_type === 'rest_due'
+  );
+  const bookingRestDueAmount = Number(bookingRestDueRow?.amount) || 0;
+  const bookingSchedule = bookingScheduleAll.filter(
+    (row) => row.row_type !== 'rest_due'
+  );
   const bookingFirstEmi = Number(bookingSchedule[0]?.amount) || 0;
   const bookingLastEmi =
     Number(bookingSchedule[bookingSchedule.length - 1]?.amount) || bookingFirstEmi;
@@ -178,9 +187,16 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
       (row: { amount?: number }) =>
         Math.round(Number(row.amount) || 0) !== Math.round(bookingFirstEmi)
     );
-  const installmentSchedule = Array.isArray(pay.installment_schedule)
+  const installmentScheduleAll = Array.isArray(pay.installment_schedule)
     ? pay.installment_schedule
     : [];
+  const installmentRestDueRow = installmentScheduleAll.find(
+    (row) => row.row_type === 'rest_due'
+  );
+  const installmentRestDueAmount = Number(installmentRestDueRow?.amount) || 0;
+  const installmentSchedule = installmentScheduleAll.filter(
+    (row) => row.row_type !== 'rest_due'
+  );
   const installmentFirstEmi = Number(installmentSchedule[0]?.amount) || 0;
   const installmentLastEmi =
     Number(installmentSchedule[installmentSchedule.length - 1]?.amount) ||
@@ -533,9 +549,15 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
                   ${bookingRemaining > 0 
                     ? `Booking Due: ৳ ${bookingRemaining.toLocaleString('en-IN')}${
                         bookingCount > 1
-                          ? bookingEmiVaries
-                            ? ` (${bookingCount} EMIs, last ৳ ${bookingLastEmi.toLocaleString('en-IN')})`
-                            : ` (${bookingCount} EMIs @ ৳ ${bookingEmi.toLocaleString('en-IN')})`
+                          ? ` (${
+                              bookingEmiVaries
+                                ? `${bookingCount} EMIs, last ৳ ${bookingLastEmi.toLocaleString('en-IN')}`
+                                : `${bookingCount} EMIs @ ৳ ${bookingEmi.toLocaleString('en-IN')}`
+                            }${
+                              bookingRestDueAmount > 0
+                                ? `, incl. Rest Due ৳ ${bookingRestDueAmount.toLocaleString('en-IN')}`
+                                : ''
+                            })`
                           : ''
                       }` 
                     : (bookingTotal > 0 ? 'Full Booking Cleared' : 'Pending')}
@@ -549,6 +571,10 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
                         installmentEmiVaries
                           ? `${pay.number_of_installments} EMIs, last ৳ ${installmentLastEmi.toLocaleString('en-IN')}`
                           : `${pay.number_of_installments} &times; ৳ ${installmentEmi.toLocaleString('en-IN')}`
+                      }${
+                        installmentRestDueAmount > 0
+                          ? ` + Rest Due ৳ ${installmentRestDueAmount.toLocaleString('en-IN')}`
+                          : ''
                       } (${pay.installment_type || 'Monthly'})${pay.installment_start_date ? `<br><small style="color:#0f172a; font-weight:600;">(Starts: ${pay.installment_start_date})</small>` : ''}`
                     : 'Lump Sum Payment'
                 }
@@ -961,7 +987,17 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
                     <span className="text-[8px] text-slate-800 font-semibold block">
                       {tokenMoney > 0 ? `Token: ৳ ${tokenMoney.toLocaleString('en-IN')} · ` : ''}
                       {bookingRemaining > 0
-                        ? `Due: ৳ ${bookingRemaining.toLocaleString('en-IN')}${bookingCount > 1 ? ` (${bookingCount} EMIs)` : ''}`
+                        ? `Due: ৳ ${bookingRemaining.toLocaleString('en-IN')}${
+                            bookingCount > 1 || bookingRestDueAmount > 0
+                              ? ` (${
+                                  bookingCount > 1 ? `${bookingCount} EMIs` : 'EMI'
+                                }${
+                                  bookingRestDueAmount > 0
+                                    ? `, incl. Rest Due ৳ ${bookingRestDueAmount.toLocaleString('en-IN')}`
+                                    : ''
+                                })`
+                              : ''
+                          }`
                         : (bookingTotal > 0 ? 'Full Cleared' : 'Pending')}
                     </span>
                   </div>
@@ -987,6 +1023,11 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
                         {installmentEmiVaries
                           ? ` (last ৳ ${installmentLastEmi.toLocaleString('en-IN')})`
                           : ''}/mo
+                      </span>
+                    ) : null}
+                    {installmentRestDueAmount > 0 ? (
+                      <span className="text-[9px] text-amber-800 font-semibold block">
+                        + Rest Due ৳ {installmentRestDueAmount.toLocaleString('en-IN')}
                       </span>
                     ) : null}
                   </div>

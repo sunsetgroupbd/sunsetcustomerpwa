@@ -28,6 +28,8 @@ class PaymentScheduleRowSummary(BaseModel):
     schedule_type: str
     installment_no: int
     date: Optional[str] = None
+    row_type: Optional[str] = None
+    is_rest_due: bool = False
     planned_amount: float
     verified_paid: float = 0
     pending_amount: float = 0

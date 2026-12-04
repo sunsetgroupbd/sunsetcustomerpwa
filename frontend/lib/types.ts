@@ -158,6 +158,8 @@ export interface OwnershipDetail {
   amount_in_words?: string | null;
 }
 
+export type ScheduleRowType = 'installment' | 'rest_due';
+
 export interface PaymentDetail {
   id?: string;
   token_money?: number;
@@ -165,8 +167,8 @@ export interface PaymentDetail {
   booking_date?: string | null;
   booking_installment_count?: number;
   booking_installment_amount?: number;
-  booking_schedule?: Array<{ installment_no: number; date: string; amount: number }>;
-  installment_schedule?: Array<{ installment_no: number; date: string; amount: number }>;
+  booking_schedule?: Array<{ installment_no: number; date: string; amount: number; row_type?: ScheduleRowType }>;
+  installment_schedule?: Array<{ installment_no: number; date: string; amount: number; row_type?: ScheduleRowType }>;
   installment_type?: 'monthly' | 'quarterly' | 'half_yearly' | 'yearly' | string;
   number_of_installments: number;
   installment_amount: number;
@@ -212,6 +214,8 @@ export interface PaymentScheduleRowSummary {
   schedule_type: 'booking_money' | 'installment' | string;
   installment_no: number;
   date?: string | null;
+  row_type?: ScheduleRowType;
+  is_rest_due?: boolean;
   planned_amount: number;
   verified_paid: number;
   pending_amount: number;
@@ -239,6 +243,8 @@ export interface PaymentAuditRecord {
   application_number: string;
   category: string;
   schedule_type: 'booking_money' | 'installment' | null;
+  row_type?: ScheduleRowType | null;
+  is_rest_due?: boolean;
   installment_number: number | null;
   scheduled_amount: number | null;
   paid_amount: number;

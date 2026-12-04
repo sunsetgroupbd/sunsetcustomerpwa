@@ -892,6 +892,52 @@ async def list_payment_audit_records(
         else {}
     )
 
+    # Map each application's schedule row -> row type so Rest Due payments can
+    # be flagged separately from normal installments in the audit view.
+    schedule_row_types: dict[int, dict[tuple[str, int], str]] = {}
+    installment_counts: dict[int, int | None] = {}
+    for app in apps.values():
+        pd = app.payment_detail
+        row_types: dict[tuple[str, int], str] = {}
+        if pd:
+            installment_counts[app.id] = pd.number_of_installments
+            for schedule_type_key, rows in (
+                ("booking_money", pd.booking_schedule),
+                ("installment", pd.installment_schedule),
+            ):
+                for row in rows or []:
+                    if not isinstance(row, dict):
+                        continue
+                    try:
+                        no = int(row.get("installment_no"))
+                    except (TypeError, ValueError):
+                        continue
+                    row_types[(schedule_type_key, no)] = (
+                        "rest_due"
+                        if str(row.get("row_type") or "").strip().lower() == "rest_due"
+                        else "installment"
+                    )
+        schedule_row_types[app.id] = row_types
+
+    def _tx_row_type(tx, schedule_type: str | None) -> str | None:
+        if not schedule_type or tx.installment_number is None:
+            return None
+        found = schedule_row_types.get(tx.application_id, {}).get(
+            (schedule_type, tx.installment_number)
+        )
+        if found:
+            return found
+        # Legacy schedules without row_type: anything past the planned count is
+        # the Rest Due row.
+        count = installment_counts.get(tx.application_id)
+        if (
+            schedule_type == "installment"
+            and count is not None
+            and tx.installment_number == count + 1
+        ):
+            return "rest_due"
+        return "installment"
+
     out = []
     for tx in txs:
         app = apps.get(tx.application_id)
@@ -903,6 +949,7 @@ async def list_payment_audit_records(
             if cat == "installment"
             else None
         )
+        row_type = _tx_row_type(tx, schedule_type)
         recorded_by = users.get(tx.recorded_by_id) if tx.recorded_by_id else None
         verified_by = users.get(tx.verified_by_id) if tx.verified_by_id else None
         out.append({
@@ -911,6 +958,8 @@ async def list_payment_audit_records(
             "application_number": app.application_number if app else f"APP-{tx.application_id}",
             "category": cat,
             "schedule_type": schedule_type,
+            "row_type": row_type,
+            "is_rest_due": row_type == "rest_due",
             "installment_number": tx.installment_number,
             "scheduled_amount": float(tx.scheduled_amount) if tx.scheduled_amount is not None else None,
             "paid_amount": float(tx.amount) if tx.amount is not None else 0.0,
