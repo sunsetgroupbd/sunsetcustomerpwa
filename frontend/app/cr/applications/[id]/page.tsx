@@ -951,6 +951,7 @@ export default function CrApplicationDetailPage({
               onPaymentUpdated={loadData}
               refreshTrigger={ledgerRefreshKey}
               paymentDetail={application.payment_detail}
+              recordPaymentHref={`/cr/applications/${application.id}/record-payment`}
             />
 
             {/* 5. Financial & Payment Terms */}

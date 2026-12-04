@@ -1,0 +1,717 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { api } from '@/lib/api';
+import { PaymentLedgerSummary, PaymentScheduleRowSummary } from '@/lib/types';
+import { compressImageIfNeeded } from '@/lib/image';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { Icons } from '@/components/ui/Icons';
+
+type PaymentCategory = 'installment' | 'booking_money' | 'down_payment' | 'one_time_full';
+type PaymentMethod = 'mfs' | 'bank_transfer' | 'pos' | 'bangla_qr';
+
+const CATEGORIES: Array<{
+  id: PaymentCategory;
+  label: string;
+  hint: string;
+  icon: React.ReactNode;
+}> = [
+  {
+    id: 'installment',
+    label: 'EMI / Installment',
+    hint: 'Collect against a scheduled EMI row',
+    icon: <Icons.Clock className="w-4 h-4" />,
+  },
+  {
+    id: 'booking_money',
+    label: 'Booking Money',
+    hint: 'Collect against the booking schedule',
+    icon: <Icons.CreditCard className="w-4 h-4" />,
+  },
+  {
+    id: 'down_payment',
+    label: 'Down Payment',
+    hint: 'One-off down payment received',
+    icon: <Icons.Layers className="w-4 h-4" />,
+  },
+  {
+    id: 'one_time_full',
+    label: 'Full Settlement',
+    hint: 'Close the full outstanding balance',
+    icon: <Icons.CheckCircle className="w-4 h-4" />,
+  },
+];
+
+const METHODS: Array<{ id: PaymentMethod; label: string }> = [
+  { id: 'mfs', label: 'MFS (Bkash / Nagad / Rocket)' },
+  { id: 'bank_transfer', label: 'Bank Transfer / Card' },
+  { id: 'pos', label: 'POS' },
+  { id: 'bangla_qr', label: 'Bangla QR' },
+];
+
+const CATEGORY_LABELS: Record<PaymentCategory, string> = {
+  installment: 'EMI / Installment',
+  booking_money: 'Booking Money',
+  down_payment: 'Down Payment',
+  one_time_full: 'Full Settlement',
+};
+
+const formatCurrency = (value: number) => `৳ ${Number(value || 0).toLocaleString('en-IN')}`;
+
+const formatScheduleDate = (value?: string | null) => {
+  if (!value) return '—';
+  const parsed = new Date(value.includes('T') ? value : `${value}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+interface RecordPaymentPanelProps {
+  applicationId: string | number;
+  backHref: string;
+  onRecorded?: () => void;
+}
+
+export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
+  applicationId,
+  backHref,
+  onRecorded,
+}) => {
+  const [ledger, setLedger] = useState<PaymentLedgerSummary | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [category, setCategory] = useState<PaymentCategory>('installment');
+  const [selectedRow, setSelectedRow] = useState<string>('');
+  const [amount, setAmount] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('mfs');
+  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  const [bankName, setBankName] = useState('');
+  const [branchName, setBranchName] = useState('');
+  const [trxRef, setTrxRef] = useState('');
+  const [notes, setNotes] = useState('');
+  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [recordedSummary, setRecordedSummary] = useState<string | null>(null);
+
+  const usesSchedule = category === 'installment' || category === 'booking_money';
+  const rows = useMemo<PaymentScheduleRowSummary[]>(
+    () => (ledger?.schedule_breakdown || []).filter((row) => row.schedule_type === category),
+    [ledger, category]
+  );
+  const activeRow = rows.find((row) => String(row.installment_no) === selectedRow) || null;
+  const numericAmount = Number(amount) || 0;
+  const remainingAfter = activeRow ? Math.max(0, activeRow.due_amount - numericAmount) : null;
+
+  const loadLedger = async (showLoading = true) => {
+    if (showLoading) setIsLoading(true);
+    setLoadError(null);
+    try {
+      const res = await api.applications.getPaymentLedger(String(applicationId));
+      setLedger(res);
+    } catch (err: any) {
+      setLoadError(err.message || 'Failed to load the payment ledger.');
+    } finally {
+      if (showLoading) setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (applicationId) loadLedger();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applicationId]);
+
+  const resetEntry = (nextCategory: PaymentCategory = category) => {
+    setCategory(nextCategory);
+    setSelectedRow('');
+    setAmount('');
+    setPaymentMethod('mfs');
+    setPaymentDate(new Date().toISOString().split('T')[0]);
+    setBankName('');
+    setBranchName('');
+    setTrxRef('');
+    setNotes('');
+    setReceiptFiles([]);
+    setPreviewUrl(null);
+    setStatusMsg(null);
+    setRecordedSummary(null);
+  };
+
+  const selectRow = (row: PaymentScheduleRowSummary) => {
+    setSelectedRow(String(row.installment_no));
+    setAmount('');
+    setStatusMsg(null);
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (numericAmount <= 0) {
+      setStatusMsg({ type: 'error', text: 'Enter a payment amount greater than zero.' });
+      return;
+    }
+    if (usesSchedule && rows.length > 0 && !activeRow) {
+      setStatusMsg({ type: 'error', text: 'Select the installment being paid.' });
+      return;
+    }
+
+    setIsSubmitting(true);
+    setStatusMsg(null);
+    try {
+      const formData = new FormData();
+      formData.append('category', category);
+      if (usesSchedule && selectedRow) {
+        formData.append('installment_number', selectedRow);
+      }
+      formData.append('amount', String(numericAmount));
+      formData.append('payment_method', paymentMethod);
+      formData.append('payment_date', paymentDate);
+      if (bankName) formData.append('bank_name', bankName);
+      if (branchName) formData.append('branch_name', branchName);
+      if (trxRef) formData.append('transaction_reference', trxRef);
+      if (notes) formData.append('notes', notes);
+
+      const preparedFiles = await Promise.all(receiptFiles.map(compressImageIfNeeded));
+      preparedFiles.forEach((file) => formData.append('receipt_files', file));
+
+      await api.applications.recordPayment(String(applicationId), formData);
+
+      const rowLabel = activeRow
+        ? activeRow.is_rest_due || activeRow.row_type === 'rest_due'
+          ? 'Rest Due'
+          : `Installment #${activeRow.installment_no}`
+        : CATEGORY_LABELS[category];
+
+      resetEntry(category);
+      setRecordedSummary(
+        `${formatCurrency(numericAmount)} recorded against ${rowLabel}. It is now waiting for Accounts verification.`
+      );
+      loadLedger(false);
+      if (onRecorded) onRecorded();
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err.message || 'Failed to record payment.' });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="py-16 text-center text-xs text-slate-400">Loading payment schedule...</div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <Alert type="error">
+        {loadError}{' '}
+        <button type="button" onClick={() => loadLedger()} className="font-bold underline">
+          Retry
+        </button>
+      </Alert>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      {statusMsg && <Alert type={statusMsg.type}>{statusMsg.text}</Alert>}
+
+      {recordedSummary && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-3">
+          <div className="flex items-start gap-2">
+            <Icons.CheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Payment submitted successfully</p>
+              <p className="text-xs text-emerald-800 mt-0.5">{recordedSummary}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href={backHref}
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Back to application
+            </Link>
+            <Button type="button" size="sm" variant="primary" onClick={() => resetEntry(category)}>
+              Record another payment
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+        <div className="space-y-4 min-w-0">
+          {/* Step 1 — category */}
+          <Card title="1. What are you collecting?" subtitle="Choose the payment head first.">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {CATEGORIES.map((item) => {
+                const active = category === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => resetEntry(item.id)}
+                    className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-all active:scale-[0.99] ${
+                      active
+                        ? 'border-[#008751] bg-emerald-50/70 ring-1 ring-[#008751]/30'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                        active ? 'bg-[#008751] text-white' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="min-w-0">
+                      <span className={`block text-xs font-bold ${active ? 'text-emerald-950' : 'text-slate-800'}`}>
+                        {item.label}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">{item.hint}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+
+          {/* Step 2 — installment */}
+          {usesSchedule ? (
+            <Card
+              title="2. Which installment are you collecting?"
+              subtitle={
+                rows.length > 0
+                  ? 'Select one row. Only that row receives this payment.'
+                  : 'No saved schedule was found for this category.'
+              }
+            >
+              {rows.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-500">
+                  No scheduled rows are available. Enter the amount below and it will be recorded against{' '}
+                  {CATEGORY_LABELS[category]}.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {rows.map((row) => {
+                    const id = String(row.installment_no);
+                    const active = selectedRow === id;
+                    const isRestDue = Boolean(row.is_rest_due || row.row_type === 'rest_due');
+                    const fullyPaid = row.due_amount <= 0;
+                    return (
+                      <div
+                        key={id}
+                        className={`rounded-xl border transition-all ${
+                          active
+                            ? 'border-[#008751] bg-emerald-50/50 ring-1 ring-[#008751]/20'
+                            : isRestDue
+                            ? 'border-amber-300 bg-amber-50/60'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => selectRow(row)}
+                          className="flex w-full flex-col gap-2 p-3 text-left sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <span
+                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
+                                active
+                                  ? 'border-[#008751] bg-[#008751] text-white'
+                                  : 'border-slate-300 bg-white text-slate-600'
+                              }`}
+                            >
+                              {isRestDue ? 'RD' : `#${id}`}
+                            </span>
+                            <span className="min-w-0">
+                              <span className={`block text-xs font-bold ${isRestDue ? 'text-amber-950' : 'text-slate-900'}`}>
+                                {isRestDue ? 'Rest Due (after last EMI)' : `Installment #${id}`}
+                              </span>
+                              <span className="block text-[11px] text-slate-500">
+                                Due {formatScheduleDate(row.date)}
+                                {row.status === 'partial' && ' · Partially paid'}
+                                {row.status === 'paid' && ' · Fully paid'}
+                              </span>
+                            </span>
+                          </span>
+                          <span className="flex items-center gap-4 sm:text-right shrink-0 pl-11 sm:pl-0">
+                            <span>
+                              <span className="block text-[10px] font-semibold uppercase text-slate-400">
+                                Planned
+                              </span>
+                              <span className="text-[11px] font-semibold text-slate-700">
+                                {formatCurrency(row.planned_amount)}
+                              </span>
+                            </span>
+                            <span>
+                              <span className="block text-[10px] font-semibold uppercase text-slate-400">
+                                Remaining
+                              </span>
+                              <span
+                                className={`text-xs font-bold ${
+                                  fullyPaid ? 'text-emerald-700' : 'text-rose-700'
+                                }`}
+                              >
+                                {formatCurrency(row.due_amount)}
+                              </span>
+                            </span>
+                          </span>
+                        </button>
+
+                        {active && (
+                          <div className="border-t border-emerald-200/70 px-3 pb-3 pt-3 space-y-2.5">
+                            <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
+                              <div className="flex-1">
+                                <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider">
+                                  Amount received (BDT) <span className="text-rose-500">*</span>
+                                </label>
+                                <div className="relative">
+                                  <span className="absolute left-3 top-2.5 text-slate-400 font-bold text-sm">৳</span>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0.01"
+                                    required
+                                    autoFocus
+                                    value={amount}
+                                    onChange={(event) => setAmount(event.target.value)}
+                                    placeholder="Enter amount"
+                                    className="w-full rounded-xl border border-slate-300 bg-white pl-7 pr-3 py-2.5 text-sm font-bold text-slate-900 focus:border-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                                  />
+                                </div>
+                              </div>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={row.due_amount <= 0}
+                                onClick={() => setAmount(String(row.due_amount))}
+                                className="shrink-0"
+                              >
+                                Pay full remaining
+                              </Button>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                                <span className="block text-slate-400 font-semibold uppercase text-[10px]">Earlier unpaid</span>
+                                <span className="font-bold text-slate-800">{formatCurrency(row.carried_due)}</span>
+                              </div>
+                              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                                <span className="block text-slate-400 font-semibold uppercase text-[10px]">Due through this row</span>
+                                <span className="font-bold text-slate-800">{formatCurrency(row.due_amount)}</span>
+                              </div>
+                              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                                <span className="block text-slate-400 font-semibold uppercase text-[10px]">Verified paid</span>
+                                <span className="font-bold text-emerald-700">{formatCurrency(row.verified_paid)}</span>
+                              </div>
+                              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                                <span className="block text-slate-400 font-semibold uppercase text-[10px]">Pending clearance</span>
+                                <span className="font-bold text-amber-700">{formatCurrency(row.pending_amount)}</span>
+                              </div>
+                            </div>
+                            {isRestDue && (
+                              <p className="text-[11px] text-amber-800">
+                                Any balance left after the last installment flows here. Partial payments can be
+                                recorded against this row as many times as needed.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          ) : (
+            <Card title="2. How much was received?" subtitle={`Enter the ${CATEGORY_LABELS[category].toLowerCase()} amount.`}>
+              <div className="relative max-w-sm">
+                <span className="absolute left-3.5 top-3 text-slate-400 font-bold">৳</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  placeholder="Enter amount"
+                  className="w-full rounded-xl border border-slate-300 bg-white pl-8 pr-3 py-2.5 text-sm font-bold text-slate-900 focus:border-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                />
+              </div>
+            </Card>
+          )}
+
+          {/* Step 3 — details */}
+          <Card title="3. Payment details" subtitle="These details are used by Accounts to verify the receipt.">
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1.5 uppercase tracking-wider">
+                  Payment method
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {METHODS.map((method) => (
+                    <button
+                      key={method.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(method.id)}
+                      className={`rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all active:scale-[0.99] ${
+                        paymentMethod === method.id
+                          ? 'border-slate-900 bg-slate-900 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {method.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider">
+                    Payment date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={paymentDate}
+                    onChange={(event) => setPaymentDate(event.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-900 focus:border-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider">
+                    Transaction / cheque no. <span className="text-slate-400 font-normal">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={trxRef}
+                    onChange={(event) => setTrxRef(event.target.value)}
+                    placeholder="e.g. CHQ-998811 or Trx ID"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-medium text-slate-900 focus:border-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                  />
+                </div>
+              </div>
+
+              {paymentMethod === 'bank_transfer' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Bank name</label>
+                    <input
+                      type="text"
+                      value={bankName}
+                      onChange={(event) => setBankName(event.target.value)}
+                      placeholder="e.g. City Bank / DBBL"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium focus:border-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Branch name</label>
+                    <input
+                      type="text"
+                      value={branchName}
+                      onChange={(event) => setBranchName(event.target.value)}
+                      placeholder="e.g. Gulshan Branch"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium focus:border-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                    Receipt / bank slip(s)
+                  </label>
+                  {receiptFiles.length > 0 && (
+                    <span className="rounded-full bg-[#008751]/10 px-2 py-0.5 text-[10px] font-bold text-[#008751]">
+                      {receiptFiles.length} file{receiptFiles.length > 1 ? 's' : ''} attached
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf"
+                  onChange={(event) => {
+                    const selected = Array.from(event.target.files || []);
+                    if (selected.length > 0) {
+                      setReceiptFiles((previous) => [...previous, ...selected]);
+                    }
+                    event.target.value = '';
+                  }}
+                  className="block w-full cursor-pointer text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-[#008751]/10 file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-[#008751] hover:file:bg-[#008751]/20"
+                />
+                {receiptFiles.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                    {receiptFiles.map((file, index) => {
+                      const isImage = file.type.startsWith('image/');
+                      const objectUrl = URL.createObjectURL(file);
+                      return (
+                        <div
+                          key={`${file.name}-${index}`}
+                          className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-2 text-xs"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setPreviewUrl(objectUrl)}
+                            className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 text-[10px] font-bold text-rose-700 hover:opacity-90"
+                            title={isImage ? 'Preview image' : 'Preview PDF'}
+                          >
+                            {isImage ? (
+                              <img src={objectUrl} alt={file.name} className="h-full w-full object-cover" />
+                            ) : (
+                              'PDF'
+                            )}
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-semibold text-slate-800">{file.name}</div>
+                            <div className="text-[10px] text-slate-400">
+                              {(file.size / 1024).toFixed(0)} KB · Click to preview
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setReceiptFiles((previous) => previous.filter((_, i) => i !== index))}
+                            className="shrink-0 rounded-lg px-1.5 py-1 font-bold text-rose-500 hover:bg-rose-50 hover:text-rose-700"
+                            title="Remove file"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <p className="text-[11px] text-slate-500">
+                  Attach the deposit slip or money receipt. Accounts will verify it before the ledger is updated.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider">
+                  Notes <span className="text-slate-400 font-normal">(optional)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  placeholder="Any note for Accounts verification..."
+                  className="w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs text-slate-900 focus:border-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                />
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        {/* Sticky summary */}
+        <aside className="xl:sticky xl:top-24 space-y-3">
+          <Card title="Collection summary">
+            <dl className="space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500">Category</dt>
+                <dd className="font-bold text-slate-900 text-right">{CATEGORY_LABELS[category]}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500">Applying to</dt>
+                <dd className="font-bold text-slate-900 text-right">
+                  {activeRow
+                    ? activeRow.is_rest_due || activeRow.row_type === 'rest_due'
+                      ? 'Rest Due'
+                      : `Installment #${activeRow.installment_no}`
+                    : usesSchedule
+                    ? 'Select an installment'
+                    : '—'}
+                </dd>
+              </div>
+              {activeRow && (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-slate-500">Planned</dt>
+                    <dd className="font-semibold text-slate-800">{formatCurrency(activeRow.planned_amount)}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="text-slate-500">Remaining before</dt>
+                    <dd className="font-semibold text-rose-700">{formatCurrency(activeRow.due_amount)}</dd>
+                  </div>
+                </>
+              )}
+              <div className="my-1 border-t border-slate-100" />
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500">This payment</dt>
+                <dd className="text-base font-bold text-[#006B3E]">{formatCurrency(numericAmount)}</dd>
+              </div>
+              {activeRow && remainingAfter !== null && (
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Remaining after</dt>
+                  <dd className={`font-bold ${remainingAfter > 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
+                    {formatCurrency(remainingAfter)}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            {activeRow && numericAmount > activeRow.due_amount && (
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
+                The amount is higher than this row&apos;s remaining balance. Accounts will review the excess.
+              </p>
+            )}
+
+            <Button
+              type="submit"
+              variant="primary"
+              isLoading={isSubmitting}
+              disabled={numericAmount <= 0 || (usesSchedule && rows.length > 0 && !activeRow)}
+              className="mt-4 w-full bg-[#008751] py-3 font-bold text-white hover:bg-[#006B3E]"
+            >
+              Submit for Accounts Clearance
+            </Button>
+          </Card>
+
+          <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-[11px] text-sky-900">
+            <div className="flex items-start gap-2">
+              <Icons.AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-sky-600" />
+              <p>
+                Recording a payment does not clear the balance immediately. The amount stays pending until the
+                Accounts team verifies the receipt.
+              </p>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      {previewUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          onClick={() => setPreviewUrl(null)}
+        >
+          <div
+            className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-2xl bg-white p-3"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-800">Receipt preview</span>
+              <button
+                type="button"
+                onClick={() => setPreviewUrl(null)}
+                className="rounded-lg px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100"
+              >
+                Close
+              </button>
+            </div>
+            {previewUrl.toLowerCase().endsWith('.pdf') ? (
+              <iframe src={previewUrl} title="Receipt PDF" className="h-[70vh] w-full rounded-lg" />
+            ) : (
+              <img src={previewUrl} alt="Receipt preview" className="max-h-[70vh] w-full object-contain" />
+            )}
+          </div>
+        </div>
+      )}
+    </form>
+  );
+};

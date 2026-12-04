@@ -426,7 +426,7 @@ export default function CrLeadsPage() {
                         <span className="text-[11px] text-slate-400">
                           {new Date(l.created_at).toLocaleDateString()}
                         </span>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                           {isAdmin && (
                             <Button
                               variant="ghost"
@@ -470,11 +470,35 @@ export default function CrLeadsPage() {
                                 </Button>
                               )}
                               {l.application_id && (
-                                <Link href={`/cr/applications/${l.application_id}`}>
-                                  <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
-                                    View App
-                                  </Button>
-                                </Link>
+                                <>
+                                  <Link href={`/cr/applications/${l.application_id}/phase2`}>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="text-sky-700 border-sky-300 hover:bg-sky-50 text-xs px-2.5 py-1 h-7"
+                                      title="Open Phase 2 deed of agreement details"
+                                    >
+                                      <Icons.FileText className="w-3.5 h-3.5" />
+                                      <span className="ml-1">Phase 2 Info</span>
+                                    </Button>
+                                  </Link>
+                                  <Link href={`/cr/applications/${l.application_id}/record-payment`}>
+                                    <Button
+                                      variant="primary"
+                                      size="sm"
+                                      className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold text-xs px-2.5 py-1 h-7 shadow-xs"
+                                      title="Record a customer payment against this application"
+                                    >
+                                      <Icons.CreditCard className="w-3.5 h-3.5" />
+                                      <span className="ml-1">Record Payment</span>
+                                    </Button>
+                                  </Link>
+                                  <Link href={`/cr/applications/${l.application_id}`}>
+                                    <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
+                                      View App
+                                    </Button>
+                                  </Link>
+                                </>
                               )}
                             </>
                           )}
@@ -575,7 +599,7 @@ export default function CrLeadsPage() {
                           {new Date(l.created_at).toLocaleString()}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
                             {isAdmin && (
                               <Button
                                 variant="ghost"
@@ -620,11 +644,35 @@ export default function CrLeadsPage() {
                                   </Button>
                                 )}
                                 {l.application_id && (
-                                  <Link href={`/cr/applications/${l.application_id}`}>
-                                    <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
-                                      View App
-                                    </Button>
-                                  </Link>
+                                  <>
+                                    <Link href={`/cr/applications/${l.application_id}/phase2`}>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="text-sky-700 border-sky-300 hover:bg-sky-50"
+                                        title="Open Phase 2 deed of agreement details"
+                                      >
+                                        <Icons.FileText className="w-3.5 h-3.5" />
+                                        <span className="ml-1">Phase 2 Info</span>
+                                      </Button>
+                                    </Link>
+                                    <Link href={`/cr/applications/${l.application_id}/record-payment`}>
+                                      <Button
+                                        variant="primary"
+                                        size="sm"
+                                        className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold"
+                                        title="Record a customer payment against this application"
+                                      >
+                                        <Icons.CreditCard className="w-3.5 h-3.5" />
+                                        <span className="ml-1">Record Payment</span>
+                                      </Button>
+                                    </Link>
+                                    <Link href={`/cr/applications/${l.application_id}`}>
+                                      <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
+                                        View App
+                                      </Button>
+                                    </Link>
+                                  </>
                                 )}
                               </>
                             )}

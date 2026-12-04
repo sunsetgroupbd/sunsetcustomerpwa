@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { api, getAvatarUrl } from '@/lib/api';
+import { compressImageIfNeeded } from '@/lib/image';
 import { PaymentLedgerSummary, PaymentTransaction } from '@/lib/types';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -19,6 +21,8 @@ interface PaymentLedgerTrackerProps {
   onPaymentUpdated?: () => void;
   refreshTrigger?: number;
   paymentDetail?: any;
+  /** When set, the Record Payment action links to this page instead of opening the legacy modal. */
+  recordPaymentHref?: string;
 }
 
 export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
@@ -27,6 +31,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   canVerifyPayment = false,
   onPaymentUpdated,
   refreshTrigger,
+  recordPaymentHref,
 }) => {
   const { user } = useAuth();
   const [ledger, setLedger] = useState<PaymentLedgerSummary | null>(null);
@@ -119,53 +124,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
       if (trxRef) formData.append('transaction_reference', trxRef);
       if (notes) formData.append('notes', notes);
 
-      // Compress large images (> 800KB) client-side so Nginx/proxy limits never block mobile/HD receipts
-      const compressImageIfNeeded = (file: File): Promise<File> => {
-        if (!file.type.startsWith('image/') || file.size <= 800 * 1024) {
-          return Promise.resolve(file);
-        }
-        return new Promise((resolve) => {
-          const img = new Image();
-          const url = URL.createObjectURL(file);
-          img.onload = () => {
-            URL.revokeObjectURL(url);
-            const maxDim = 1600;
-            let { width, height } = img;
-            if (width > maxDim || height > maxDim) {
-              if (width > height) {
-                height = Math.round((height * maxDim) / width);
-                width = maxDim;
-              } else {
-                width = Math.round((width * maxDim) / height);
-                height = maxDim;
-              }
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            if (!ctx) return resolve(file);
-            ctx.drawImage(img, 0, 0, width, height);
-            canvas.toBlob(
-              (blob) => {
-                if (!blob) return resolve(file);
-                const compressed = new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), {
-                  type: 'image/jpeg',
-                });
-                resolve(compressed);
-              },
-              'image/jpeg',
-              0.82
-            );
-          };
-          img.onerror = () => {
-            URL.revokeObjectURL(url);
-            resolve(file);
-          };
-          img.src = url;
-        });
-      };
-
+      // Compress large images client-side so Nginx/proxy limits never block mobile/HD receipts
       const preparedFiles = await Promise.all(receiptFiles.map(compressImageIfNeeded));
       preparedFiles.forEach((file) => {
         formData.append('receipt_files', file);
@@ -260,18 +219,28 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
           </div>
 
           {canRecordPayment && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                resetForm();
-                setIsRecordModalOpen(true);
-              }}
-              className="bg-[#008751] hover:bg-[#006B3E] text-white flex items-center gap-1 text-xs font-bold py-1.5 px-3 rounded-xl shadow-xs shrink-0"
-            >
-              <Icons.Plus className="w-4 h-4" />
-              <span>Record Payment</span>
-            </Button>
+            recordPaymentHref ? (
+              <Link
+                href={recordPaymentHref}
+                className="bg-[#008751] hover:bg-[#006B3E] text-white flex items-center gap-1 text-xs font-bold py-1.5 px-3 rounded-xl shadow-xs shrink-0"
+              >
+                <Icons.Plus className="w-4 h-4" />
+                <span>Record Payment</span>
+              </Link>
+            ) : (
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  resetForm();
+                  setIsRecordModalOpen(true);
+                }}
+                className="bg-[#008751] hover:bg-[#006B3E] text-white flex items-center gap-1 text-xs font-bold py-1.5 px-3 rounded-xl shadow-xs shrink-0"
+              >
+                <Icons.Plus className="w-4 h-4" />
+                <span>Record Payment</span>
+              </Button>
+            )
           )}
         </div>
 
