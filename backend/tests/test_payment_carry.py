@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.admin import list_payment_audit_records
-from app.core.exceptions import AuthorizationError
+from app.core.exceptions import AuthorizationError, ValidationException
 from app.db.base import Base
 from app.models.application import Application, ApplicationStatus, OwnershipDetail, PaymentDetail
 from app.models.user import User, UserRole
@@ -30,7 +30,7 @@ class PaymentCarryTest(unittest.TestCase):
         self.app = Application(application_number='TEST-1', customer_id=1, business_id=1,
                                assigned_cr_id=self.cr.id, application_status=ApplicationStatus.APPROVED,
                                ownership_detail=OwnershipDetail(total_price=240000),
-                               payment_detail=PaymentDetail(booking_schedule=self.rows, installment_schedule=self.rows, number_of_installments=2))
+                                payment_detail=PaymentDetail(installment_schedule=self.rows, number_of_installments=2))
         self.db.add(self.app); self.db.commit()
         self.service = PaymentTransactionService(self.db)
 
@@ -52,6 +52,8 @@ class PaymentCarryTest(unittest.TestCase):
         self.service.verify_transaction(self.app.id, final.id, 'verify', self.accounts)
         ledger = self.service.get_ledger(self.app.id, self.cr)
         self.assertEqual((ledger.cleared_installments_count, ledger.schedule_breakdown[-1].due_amount, ledger.total_paid), (2, 0, 120000))
+        self.app.payment_detail.booking_schedule = self.rows
+        self.db.commit()
         booking = self.record(1, 15000, 'booking_money')
         self.assertEqual(booking.installment_number, 1)
         audit = asyncio.run(list_payment_audit_records(limit=20, db=self.db))['data']
@@ -63,12 +65,53 @@ class PaymentCarryTest(unittest.TestCase):
 
     def test_due_date_only(self):
         svc = ApplicationService(self.db)
+        self.app.payment_detail.booking_schedule = self.rows
+        self.db.commit()
         rows = [dict(self.rows[0], date='2026-03-05'), self.rows[1]]
         asyncio.run(svc.update_payment_schedule(self.app.id, PaymentDetailCreate(booking_schedule=rows), self.cr))
         self.assertEqual(self.app.payment_detail.booking_schedule[0]['date'], '2026-03-05')
         rows[0] = dict(rows[0], amount=40000)
         with self.assertRaises(AuthorizationError):
             asyncio.run(svc.update_payment_schedule(self.app.id, PaymentDetailCreate(booking_schedule=rows), self.cr))
+
+    def test_emi_unlocks_only_after_full_booking_clearance(self):
+        self.app.payment_detail.booking_schedule = self.rows
+        self.db.commit()
+
+        with self.assertRaisesRegex(ValidationException, 'Regular EMI is locked'):
+            self.record(2, 60000)
+
+        # Other payment heads remain available, but do not clear booking money.
+        down_payment = self.record(None, 120000, 'down_payment')
+        self.service.verify_transaction(self.app.id, down_payment.id, 'verify', self.accounts)
+        self.record(None, 120000, 'one_time_full')
+        first = self.record(1, 60000, 'booking_money')
+        second = self.record(2, 60000, 'booking_money')
+        self.service.verify_transaction(self.app.id, first.id, 'verify', self.accounts)
+        ledger = self.service.get_ledger(self.app.id, self.cr)
+        self.assertFalse(ledger.booking_money_complete)
+        self.assertEqual((ledger.booking_money_due, ledger.booking_money_pending), (60000, 60000))
+        with self.assertRaises(ValidationException):
+            self.record(2, 60000)
+
+        self.service.verify_transaction(self.app.id, second.id, 'reject', self.accounts)
+        with self.assertRaises(ValidationException):
+            self.record(2, 60000)
+        replacement = self.record(2, 60000, 'booking_money')
+        self.service.verify_transaction(self.app.id, replacement.id, 'verify', self.accounts)
+        self.assertTrue(self.service.get_ledger(self.app.id, self.cr).booking_money_complete)
+        self.assertEqual(self.record(2, 60000).installment_number, 2)
+
+    def test_unscheduled_booking_balance_accounts_for_token(self):
+        self.app.payment_detail.booking_money = 20000
+        self.app.payment_detail.token_money = 5000
+        self.db.commit()
+        self.assertEqual(self.service.get_ledger(self.app.id, self.cr).booking_money_due, 15000)
+        with self.assertRaises(ValidationException):
+            self.record(1, 60000)
+        booking = self.record(None, 15000, 'booking_money')
+        self.service.verify_transaction(self.app.id, booking.id, 'verify', self.accounts)
+        self.assertEqual(self.record(1, 60000).category, 'installment')
 
     def test_rest_due_row_partial_payments(self):
         rest_rows = [

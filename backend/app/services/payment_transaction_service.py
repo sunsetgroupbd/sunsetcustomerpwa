@@ -262,6 +262,27 @@ class PaymentTransactionService:
         if not app:
             raise NotFoundException(resource="Application", detail=f"Application {application_id} not found.")
 
+        cat_str = (data.category or "installment").strip().lower()
+        try:
+            category_enum = PaymentCategory(cat_str)
+        except ValueError:
+            raise ValidationException(detail="Choose a valid payment category.") from None
+
+        if category_enum == PaymentCategory.INSTALLMENT:
+            booking = self._booking_money_summary(app)
+            if not booking["complete"]:
+                raise ValidationException(
+                    detail="Regular EMI is locked until Accounts verifies the full booking money payment."
+                )
+
+        schedule_categories = (PaymentCategory.BOOKING_MONEY, PaymentCategory.INSTALLMENT)
+        linked_installment_no = (
+            data.installment_number if category_enum in schedule_categories else None
+        )
+        schedule_context = self._schedule_payment_context(
+            app, category_enum, linked_installment_no, float(data.amount)
+        )
+
         # Upload receipts if provided (single or multiple)
         files_to_upload: list[UploadFile] = []
         if receipt_files:
@@ -287,24 +308,6 @@ class PaymentTransactionService:
             })
 
         first_doc = uploaded_docs[0] if uploaded_docs else None
-
-        # Parse category safely
-        cat_str = (data.category or "installment").strip().lower()
-        category_enum = PaymentCategory.INSTALLMENT
-        for c in PaymentCategory:
-            if c.value == cat_str:
-                category_enum = c
-                break
-
-        # Link the payment to its agreed schedule row. Booking-money EMI rows
-        # are tracked the same way as regular installment rows.
-        schedule_categories = (PaymentCategory.BOOKING_MONEY, PaymentCategory.INSTALLMENT)
-        linked_installment_no = (
-            data.installment_number if category_enum in schedule_categories else None
-        )
-        schedule_context = self._schedule_payment_context(
-            app, category_enum, linked_installment_no, float(data.amount)
-        )
 
         tx = PaymentTransaction(
             application_id=application_id,
@@ -363,6 +366,53 @@ class PaymentTransactionService:
         self.db.refresh(tx)
         return self._to_response(tx)
 
+    def _booking_money_summary(
+        self, app: Application, txs: Optional[List[PaymentTransaction]] = None
+    ) -> dict[str, float | bool]:
+        """How much booking money is agreed, cleared, pending, and still due."""
+        pd = app.payment_detail
+        rows = self._normalized_schedule_rows(pd.booking_schedule) if pd else []
+
+        if txs is None:
+            txs = (
+                self.db.query(PaymentTransaction)
+                .filter(
+                    PaymentTransaction.application_id == app.id,
+                    PaymentTransaction.category == PaymentCategory.BOOKING_MONEY,
+                )
+                .all()
+            )
+        verified = sum(
+            (Decimal(str(t.amount)) for t in txs
+             if t.category == PaymentCategory.BOOKING_MONEY
+             and t.verification_status == PaymentTransactionStatus.VERIFIED),
+            Decimal(0),
+        )
+        pending = sum(
+            (Decimal(str(t.amount)) for t in txs
+             if t.category == PaymentCategory.BOOKING_MONEY
+             and t.verification_status == PaymentTransactionStatus.PENDING_VERIFICATION),
+            Decimal(0),
+        )
+
+        if rows:
+            total = sum((Decimal(str(row["amount"])) for row in rows), Decimal(0))
+        else:
+            # Booking schedule rows normally exclude the token already collected.
+            total = Decimal(str(pd.booking_money or 0)) - Decimal(str(pd.token_money or 0)) if pd else Decimal(0)
+
+        total = max(Decimal(0), round(total, 2))
+        required = total > 0
+        due = max(Decimal(0), total - verified)
+        return {
+            "total": float(total),
+            "verified": float(verified),
+            "pending": float(pending),
+            "due": float(due),
+            "required": required,
+            "complete": due == 0,
+        }
+
     def get_ledger(self, application_id: int, user: User) -> PaymentLedgerSummary:
         """
         Return the complete payment ledger, total paid, remaining dues, and transactions list.
@@ -418,6 +468,8 @@ class PaymentTransactionService:
         elif total_paid > 0:
             payment_status_str = "partial"
 
+        booking = self._booking_money_summary(app, txs)
+
         return PaymentLedgerSummary(
             total_price=total_price,
             total_paid=total_paid,
@@ -429,6 +481,12 @@ class PaymentTransactionService:
             cleared_installments_count=cleared_installments,
             transactions=[self._to_response(t) for t in txs],
             schedule_breakdown=schedule_breakdown,
+            booking_money_total=booking["total"],
+            booking_money_verified=booking["verified"],
+            booking_money_pending=booking["pending"],
+            booking_money_due=booking["due"],
+            booking_money_required=booking["required"],
+            booking_money_complete=booking["complete"],
         )
 
     def verify_transaction(

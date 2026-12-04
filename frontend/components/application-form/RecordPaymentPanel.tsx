@@ -20,16 +20,16 @@ const CATEGORIES: Array<{
   icon: React.ReactNode;
 }> = [
   {
-    id: 'installment',
-    label: 'EMI / Installment',
-    hint: 'Collect against a scheduled EMI row',
-    icon: <Icons.Clock className="w-4 h-4" />,
-  },
-  {
     id: 'booking_money',
     label: 'Booking Money',
     hint: 'Collect against the booking schedule',
     icon: <Icons.CreditCard className="w-4 h-4" />,
+  },
+  {
+    id: 'installment',
+    label: 'EMI / Installment',
+    hint: 'Collect against a scheduled EMI row, including advance payments',
+    icon: <Icons.Clock className="w-4 h-4" />,
   },
   {
     id: 'down_payment',
@@ -83,7 +83,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [category, setCategory] = useState<PaymentCategory>('installment');
+  const [selectedCategory, setCategory] = useState<PaymentCategory | null>(null);
   const [selectedRow, setSelectedRow] = useState<string>('');
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('mfs');
@@ -99,6 +99,10 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [recordedSummary, setRecordedSummary] = useState<string | null>(null);
 
+  const emiLocked = ledger?.booking_money_complete === false;
+  const emiLockReason = 'Regular EMI is locked until Accounts verifies the full booking money payment.';
+  const category = selectedCategory ?? (emiLocked ? 'booking_money' : 'installment');
+  const categoryBlocked = category === 'installment' && emiLocked;
   const usesSchedule = category === 'installment' || category === 'booking_money';
   const rows = useMemo<PaymentScheduleRowSummary[]>(
     () => (ledger?.schedule_breakdown || []).filter((row) => row.schedule_type === category),
@@ -150,6 +154,10 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (categoryBlocked) {
+      setStatusMsg({ type: 'error', text: emiLockReason });
+      return;
+    }
     if (numericAmount <= 0) {
       setStatusMsg({ type: 'error', text: 'Enter a payment amount greater than zero.' });
       return;
@@ -247,16 +255,35 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
         <div className="space-y-4 min-w-0">
           {/* Step 1 — category */}
           <Card title="1. What are you collecting?" subtitle="Choose the payment head first.">
+            {emiLocked && (
+              <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <p>{emiLockReason}</p>
+                <p className="mt-1 font-semibold">
+                  Booking money still to clear: {formatCurrency(ledger?.booking_money_due ?? 0)}
+                  {Boolean(ledger?.booking_money_pending) && (
+                    <> · Awaiting Accounts: {formatCurrency(ledger?.booking_money_pending ?? 0)}</>
+                  )}
+                </p>
+                <button type="button" onClick={() => loadLedger(false)} className="mt-1 font-semibold underline">
+                  Refresh payment status
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {CATEGORIES.map((item) => {
-                const active = category === item.id;
+                const blocked = item.id === 'installment' && emiLocked;
+                const active = category === item.id && !blocked;
                 return (
                   <button
                     key={item.id}
                     type="button"
+                    disabled={blocked || isSubmitting}
+                    aria-pressed={active}
                     onClick={() => resetEntry(item.id)}
                     className={`flex items-start gap-3 rounded-xl border p-3 text-left transition-all active:scale-[0.99] ${
-                      active
+                      blocked
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-50'
+                        : active
                         ? 'border-[#008751] bg-emerald-50/70 ring-1 ring-[#008751]/30'
                         : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
                     }`}
@@ -266,13 +293,15 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                         active ? 'bg-[#008751] text-white' : 'bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {item.icon}
+                      {blocked ? <Icons.Lock className="w-4 h-4" /> : item.icon}
                     </span>
                     <span className="min-w-0">
                       <span className={`block text-xs font-bold ${active ? 'text-emerald-950' : 'text-slate-800'}`}>
                         {item.label}
                       </span>
-                      <span className="block text-[11px] text-slate-500 mt-0.5">{item.hint}</span>
+                      <span className="block text-[11px] text-slate-500 mt-0.5">
+                        {blocked ? 'Locked until booking money clears' : item.hint}
+                      </span>
                     </span>
                   </button>
                 );
@@ -281,21 +310,11 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
           </Card>
 
           {/* Step 2 — installment */}
-          {usesSchedule ? (
+          {usesSchedule && rows.length > 0 ? (
             <Card
-              title="2. Which installment are you collecting?"
-              subtitle={
-                rows.length > 0
-                  ? 'Select one row. Only that row receives this payment.'
-                  : 'No saved schedule was found for this category.'
-              }
+              title={category === 'booking_money' ? '2. Which booking payment are you collecting?' : '2. Which installment are you collecting?'}
+              subtitle="Select the schedule row this payment applies to."
             >
-              {rows.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-500">
-                  No scheduled rows are available. Enter the amount below and it will be recorded against{' '}
-                  {CATEGORY_LABELS[category]}.
-                </div>
-              ) : (
                 <div className="space-y-2">
                   {rows.map((row) => {
                     const id = String(row.installment_no);
@@ -426,7 +445,6 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                     );
                   })}
                 </div>
-              )}
             </Card>
           ) : (
             <Card title="2. How much was received?" subtitle={`Enter the ${CATEGORY_LABELS[category].toLowerCase()} amount.`}>
@@ -624,7 +642,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                     ? activeRow.is_rest_due || activeRow.row_type === 'rest_due'
                       ? 'Rest Due'
                       : `Installment #${activeRow.installment_no}`
-                    : usesSchedule
+                    : usesSchedule && rows.length > 0
                     ? 'Select an installment'
                     : '—'}
                 </dd>
@@ -666,7 +684,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
               type="submit"
               variant="primary"
               isLoading={isSubmitting}
-              disabled={numericAmount <= 0 || (usesSchedule && rows.length > 0 && !activeRow)}
+               disabled={categoryBlocked || numericAmount <= 0 || (usesSchedule && rows.length > 0 && !activeRow)}
               className="mt-4 w-full bg-[#008751] py-3 font-bold text-white hover:bg-[#006B3E]"
             >
               Submit for Accounts Clearance

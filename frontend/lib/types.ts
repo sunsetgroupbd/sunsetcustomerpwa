@@ -235,6 +235,12 @@ export interface PaymentLedgerSummary {
   cleared_installments_count: number;
   transactions: PaymentTransaction[];
   schedule_breakdown?: PaymentScheduleRowSummary[];
+  booking_money_total: number;
+  booking_money_verified: number;
+  booking_money_pending: number;
+  booking_money_due: number;
+  booking_money_required: boolean;
+  booking_money_complete: boolean;
 }
 
 export interface PaymentAuditRecord {
@@ -594,6 +600,5 @@ export interface ActivateLeadResponse {
   reference_number: string;
   sms_sent: boolean;
 }
-
 
 

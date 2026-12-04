@@ -82,3 +82,9 @@ class PaymentLedgerSummary(BaseModel):
     cleared_installments_count: int = 0
     transactions: List[PaymentTransactionResponse] = []
     schedule_breakdown: List[PaymentScheduleRowSummary] = []
+    booking_money_total: float = 0
+    booking_money_verified: float = 0
+    booking_money_pending: float = 0
+    booking_money_due: float = 0
+    booking_money_required: bool = False
+    booking_money_complete: bool = True
