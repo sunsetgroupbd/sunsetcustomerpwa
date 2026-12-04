@@ -667,13 +667,13 @@ async def review_edit_request(
     - Status history is recorded.
     """
     from datetime import datetime, timezone
-    from app.models.application import ApplicationStatusHistory
+    from app.models.application import ApplicationStatusHistory, INACTIVE_PURCHASE_STATUSES
 
     req = db.query(ApplicationEditRequest).filter(ApplicationEditRequest.id == request_id).first()
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Edit request not found.")
 
-    app = db.query(Application).filter(Application.id == req.application_id).first()
+    app = db.query(Application).filter(Application.id == req.application_id).with_for_update().first()
     if not app:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
 
@@ -681,6 +681,8 @@ async def review_edit_request(
     now = datetime.now(timezone.utc)
 
     if action == "approve":
+        if app.application_status in INACTIVE_PURCHASE_STATUSES:
+            raise HTTPException(status_code=409, detail="An on-hold or cancelled application cannot be unlocked for editing.")
         req.status = EditRequestStatus.APPROVED
         req.reviewed_by_id = admin_user.id
         req.admin_notes = payload.admin_notes
@@ -1017,5 +1019,4 @@ async def import_legacy_applications(
         data=res,
         message=f"Import completed: {res['created']} created, {res['skipped']} skipped.",
     )
-
 

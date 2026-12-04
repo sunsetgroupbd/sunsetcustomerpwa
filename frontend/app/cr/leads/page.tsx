@@ -13,8 +13,16 @@ import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/Textarea';
 import { Icons } from '@/components/ui/Icons';
 import { openSmsWithCredentials } from '@/lib/sms';
+
+type PurchaseAction = 'on_hold' | 'resume' | 'cancelled';
+const purchaseActionLabels = {
+  on_hold: 'Put on hold', resume: 'Resume application', cancelled: 'Cancel application',
+};
+const isPurchaseInactive = (lead: IncomingLeadItem) =>
+  lead.application_status === 'on_hold' || lead.application_status === 'cancelled';
 
 export default function CrLeadsPage() {
   const router = useRouter();
@@ -29,6 +37,54 @@ export default function CrLeadsPage() {
 
   // Lead Details Modal
   const [selectedLead, setSelectedLead] = useState<IncomingLeadItem | null>(null);
+  const [managingLead, setManagingLead] = useState<IncomingLeadItem | null>(null);
+  const [purchaseAction, setPurchaseAction] = useState<PurchaseAction | null>(null);
+  const [purchaseReason, setPurchaseReason] = useState('');
+  const [purchaseError, setPurchaseError] = useState('');
+  const [purchaseSaving, setPurchaseSaving] = useState(false);
+
+  const managePurchase = (lead: IncomingLeadItem) => {
+    setManagingLead(lead);
+    setPurchaseAction(null);
+    setPurchaseReason('');
+    setPurchaseError('');
+  };
+
+  const savePurchaseAction = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!managingLead?.application_id || !purchaseAction || purchaseSaving) return;
+    const note = purchaseReason.trim();
+    if (purchaseAction !== 'resume' && !note) {
+      setPurchaseError('Enter the reason for the customer’s request.');
+      return;
+    }
+    setPurchaseSaving(true);
+    setPurchaseError('');
+    try {
+      const updated = await api.applications.updateStatus(String(managingLead.application_id), purchaseAction, note);
+      setLeads((current) => current.map((lead) => lead.id === managingLead.id
+        ? { ...lead, application_status: updated.status ?? updated.application_status } : lead));
+      setManagingLead(null);
+      setStatusMsg({ type: 'success', text: purchaseAction === 'resume' ? 'Application resumed.' : purchaseAction === 'on_hold' ? 'Application put on hold.' : 'Application cancelled. Existing payments remain in the ledger.' });
+    } catch (error) {
+      setPurchaseError(error instanceof Error ? error.message : 'Could not update the application.');
+    } finally {
+      setPurchaseSaving(false);
+    }
+  };
+
+  const purchaseControl = (lead: IncomingLeadItem) => isPurchaseInactive(lead) ? (
+    <>
+      <Badge variant={lead.application_status === 'on_hold' ? 'warning' : 'danger'}>
+        {lead.application_status === 'on_hold' ? 'Application on hold' : 'Application cancelled'}
+      </Badge>
+      {lead.application_status === 'on_hold' && (
+        <Button type="button" variant="outline" size="sm" onClick={() => managePurchase(lead)}>Manage application</Button>
+      )}
+    </>
+  ) : (
+    <Button type="button" variant="outline" size="sm" onClick={() => managePurchase(lead)}>Manage application</Button>
+  );
 
   // Lead Deletion State
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<number>>(new Set());
@@ -471,6 +527,7 @@ export default function CrLeadsPage() {
                               )}
                               {l.application_id && (
                                 <>
+                                  {!isPurchaseInactive(l) && <>
                                   <Link href={`/cr/applications/${l.application_id}/phase2`}>
                                     <Button
                                       variant="outline"
@@ -504,11 +561,13 @@ export default function CrLeadsPage() {
                                       <span className="ml-1">Money Receipt</span>
                                     </Button>
                                   </Link>
+                                  </>}
                                   <Link href={`/cr/applications/${l.application_id}`}>
                                     <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
                                       View App
                                     </Button>
                                   </Link>
+                                  {purchaseControl(l)}
                                 </>
                               )}
                             </>
@@ -656,6 +715,7 @@ export default function CrLeadsPage() {
                                 )}
                                 {l.application_id && (
                                   <>
+                                    {!isPurchaseInactive(l) && <>
                                     <Link href={`/cr/applications/${l.application_id}/phase2`}>
                                       <Button
                                         variant="outline"
@@ -689,11 +749,13 @@ export default function CrLeadsPage() {
                                         <span className="ml-1">Money Receipt</span>
                                       </Button>
                                     </Link>
+                                    </>}
                                     <Link href={`/cr/applications/${l.application_id}`}>
                                       <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
                                         View App
                                       </Button>
                                     </Link>
+                                    {purchaseControl(l)}
                                   </>
                                 )}
                               </>
@@ -754,6 +816,34 @@ export default function CrLeadsPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal isOpen={!!managingLead} onClose={() => { if (!purchaseSaving) setManagingLead(null); }} title="Manage application" description={managingLead?.name}>
+        <form onSubmit={savePurchaseAction} className="space-y-4">
+          {purchaseError && <Alert type="error">{purchaseError}</Alert>}
+          <div className="flex flex-wrap gap-2">
+            {([managingLead?.application_status === 'on_hold' ? 'resume' : 'on_hold', 'cancelled'] as const).map((action) => (
+              <Button key={action} type="button" size="sm" variant={purchaseAction === action ? 'primary' : 'outline'}
+                disabled={purchaseSaving} onClick={() => { setPurchaseAction(action); setPurchaseError(''); }}>
+                {purchaseActionLabels[action]}
+              </Button>
+            ))}
+          </div>
+          {purchaseAction && <>
+            <p className="text-sm text-slate-600">
+              {purchaseAction === 'on_hold' ? 'Pause application processing and new payments until the customer is ready to continue.' :
+                purchaseAction === 'resume' ? 'Restore the application to its status before the hold.' :
+                'This ends the application and cannot be undone. Existing payments stay in the ledger. No refund is issued automatically.'}
+            </p>
+            <Textarea label={purchaseAction === 'resume' ? 'Note (optional)' : 'Customer’s reason (required)'}
+              required={purchaseAction !== 'resume'} value={purchaseReason} onChange={(event) => setPurchaseReason(event.target.value)} disabled={purchaseSaving} />
+            <div className="flex justify-end">
+              <Button type="submit" variant={purchaseAction === 'cancelled' ? 'danger' : 'primary'} isLoading={purchaseSaving}>
+                Confirm {purchaseAction === 'cancelled' ? 'cancellation' : purchaseAction === 'on_hold' ? 'hold' : 'resume'}
+              </Button>
+            </div>
+          </>}
+        </form>
       </Modal>
 
       {/* Modal: Activate Lead -> Create Account & Credential */}

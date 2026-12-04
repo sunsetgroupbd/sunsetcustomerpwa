@@ -99,11 +99,13 @@ export default function CrRecordPaymentPage({ params }: { params: Promise<{ id: 
               </div>
             )}
 
-            <RecordPaymentPanel
+            {application?.status === 'on_hold' || application?.status === 'cancelled' ? (
+              <Alert type="warning">New payments cannot be recorded while this application is on hold or cancelled.</Alert>
+            ) : application && <RecordPaymentPanel
               applicationId={applicationId}
               backHref={backHref}
               onRecorded={loadApplication}
-            />
+            />}
           </>
         )}
       </div>

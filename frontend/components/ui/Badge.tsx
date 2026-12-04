@@ -32,8 +32,13 @@ export const Badge: React.FC<BadgeProps> = ({ children, status, variant, classNa
         label = label || 'Action Required';
         break;
       case 'rejected':
+      case 'cancelled':
         badgeClasses = 'bg-rose-50 text-rose-700 border-rose-200';
-        label = label || 'Rejected';
+        label = label || (status === 'cancelled' ? 'Cancelled' : 'Rejected');
+        break;
+      case 'on_hold':
+        badgeClasses = 'bg-amber-50 text-amber-700 border-amber-200';
+        label = label || 'On hold';
         break;
       case 'returned':
         badgeClasses = 'bg-orange-50 text-orange-700 border-orange-200';
@@ -68,4 +73,3 @@ export const Badge: React.FC<BadgeProps> = ({ children, status, variant, classNa
     </span>
   );
 };
-

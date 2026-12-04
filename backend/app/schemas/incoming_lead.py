@@ -103,6 +103,7 @@ class IncomingLeadListItem(BaseModel):
     customer_user_id: Optional[int] = None
     customer_id_number: Optional[str] = None
     application_id: Optional[int] = None
+    application_status: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
@@ -152,5 +153,4 @@ class ActivateAndSubmitLeadRequest(BaseModel):
     bank_detail: Optional[dict[str, Any]] = None
     nominees: List[dict[str, Any]] = []
     declaration_accepted: bool = True
-
 

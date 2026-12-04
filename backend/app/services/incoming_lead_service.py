@@ -199,6 +199,11 @@ class IncomingLeadService:
 
         total = query.count()
         leads = query.order_by(desc(IncomingLead.created_at)).offset(offset).limit(limit).all()
+        application_ids = [lead.application_id for lead in leads if lead.application_id]
+        statuses = dict(
+            self.db.query(Application.id, Application.application_status)
+            .filter(Application.id.in_(application_ids)).all()
+        ) if application_ids else {}
 
         items = []
         for l in leads:
@@ -233,6 +238,7 @@ class IncomingLeadService:
                     customer_user_id=l.customer_user_id,
                     customer_id_number=cust_number,
                     application_id=l.application_id,
+                    application_status=statuses[l.application_id].value if l.application_id in statuses else None,
                     created_at=l.created_at,
                     updated_at=l.updated_at,
                 )
@@ -694,5 +700,4 @@ class IncomingLeadService:
             reference_number=ref_num,
             sms_sent=False,
         )
-
 

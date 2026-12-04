@@ -102,10 +102,12 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
   const phase2Status: Phase2Status = application.phase2_status || 'draft';
 
   const isApproved = phase2Status === 'approved';
-  const canEdit = !isApproved && ['cr', 'admin', 'subadmin'].includes(userRole || '');
+  const purchaseInactive = application.status === 'on_hold' || application.status === 'cancelled';
+  const canEdit = !purchaseInactive && !isApproved && ['cr', 'admin', 'subadmin'].includes(userRole || '');
   const canSubmit =
     canEdit && ['draft', 'correction_required', 'rejected'].includes(phase2Status);
   const canReview =
+    !purchaseInactive &&
     ['admin', 'subadmin'].includes(userRole || '') &&
     ['submitted', 'under_review'].includes(phase2Status);
 
@@ -447,7 +449,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
     Boolean(resolveSlotDocument(slot.type))
   ).length;
 
-  const documentChecklist = !isApproved ? (
+  const documentChecklist = !isApproved && !purchaseInactive ? (
     <div className="pt-3 border-t border-slate-100 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -609,7 +611,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
           </p>
         )}
 
-        {isEditing ? (
+        {isEditing && canEdit ? (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input

@@ -19,7 +19,7 @@ from app.core.exceptions import (
     NotFoundError,
     ValidationError,
 )
-from app.models.application import Application, ApplicationStatus
+from app.models.application import Application, ApplicationStatus, INACTIVE_PURCHASE_STATUSES
 from app.models.document import Document, DocumentType, VerificationStatus
 from app.models.user import User
 from app.schemas.document import DocumentResponse, DocumentVerifyRequest
@@ -53,6 +53,8 @@ class DocumentService:
 
         if user.role == "customer" and app.customer_id != user.id:
             raise AuthorizationError("You do not have permission to upload documents for this application")
+        if app.application_status in INACTIVE_PURCHASE_STATUSES:
+            raise ValidationError("Documents cannot be uploaded while the application is on hold or cancelled.")
 
         # 2. Validate and normalize document_type enum
         doc_type_str = str(document_type).lower().strip()
@@ -339,6 +341,12 @@ class DocumentService:
         if new_status not in ("verified", "rejected"):
             raise ValidationError("Status must be either 'verified' or 'rejected'")
 
+        receipt_app = None
+        if doc.application_id and doc_type_val in ("money_receipt", "payment_proof"):
+            receipt_app = self.db.query(Application).filter(Application.id == doc.application_id).with_for_update().first()
+            if receipt_app and receipt_app.application_status in INACTIVE_PURCHASE_STATUSES:
+                raise ValidationError("Application receipt review is unavailable while the application is on hold or cancelled.")
+
         doc.verification_status = VerificationStatus(new_status)
         doc.verified_by_id = verifier.id
         doc.verified_at = datetime.now(timezone.utc)
@@ -348,22 +356,19 @@ class DocumentService:
             doc.rejection_reason = None
 
         # If this is a money receipt, also reflect on application state
-        if doc.application_id and doc_type_val in ("money_receipt", "payment_proof"):
-            app = self.db.query(Application).filter(Application.id == doc.application_id).first()
-            if app:
-                if new_status == "verified":
-                    app.accounts_verified_by_id = verifier.id
-                    app.accounts_verified_at = datetime.now(timezone.utc)
-                    app.accounts_rejection_reason = None
-                    # Automatically advance to under_review if pending accounts verification
-                    if app.application_status == ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION:
-                        app.application_status = ApplicationStatus.UNDER_REVIEW
-                elif new_status == "rejected":
-                    app.accounts_verified_at = None
-                    app.accounts_rejection_reason = data.rejection_reason or "Money receipt rejected by Accounts."
-                    app.application_status = ApplicationStatus.PAYMENT_CORRECTION_REQUIRED
-                app.updated_at = datetime.now(timezone.utc)
-                self.db.add(app)
+        if receipt_app:
+            app = receipt_app
+            if new_status == "verified":
+                app.accounts_verified_by_id = verifier.id
+                app.accounts_verified_at = datetime.now(timezone.utc)
+                app.accounts_rejection_reason = None
+                if app.application_status == ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION:
+                    app.application_status = ApplicationStatus.UNDER_REVIEW
+            else:
+                app.accounts_verified_at = None
+                app.accounts_rejection_reason = data.rejection_reason or "Money receipt rejected by Accounts."
+                app.application_status = ApplicationStatus.PAYMENT_CORRECTION_REQUIRED
+            app.updated_at = datetime.now(timezone.utc)
 
         self.db.commit()
         self.db.refresh(doc)
@@ -407,4 +412,3 @@ class DocumentService:
 
         self.db.delete(doc)
         self.db.commit()
-

@@ -13,6 +13,7 @@ from app.models.application import (
     Application,
     ApplicationRemark,
     ApplicationStatus,
+    INACTIVE_PURCHASE_STATUSES,
     OwnershipDetail,
     PaymentDetail,
     PaymentStatus,
@@ -261,6 +262,9 @@ class PaymentTransactionService:
         app = self.db.query(Application).filter(Application.id == application_id).first()
         if not app:
             raise NotFoundException(resource="Application", detail=f"Application {application_id} not found.")
+
+        if app.application_status in INACTIVE_PURCHASE_STATUSES:
+            raise ValidationException(detail="New payments cannot be recorded for an application on hold or cancelled.")
 
         cat_str = (data.category or "installment").strip().lower()
         try:

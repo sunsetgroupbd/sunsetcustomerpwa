@@ -128,9 +128,11 @@ export default function CrMoneyReceiptPage({ params }: { params: Promise<{ id: s
   const customerName =
     application?.applicant_info?.full_name_en || application?.customer?.full_name || 'Customer';
   const status = application?.status;
+  const purchaseInactive = status === 'on_hold' || status === 'cancelled';
 
   const handleUpload = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (purchaseInactive) return;
     if (selectedFiles.length === 0) return;
     setIsUploading(true);
     setError(null);
@@ -233,7 +235,9 @@ export default function CrMoneyReceiptPage({ params }: { params: Promise<{ id: s
                   title="Money receipt / bank deposit slip"
                   subtitle="Attach the proof of payment. Accounts uses this receipt to verify the money received."
                 >
-                  <form onSubmit={handleUpload} className="space-y-4">
+                  {purchaseInactive ? (
+                    <Alert type="warning">New receipts cannot be uploaded while this application is on hold or cancelled.</Alert>
+                  ) : <form onSubmit={handleUpload} className="space-y-4">
                     <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-center transition-colors hover:border-[#008751]/50 hover:bg-emerald-50/30">
                       <Icons.Upload className="mx-auto h-8 w-8 text-[#008751]" />
                       <span className="mt-2 block text-sm font-bold text-slate-800">
@@ -309,7 +313,7 @@ export default function CrMoneyReceiptPage({ params }: { params: Promise<{ id: s
                         Upload &amp; Send to Accounts
                       </Button>
                     </div>
-                  </form>
+                  </form>}
                 </Card>
 
                 <Card

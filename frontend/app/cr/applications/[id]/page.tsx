@@ -330,11 +330,12 @@ export default function CrApplicationDetailPage({
     );
   }
 
-  const isEditable =
+  const purchaseInactive = application.status === 'on_hold' || application.status === 'cancelled';
+  const isEditable = !purchaseInactive && (
     application.status === 'draft' ||
     application.is_edit_unlocked ||
     application.status === 'action_required' ||
-    (application.status as any) === 'correction_required';
+    (application.status as any) === 'correction_required');
   const pendingEditReq = editRequests.find((r) => r.status === 'pending');
 
   const backLink = user?.role === 'admin' ? '/admin/dashboard?tab=applications' : '/cr/dashboard';
@@ -948,7 +949,7 @@ export default function CrApplicationDetailPage({
             {/* 4. Payment & EMI Installment Ledger Tracker */}
             <PaymentLedgerTracker
               applicationId={application.id}
-              canRecordPayment={true}
+              canRecordPayment={!purchaseInactive}
               onPaymentUpdated={loadData}
               refreshTrigger={ledgerRefreshKey}
               paymentDetail={application.payment_detail}
@@ -1242,7 +1243,6 @@ export default function CrApplicationDetailPage({
               { value: 'correction_required', label: 'Correction Required (Action Needed)' },
               { value: 'documents_required', label: 'Documents Required' },
               { value: 'rejected', label: 'Rejected' },
-              { value: 'cancelled', label: 'Cancelled' },
             ]}
           />
 

@@ -32,6 +32,7 @@ class ApplicationStatus(str, enum.Enum):
     CORRECTION_REQUIRED = "correction_required"
     APPROVED = "approved"
     REJECTED = "rejected"
+    ON_HOLD = "on_hold"
     CANCELLED = "cancelled"
 
 
@@ -40,6 +41,9 @@ class PaymentStatus(str, enum.Enum):
     PARTIAL = "partial"
     PAID = "paid"
     REFUNDED = "refunded"
+
+
+INACTIVE_PURCHASE_STATUSES = (ApplicationStatus.ON_HOLD, ApplicationStatus.CANCELLED)
 
 
 class Application(Base):
@@ -570,5 +574,3 @@ class ApplicationApproval(Base):
     @property
     def approver_name(self) -> str:
         return self.approved_by.full_name if self.approved_by else "System User"
-
-

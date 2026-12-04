@@ -29,6 +29,7 @@ from app.models.application import (
     BankDetail,
     CRAssignment,
     EditRequestStatus,
+    INACTIVE_PURCHASE_STATUSES,
     Nominee,
     OwnershipDetail,
     PaymentDetail,
@@ -64,6 +65,7 @@ VALID_TRANSITIONS: dict[str, list[str]] = {
     "correction_required": ["submitted", "cancelled"],
     "approved": ["approved"],
     "rejected": ["under_review", "rejected"],
+    "on_hold": [],
     "cancelled": [],
 }
 
@@ -301,6 +303,8 @@ class ApplicationService:
                 status_label = "Approved (Super Admin 1-Click Master Approval)"
             else:
                 status_label = f"Approved ({current_subadmin_approvals} of {required_subadmin_approvals} Subadmin Quorum)"
+        elif app.application_status in INACTIVE_PURCHASE_STATUSES:
+            status_label = "On hold" if app.application_status == ApplicationStatus.ON_HOLD else "Cancelled"
         elif not accounts_cleared:
             status_label = "Awaiting Accounts Department Payment Verification"
         elif required_subadmin_approvals > 0:
@@ -439,6 +443,7 @@ class ApplicationService:
     ) -> Application:
         """Update draft or correction_required applications."""
         app = await self.get_application(application_id, user)
+        self._require_active_purchase(app)
 
         role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
         status_val = (
@@ -672,6 +677,7 @@ class ApplicationService:
     ) -> Application:
         """Submit completed application for review with strict completeness checks."""
         app = await self.get_application(application_id, user)
+        self._require_active_purchase(app)
 
         # Update declaration_accepted on the application if passed in submit request
         if declaration_accepted is not None:
@@ -859,6 +865,7 @@ class ApplicationService:
             )
 
         app = await self.get_application(application_id, user)
+        self._require_active_purchase(app)
         if str(app.phase2_status) == "approved":
             raise ValidationError("Phase 2 is already approved and can no longer be edited.")
 
@@ -907,6 +914,7 @@ class ApplicationService:
             )
 
         app = await self.get_application(application_id, user)
+        self._require_active_purchase(app)
         if declaration_accepted is not None:
             app.declaration_accepted = declaration_accepted
 
@@ -1041,6 +1049,7 @@ class ApplicationService:
             )
 
         app = await self.get_application(application_id, user)
+        self._require_active_purchase(app)
         phase_status = str(app.phase2_status)
         if phase_status not in ("submitted", "under_review", "correction_required", "rejected"):
             raise ValidationError(
@@ -1194,8 +1203,12 @@ class ApplicationService:
     ) -> Application:
         """Validate and transition application status through strict state machine."""
         app = await self.get_application(application_id, user)
+        self.db.refresh(app, attribute_names=["application_status", "assigned_cr_id"], with_for_update=True)
         current_status_val = app.application_status.value
         target_status_val = data.new_status.lower()
+
+        if target_status_val in ("on_hold", "cancelled", "resume"):
+            return self._manage_application_status(app, target_status_val, data.reason, user)
 
         # Validate transition is permitted
         allowed = VALID_TRANSITIONS.get(current_status_val, [])
@@ -1481,6 +1494,55 @@ class ApplicationService:
         except Exception as exc:
             logger.warning("Failed to dispatch in-app notification on status change: %s", exc)
 
+        return app
+
+    @staticmethod
+    def _require_active_purchase(app: Application) -> None:
+        if app.application_status in INACTIVE_PURCHASE_STATUSES:
+            raise ValidationError("This application is on hold or cancelled and cannot be processed.")
+
+    def _manage_application_status(
+        self, app: Application, action: str, reason: Optional[str], user: User,
+    ) -> Application:
+        if user.role not in (UserRole.cr, UserRole.admin, UserRole.subadmin):
+            raise AuthorizationError("Only CR and administrators can manage this application status.")
+        if user.role == UserRole.cr and app.assigned_cr_id not in (None, user.id):
+            raise AuthorizationError("Only the assigned CR officer can manage this application.")
+        previous = app.application_status
+        if previous == ApplicationStatus.CANCELLED:
+            raise InvalidStatusTransitionError("Cancelled applications cannot be reopened.")
+        if action == "resume":
+            if previous != ApplicationStatus.ON_HOLD:
+                raise InvalidStatusTransitionError("Only applications on hold can be resumed.")
+            hold = (
+                self.db.query(ApplicationStatusHistory)
+                .filter_by(application_id=app.id, new_status=ApplicationStatus.ON_HOLD)
+                .order_by(ApplicationStatusHistory.id.desc())
+                .first()
+            )
+            if not hold or hold.previous_status in (None, ApplicationStatus.ON_HOLD, ApplicationStatus.CANCELLED):
+                raise ValidationError("No previous status was found. Contact an administrator before resuming.")
+            next_status = hold.previous_status
+        else:
+            next_status = ApplicationStatus(action)
+            if next_status == previous:
+                raise InvalidStatusTransitionError("This application is already on hold.")
+
+        note = (reason or "").strip()
+        if action != "resume" and not note:
+            raise ValidationError("Enter the customer's reason before putting the application on hold or cancelling it.")
+        note = note or "Resumed at the customer's request."
+
+        app.application_status = next_status
+        app.updated_at = datetime.now(timezone.utc)
+        self._record_history(app.id, previous, next_status, user.id, note)
+        self._audit.log(
+            user_id=user.id, action=f"application.status_{'resumed' if action == 'resume' else next_status.value}",
+            entity_type="application", entity_id=str(app.id),
+            metadata={"from": previous.value, "to": next_status.value, "reason": note},
+        )
+        self.db.commit()
+        self.db.refresh(app)
         return app
 
     # -------------------------------------------------------------------------

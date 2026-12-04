@@ -6,11 +6,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.admin import list_payment_audit_records
-from app.core.exceptions import AuthorizationError, ValidationException
+from app.core.exceptions import AuthorizationError, InvalidStatusTransitionError, ValidationError, ValidationException
 from app.db.base import Base
-from app.models.application import Application, ApplicationStatus, OwnershipDetail, PaymentDetail
+from app.models.application import Application, ApplicationStatus, ApplicationStatusHistory, OwnershipDetail, PaymentDetail
 from app.models.user import User, UserRole
-from app.schemas.application import PaymentDetailCreate
+from app.schemas.application import PaymentDetailCreate, StatusUpdateRequest
 from app.schemas.payment_transaction import PaymentTransactionCreate
 from app.services.application_service import ApplicationService
 from app.services.payment_transaction_service import PaymentTransactionService
@@ -73,6 +73,45 @@ class PaymentCarryTest(unittest.TestCase):
         rows[0] = dict(rows[0], amount=40000)
         with self.assertRaises(AuthorizationError):
             asyncio.run(svc.update_payment_schedule(self.app.id, PaymentDetailCreate(booking_schedule=rows), self.cr))
+
+    def test_hold_and_resume_preserve_payments(self):
+        service = ApplicationService(self.db)
+
+        def change(action, reason=None):
+            return asyncio.run(service.update_status(
+                self.app.id, StatusUpdateRequest(new_status=action, reason=reason), self.cr,
+            ))
+
+        first = self.record(1, 5000)
+        self.service.verify_transaction(self.app.id, first.id, 'verify', self.accounts)
+        with self.assertRaises(ValidationError):
+            change('on_hold', '   ')
+        self.assertEqual(change('on_hold', 'Customer requested more time').application_status, ApplicationStatus.ON_HOLD)
+        with self.assertRaises(ValidationException):
+            self.record(1, 1000)
+        self.assertEqual(change('resume').application_status, ApplicationStatus.APPROVED)
+        self.record(1, 1000)
+        self.assertEqual(change('cancelled', 'Customer withdrew').application_status, ApplicationStatus.CANCELLED)
+        with self.assertRaises(InvalidStatusTransitionError):
+            change('resume')
+        with self.assertRaises(ValidationException):
+            self.record(1, 1000)
+        ledger = self.service.get_ledger(self.app.id, self.cr)
+        self.assertEqual((ledger.total_paid, ledger.total_pending_verification), (5000, 1000))
+        history = self.db.query(ApplicationStatusHistory).order_by(ApplicationStatusHistory.id).all()
+        self.assertEqual([event.new_status for event in history], [
+            ApplicationStatus.ON_HOLD, ApplicationStatus.APPROVED, ApplicationStatus.CANCELLED,
+        ])
+
+    def test_can_cancel_draft_without_payments(self):
+        self.app.application_status = ApplicationStatus.DRAFT
+        self.db.commit()
+        service = ApplicationService(self.db)
+        result = asyncio.run(service.update_status(self.app.id, StatusUpdateRequest(
+            new_status='cancelled', reason='Customer withdrew before paying',
+        ), self.cr))
+        self.assertEqual(result.application_status, ApplicationStatus.CANCELLED)
+        self.assertEqual(self.service.get_ledger(self.app.id, self.cr).transactions, [])
 
     def test_emi_unlocks_only_after_full_booking_clearance(self):
         self.app.payment_detail.booking_schedule = self.rows

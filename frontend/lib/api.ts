@@ -340,7 +340,7 @@ export const api = {
       }),
 
     updateStatus: (id: string, status: string, notes?: string, correctionDetails?: string) =>
-      request<Application>(`/applications/${id}/status`, {
+      request<Application & { application_status?: Application['status'] }>(`/applications/${id}/status`, {
         method: 'POST',
         body: JSON.stringify({
           new_status: status,

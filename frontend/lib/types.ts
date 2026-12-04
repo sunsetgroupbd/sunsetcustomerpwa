@@ -14,6 +14,7 @@ export type ApplicationStatus =
   | 'approved'
   | 'rejected'
   | 'returned'
+  | 'on_hold'
   | 'cancelled';
 
 export type Phase2Status =
@@ -571,6 +572,7 @@ export interface IncomingLeadItem {
   customer_user_id?: number | null;
   customer_id_number?: string | null;
   application_id?: number | null;
+  application_status?: ApplicationStatus | null;
   created_at: string;
   updated_at: string;
 }
@@ -600,5 +602,4 @@ export interface ActivateLeadResponse {
   reference_number: string;
   sms_sent: boolean;
 }
-
 
