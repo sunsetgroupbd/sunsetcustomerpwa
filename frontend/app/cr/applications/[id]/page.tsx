@@ -647,6 +647,7 @@ export default function CrApplicationDetailPage({
               application={application}
               userRole={user?.role}
               onRefresh={loadData}
+              documents={documents}
             />
 
             {/* 2. Document Verification & Visual Previews */}

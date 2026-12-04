@@ -500,6 +500,18 @@
     visibility: visible;
   }
 
+  .sr-only {
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border-width: 0;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    position: absolute;
+    overflow: hidden;
+  }
+
   .absolute {
     position: absolute;
   }
@@ -2640,6 +2652,10 @@
     background-color: var(--color-slate-400);
   }
 
+  .bg-slate-500 {
+    background-color: var(--color-slate-500);
+  }
+
   .bg-slate-700 {
     background-color: var(--color-slate-700);
   }
@@ -4257,6 +4273,10 @@
     line-height: var(--tw-leading, var(--text-xs--line-height));
   }
 
+  .file\:text-\[11px\]::file-selector-button {
+    font-size: 11px;
+  }
+
   .file\:font-semibold::file-selector-button {
     --tw-font-weight: var(--font-weight-semibold);
     font-weight: var(--font-weight-semibold);
@@ -4294,6 +4314,10 @@
 
     .hover\:border-\[\#008751\]\/40:hover {
       border-color: oklab(54.8585% -.120258 .0510874 / .4);
+    }
+
+    .hover\:border-\[\#008751\]\/50:hover {
+      border-color: oklab(54.8585% -.120258 .0510874 / .5);
     }
 
     .hover\:border-amber-300:hover {
@@ -4346,6 +4370,16 @@
 
     .hover\:bg-emerald-50:hover {
       background-color: var(--color-emerald-50);
+    }
+
+    .hover\:bg-emerald-50\/30:hover {
+      background-color: #ecfdf54d;
+    }
+
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-emerald-50\/30:hover {
+        background-color: color-mix(in oklab, var(--color-emerald-50) 30%, transparent);
+      }
     }
 
     .hover\:bg-emerald-100:hover {
@@ -4888,6 +4922,10 @@
       flex: none;
     }
 
+    .sm\:shrink-0 {
+      flex-shrink: 0;
+    }
+
     .sm\:grid-cols-2 {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -5284,6 +5322,10 @@
 
     .xl\:top-24 {
       top: calc(var(--spacing) * 24);
+    }
+
+    .xl\:grid-cols-\[minmax\(0\,1fr\)_320px\] {
+      grid-template-columns: minmax(0, 1fr) 320px;
     }
 
     .xl\:grid-cols-\[minmax\(0\,1fr\)_340px\] {

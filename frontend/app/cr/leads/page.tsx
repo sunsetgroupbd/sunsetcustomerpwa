@@ -493,6 +493,17 @@ export default function CrLeadsPage() {
                                       <span className="ml-1">Record Payment</span>
                                     </Button>
                                   </Link>
+                                  <Link href={`/cr/applications/${l.application_id}/money-receipt`}>
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      className="text-amber-700 border-amber-300 hover:bg-amber-50 text-xs px-2.5 py-1 h-7"
+                                      title="Upload a money receipt or bank deposit slip for Accounts verification"
+                                    >
+                                      <Icons.Upload className="w-3.5 h-3.5" />
+                                      <span className="ml-1">Money Receipt</span>
+                                    </Button>
+                                  </Link>
                                   <Link href={`/cr/applications/${l.application_id}`}>
                                     <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
                                       View App
@@ -665,6 +676,17 @@ export default function CrLeadsPage() {
                                       >
                                         <Icons.CreditCard className="w-3.5 h-3.5" />
                                         <span className="ml-1">Record Payment</span>
+                                      </Button>
+                                    </Link>
+                                    <Link href={`/cr/applications/${l.application_id}/money-receipt`}>
+                                      <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="text-amber-700 border-amber-300 hover:bg-amber-50"
+                                        title="Upload a money receipt or bank deposit slip for Accounts verification"
+                                      >
+                                        <Icons.Upload className="w-3.5 h-3.5" />
+                                        <span className="ml-1">Money Receipt</span>
                                       </Button>
                                     </Link>
                                     <Link href={`/cr/applications/${l.application_id}`}>

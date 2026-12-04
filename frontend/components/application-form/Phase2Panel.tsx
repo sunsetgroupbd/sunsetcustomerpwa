@@ -13,6 +13,18 @@ interface Phase2PanelProps {
   application: Application;
   userRole?: string;
   onRefresh: () => void;
+  documents?: Phase2Document[];
+}
+
+interface Phase2Document {
+  id?: number | string;
+  document_type?: string;
+  type?: string;
+  original_filename?: string;
+  file_name?: string;
+  verification_status?: string;
+  download_url?: string;
+  url?: string;
 }
 
 interface NomineeDraft {
@@ -69,6 +81,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
   application,
   userRole,
   onRefresh,
+  documents = [],
 }) => {
   const info = (application.applicant_info || {}) as Phase2Applicant;
   const phase2Status: Phase2Status = application.phase2_status || 'draft';
@@ -82,9 +95,10 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isReviewing, setIsReviewing] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
   const [reviewReason, setReviewReason] = useState('');
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadSelections, setUploadSelections] = useState<Record<string, File | null>>({});
+  const [uploadingType, setUploadingType] = useState<string | null>(null);
+  const [uploadResetKey, setUploadResetKey] = useState(0);
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const populate = () => {
@@ -238,24 +252,99 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
     }
   };
 
-  const handleUpload = async () => {
-    if (!uploadFile) return;
-    setIsUploading(true);
+  const handleUploadDocument = async (docType: string, label: string) => {
+    const file = uploadSelections[docType];
+    if (!file) return;
+    setUploadingType(docType);
     setMsg(null);
     try {
-      await api.applications.uploadDocument(String(application.id), 'other', uploadFile);
-      setUploadFile(null);
-      setMsg({ type: 'success', text: 'Attachment uploaded successfully.' });
+      await api.applications.uploadDocument(String(application.id), docType, file);
+      setUploadSelections((previous) => ({ ...previous, [docType]: null }));
+      setUploadResetKey((previous) => previous + 1);
+      setMsg({ type: 'success', text: `${label} uploaded successfully.` });
       onRefresh();
     } catch (err) {
       setMsg({
         type: 'error',
-        text: errorMessage(err) || 'Failed to upload attachment.',
+        text: errorMessage(err) || `Failed to upload ${label.toLowerCase()}.`,
       });
     } finally {
-      setIsUploading(false);
+      setUploadingType(null);
     }
   };
+
+  const nomineeNames = (application.nominees || [])
+    .map((nominee: Phase2Nominee) => nominee.full_name || nominee.name || '')
+    .filter(Boolean)
+    .join(', ');
+
+  const documentSlots: Array<{
+    type: string;
+    label: string;
+    hint: string;
+    required: boolean;
+  }> = [
+    {
+      type: 'nid_front',
+      label: 'Customer NID — Front / Passport Page',
+      hint: 'Clear photo or scan of the customer NID front side, or the passport information page.',
+      required: true,
+    },
+    {
+      type: 'nid_back',
+      label: 'Customer NID — Back Side',
+      hint: 'Back side of the customer NID card.',
+      required: false,
+    },
+    {
+      type: 'nominee_nid',
+      label: 'Nominee NID — Front / Passport Page',
+      hint: nomineeNames
+        ? `Identity document for the nominee: ${nomineeNames}.`
+        : 'Identity document of the nominee recorded in Phase 2.',
+      required: Boolean(application.nominees?.length),
+    },
+    {
+      type: 'nominee_nid_back',
+      label: 'Nominee NID — Back Side',
+      hint: 'Back side of the nominee NID card.',
+      required: false,
+    },
+    {
+      type: 'nominee_photo',
+      label: 'Nominee Photograph',
+      hint: 'Passport-size photograph of the nominee.',
+      required: false,
+    },
+    {
+      type: 'tin_certificate',
+      label: 'e-TIN Certificate',
+      hint: 'Official TIN certificate copy, if available.',
+      required: false,
+    },
+    {
+      type: 'other',
+      label: 'Other Supporting Document',
+      hint: 'Any additional deed, utility bill, bank statement, or supporting paper.',
+      required: false,
+    },
+  ];
+
+  const uploadedByType = new Map<string, Phase2Document>();
+  documents.forEach((document) => {
+    const type = String(document.document_type || document.type || '').toLowerCase();
+    if (!type) return;
+    const existing = uploadedByType.get(type);
+    if (!existing || Number(document.id || 0) >= Number(existing.id || 0)) {
+      uploadedByType.set(type, document);
+    }
+  });
+  const requiredSlots = documentSlots.filter((slot) => slot.required);
+  const uploadedRequiredCount = requiredSlots.filter(
+    (slot) =>
+      uploadedByType.has(slot.type) ||
+      (slot.type === 'nid_front' && uploadedByType.has('passport'))
+  ).length;
 
   return (
     <Card
@@ -475,34 +564,123 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
               )}
             </div>
 
-            {/* Optional attachment upload */}
+            {/* Document checklist — specific Phase 2 requirements */}
             {!isApproved && (
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <span className="text-slate-500 font-semibold block">
-                  Documents &amp; Attachments (Optional)
-                </span>
-                <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                  <input
-                    type="file"
-                    accept="image/*,.pdf"
-                    onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                    className="block w-full text-xs text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleUpload}
-                    disabled={!uploadFile}
-                    isLoading={isUploading}
-                    leftIcon={<Icons.Upload className="w-3.5 h-3.5" />}
-                    className="shrink-0"
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-slate-700 font-bold block">Document Checklist &amp; Attachments</span>
+                    <p className="text-[11px] text-slate-500">
+                      Upload the specific identity and nominee documents needed for this deed.
+                    </p>
+                  </div>
+                  <span
+                    className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                      uploadedRequiredCount === requiredSlots.length
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
                   >
-                    Upload Attachment
-                  </Button>
+                    {uploadedRequiredCount} / {requiredSlots.length} required uploaded
+                  </span>
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {documentSlots.map((slot) => {
+                    const uploaded =
+                      uploadedByType.get(slot.type) ||
+                      (slot.type === 'nid_front' ? uploadedByType.get('passport') : undefined);
+                    const selectedFile = uploadSelections[slot.type] || null;
+                    const isCurrentUploading = uploadingType === slot.type;
+                    const verification = String(uploaded?.verification_status || '').toLowerCase();
+                    return (
+                      <div
+                        key={slot.type}
+                        className={`rounded-xl border p-3 space-y-2.5 ${
+                          uploaded
+                            ? 'border-emerald-200 bg-emerald-50/30'
+                            : 'border-slate-200 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="text-xs font-bold text-slate-800 block">{slot.label}</span>
+                            <p className="text-[11px] text-slate-500 mt-0.5">{slot.hint}</p>
+                          </div>
+                          {uploaded ? (
+                            <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-200">
+                              <Icons.Check className="w-2.5 h-2.5" /> Uploaded
+                            </span>
+                          ) : slot.required ? (
+                            <span className="shrink-0 text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                              Required
+                            </span>
+                          ) : (
+                            <span className="shrink-0 text-[10px] font-medium text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
+                              Optional
+                            </span>
+                          )}
+                        </div>
+
+                        {uploaded ? (
+                          <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-2.5 py-2">
+                            <span className="truncate text-[11px] font-semibold text-slate-700">
+                              {uploaded.original_filename || uploaded.file_name || 'Uploaded file'}
+                            </span>
+                            {verification && (
+                              <span
+                                className={`shrink-0 text-[10px] font-bold uppercase ${
+                                  verification === 'verified'
+                                    ? 'text-emerald-700'
+                                    : verification === 'rejected'
+                                    ? 'text-rose-700'
+                                    : 'text-amber-700'
+                                }`}
+                              >
+                                {verification.replace('_', ' ')}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] italic text-slate-400">Not uploaded yet</p>
+                        )}
+
+                        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                          <input
+                            key={`${slot.type}-${uploadResetKey}`}
+                            type="file"
+                            accept="image/*,.pdf"
+                            onChange={(event) =>
+                              setUploadSelections((previous) => ({
+                                ...previous,
+                                [slot.type]: event.target.files?.[0] || null,
+                              }))
+                            }
+                            className="block w-full min-w-0 text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+                          />
+                          <Button
+                            type="button"
+                            variant={uploaded ? 'outline' : 'primary'}
+                            size="sm"
+                            onClick={() => handleUploadDocument(slot.type, slot.label)}
+                            disabled={!selectedFile}
+                            isLoading={isCurrentUploading}
+                            leftIcon={<Icons.Upload className="w-3.5 h-3.5" />}
+                            className={`shrink-0 ${
+                              uploaded ? '' : 'bg-[#006B3E] hover:bg-[#005230] font-semibold'
+                            }`}
+                          >
+                            {uploaded ? 'Replace' : 'Upload'}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
                 <p className="text-[11px] text-slate-400">
-                  Uploaded attachments also appear in the documents section above.
+                  Uploaded files also appear in the documents section above. For multiple nominees, upload each
+                  nominee&apos;s NID under <strong>Other Supporting Document</strong> and name the file clearly.
                 </p>
               </div>
             )}

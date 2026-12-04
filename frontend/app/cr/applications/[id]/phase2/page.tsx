@@ -18,6 +18,7 @@ export default function CrPhase2Page({ params }: { params: Promise<{ id: string 
   const { user, isLoading: authLoading } = useAuth();
 
   const [application, setApplication] = useState<Application | null>(null);
+  const [documents, setDocuments] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,8 +26,12 @@ export default function CrPhase2Page({ params }: { params: Promise<{ id: string 
 
   const loadApplication = async () => {
     try {
-      const app = await api.applications.get(applicationId);
+      const [app, docsRes] = await Promise.all([
+        api.applications.get(applicationId),
+        api.applications.getDocuments(applicationId).catch(() => []),
+      ]);
       setApplication(app);
+      setDocuments(Array.isArray(docsRes) ? docsRes : (docsRes as any)?.data || []);
     } catch (err: any) {
       setError(err.message || 'Failed to load application.');
     } finally {
@@ -82,7 +87,12 @@ export default function CrPhase2Page({ params }: { params: Promise<{ id: string 
               </div>
             </div>
 
-            <Phase2Panel application={application} userRole={user?.role} onRefresh={loadApplication} />
+            <Phase2Panel
+              application={application}
+              userRole={user?.role}
+              onRefresh={loadApplication}
+              documents={documents}
+            />
           </>
         ) : null}
       </div>
