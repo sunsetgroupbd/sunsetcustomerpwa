@@ -654,15 +654,21 @@ class IncomingLeadService:
             )
 
         if current_user.role == UserRole.cr:
-            self.db.add(CRAssignment(application_id=app.id, cr_user_id=current_user.id))
+            self.db.add(
+                CRAssignment(
+                    application_id=app.id,
+                    cr_user_id=current_user.id,
+                    assigned_by_id=current_user.id,
+                )
+            )
 
         self.db.add(
             ApplicationStatusHistory(
                 application_id=app.id,
-                from_status=None,
-                to_status=ApplicationStatus.SUBMITTED,
+                previous_status=None,
+                new_status=ApplicationStatus.SUBMITTED,
                 changed_by_id=current_user.id,
-                remarks=f"Lead activated & application submitted by {current_user.full_name}.",
+                reason=f"Lead activated & application submitted by {current_user.full_name}.",
             )
         )
 

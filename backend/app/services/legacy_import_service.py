@@ -450,10 +450,10 @@ class LegacyImportService:
                 self.db.add(
                     ApplicationStatusHistory(
                         application_id=app.id,
-                        from_status=None,
-                        to_status=app_status,
+                        previous_status=None,
+                        new_status=app_status,
                         changed_by_id=admin_user.id,
-                        remarks=f"Legacy application imported by {admin_user.full_name}.",
+                        reason=f"Legacy application imported by {admin_user.full_name}.",
                     )
                 )
 
