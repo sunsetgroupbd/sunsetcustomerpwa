@@ -2273,7 +2273,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     : s.title
                 }
               >
-                {isComplete ? <Icons.Check className="w-3.5 h-3.5 text-white" /> : s.number}
+                {isComplete ? <Icons.Check className="w-3.5 h-3.5 text-white" /> : phaseIdx + 1}
               </button>
             );
           })}
@@ -2298,7 +2298,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                   className="flex flex-col items-center text-center group cursor-pointer focus:outline-none"
                   title={
                     isIncomplete
-                      ? `Step ${s.number}: ${s.title} (Incomplete - missing required info)`
+                      ? `Step ${phaseIdx + 1}: ${s.title} (Incomplete - missing required info)`
                       : `Jump to ${s.title}`
                   }
                 >
@@ -2313,7 +2313,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                         : 'bg-slate-100 text-slate-400 border border-slate-200 group-hover:bg-slate-200'
                     }`}
                   >
-                    {isComplete ? <Icons.Check className="w-4 h-4 text-white" /> : s.number}
+                    {isComplete ? <Icons.Check className="w-4 h-4 text-white" /> : phaseIdx + 1}
                   </div>
                   <span
                     className={`text-[11px] font-medium mt-1.5 whitespace-nowrap transition-colors ${
@@ -2714,7 +2714,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         {currentStep === 4 && (
           <div className="space-y-6">
             <div className="border-b border-slate-100 pb-3">
-              <h3 className="text-base font-semibold text-slate-900">Step 4: Bank Account Details (Optional)</h3>
+              <h3 className="text-base font-semibold text-slate-900">Step 2: Bank Account Details (Optional)</h3>
               <p className="text-xs text-slate-500">
                 Bank account for dividend, profit distribution, and official transactions. You may
                 skip this step and provide it later.
@@ -2758,7 +2758,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         {currentStep === 5 && (
           <div className="space-y-6">
             <div className="border-b border-slate-100 pb-3">
-              <h3 className="text-base font-semibold text-slate-900">Step 5: Ownership Package &amp; Pricing</h3>
+              <h3 className="text-base font-semibold text-slate-900">Step 3: Ownership Package &amp; Pricing</h3>
               <p className="text-xs text-slate-500">
                 Select your desired ownership package for {currentBusiness.name}.
               </p>
@@ -3201,7 +3201,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
           return (
             <div className="space-y-6">
               <div className="border-b border-slate-100 pb-3">
-                <h3 className="text-base font-semibold text-slate-900">Step 6: Payment Schedule &amp; Installments</h3>
+                <h3 className="text-base font-semibold text-slate-900">Step 4: Payment Schedule &amp; Installments</h3>
                 <p className="text-xs text-slate-500">
                   Configure token payment, booking money (single or EMIs), and regular installment plan.
                 </p>
@@ -3799,7 +3799,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         {currentStep === 8 && (
           <div className="space-y-6">
             <div className="border-b border-slate-100 pb-3">
-              <h3 className="text-base font-semibold text-slate-900">Step 8: Declaration &amp; Final Review</h3>
+              <h3 className="text-base font-semibold text-slate-900">Step 5: Declaration &amp; Final Review</h3>
               <p className="text-xs text-slate-500">
                 Review your application thoroughly and agree to Sunset Group terms.
               </p>
