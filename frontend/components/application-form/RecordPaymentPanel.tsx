@@ -68,6 +68,55 @@ const formatScheduleDate = (value?: string | null) => {
   return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
+function ReceiptPicker({ target, disabled, onSelect }: {
+  target: string;
+  disabled: boolean;
+  onSelect: (files: File[]) => void;
+}) {
+  return (
+    <label className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus-within:ring-2 focus-within:ring-[#008751] ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-slate-50'}`}>
+      <Icons.Upload className="h-3.5 w-3.5" />
+      Attach money receipt
+      <input
+        type="file"
+        multiple
+        accept="image/*,.pdf"
+        aria-label={`Attach money receipt for ${target}`}
+        disabled={disabled}
+        className="sr-only"
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? []);
+          event.currentTarget.value = '';
+          if (files.length) onSelect(files);
+        }}
+      />
+    </label>
+  );
+}
+
+function ReceiptPreview({ file, onClose }: { file: File; onClose: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4" onClick={onClose}>
+      <div className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-2xl bg-white p-3" onClick={(event) => event.stopPropagation()}>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="truncate text-xs font-bold text-slate-800">{file.name}</span>
+          <Button type="button" size="sm" variant="outline" onClick={onClose}>Close</Button>
+        </div>
+        {url && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+          ? <iframe src={url} title="Receipt PDF" className="h-[70vh] w-full rounded-lg" />
+          : <img src={url} alt={file.name} className="max-h-[70vh] w-full object-contain" />)}
+      </div>
+    </div>
+  );
+}
+
 interface RecordPaymentPanelProps {
   applicationId: string | number;
   backHref: string;
@@ -92,8 +141,8 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
   const [branchName, setBranchName] = useState('');
   const [trxRef, setTrxRef] = useState('');
   const [notes, setNotes] = useState('');
-  const [receiptFiles, setReceiptFiles] = useState<File[]>([]);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [receiptsByPayment, setReceiptsByPayment] = useState<Record<string, File[]>>({});
+  const [previewFile, setPreviewFile] = useState<File | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -109,6 +158,10 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
     [ledger, category]
   );
   const activeRow = rows.find((row) => String(row.installment_no) === selectedRow) || null;
+  const receiptKeyFor = (row?: PaymentScheduleRowSummary | null) =>
+    `${applicationId}:${category}:${row?.installment_no ?? 'unscheduled'}`;
+  const receiptKey = receiptKeyFor(activeRow);
+  const receiptFiles = receiptsByPayment[receiptKey] ?? [];
   const numericAmount = Number(amount) || 0;
   const remainingAfter = activeRow ? Math.max(0, activeRow.due_amount - numericAmount) : null;
 
@@ -140,17 +193,49 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
     setBranchName('');
     setTrxRef('');
     setNotes('');
-    setReceiptFiles([]);
-    setPreviewUrl(null);
+    setPreviewFile(null);
     setStatusMsg(null);
     setRecordedSummary(null);
   };
 
   const selectRow = (row: PaymentScheduleRowSummary) => {
-    setSelectedRow(String(row.installment_no));
+    const rowId = String(row.installment_no);
+    if (rowId === selectedRow) return;
+    setSelectedRow(rowId);
     setAmount('');
+    setPreviewFile(null);
     setStatusMsg(null);
   };
+
+  const attachReceipts = (files: File[], row?: PaymentScheduleRowSummary) => {
+    if (row) selectRow(row);
+    const key = receiptKeyFor(row);
+    setReceiptsByPayment((previous) => ({ ...previous, [key]: [...(previous[key] ?? []), ...files] }));
+  };
+
+  const receiptList = receiptFiles.length > 0 && (
+    <ul className="space-y-1">
+      {receiptFiles.map((file, index) => (
+        <li key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs">
+          <button type="button" onClick={() => setPreviewFile(file)} className="min-w-0 flex-1 truncate text-left font-semibold text-slate-700 underline" title={file.name}>
+            {file.name}
+          </button>
+          <button
+            type="button"
+            disabled={isSubmitting}
+            aria-label={`Remove ${file.name}`}
+            onClick={() => setReceiptsByPayment((previous) => ({
+              ...previous,
+              [receiptKey]: (previous[receiptKey] ?? []).filter((_, i) => i !== index),
+            }))}
+            className="shrink-0 px-1.5 py-1 font-semibold text-rose-700"
+          >
+            Remove
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -172,8 +257,8 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
     try {
       const formData = new FormData();
       formData.append('category', category);
-      if (usesSchedule && selectedRow) {
-        formData.append('installment_number', selectedRow);
+      if (activeRow) {
+        formData.append('installment_number', String(activeRow.installment_no));
       }
       formData.append('amount', String(numericAmount));
       formData.append('payment_method', paymentMethod);
@@ -187,6 +272,11 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
       preparedFiles.forEach((file) => formData.append('receipt_files', file));
 
       await api.applications.recordPayment(String(applicationId), formData);
+      setReceiptsByPayment((previous) => {
+        const remaining = { ...previous };
+        delete remaining[receiptKey];
+        return remaining;
+      });
 
       const rowLabel = activeRow
         ? activeRow.is_rest_due || activeRow.row_type === 'rest_due'
@@ -313,13 +403,15 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
           {usesSchedule && rows.length > 0 ? (
             <Card
               title={category === 'booking_money' ? '2. Which booking payment are you collecting?' : '2. Which installment are you collecting?'}
-              subtitle="Select the schedule row this payment applies to."
+              subtitle="Select a payment or attach its receipt directly on the row. Files are uploaded when you submit that payment."
             >
                 <div className="space-y-2">
                   {rows.map((row) => {
                     const id = String(row.installment_no);
                     const active = selectedRow === id;
                     const isRestDue = Boolean(row.is_rest_due || row.row_type === 'rest_due');
+                    const rowLabel = isRestDue ? 'Rest Due (after last EMI)' : `${category === 'booking_money' ? 'Booking payment' : 'Installment'} #${id}`;
+                    const attachmentCount = receiptsByPayment[receiptKeyFor(row)]?.length ?? 0;
                     const fullyPaid = row.due_amount <= 0;
                     return (
                       <div
@@ -332,10 +424,12 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                             : 'border-slate-200 bg-white'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => selectRow(row)}
-                          className="flex w-full flex-col gap-2 p-3 text-left sm:flex-row sm:items-center sm:justify-between"
+                        <div className="flex flex-wrap items-center">
+                         <button
+                           type="button"
+                           disabled={isSubmitting || categoryBlocked}
+                           onClick={() => selectRow(row)}
+                           className="flex flex-1 flex-wrap items-center justify-between gap-2 p-3 text-left"
                         >
                           <span className="flex items-center gap-3 min-w-0">
                             <span
@@ -349,7 +443,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                             </span>
                             <span className="min-w-0">
                               <span className={`block text-xs font-bold ${isRestDue ? 'text-amber-950' : 'text-slate-900'}`}>
-                                {isRestDue ? 'Rest Due (after last EMI)' : `Installment #${id}`}
+                                 {rowLabel}
                               </span>
                               <span className="block text-[11px] text-slate-500">
                                 Due {formatScheduleDate(row.date)}
@@ -380,7 +474,16 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                               </span>
                             </span>
                           </span>
-                        </button>
+                         </button>
+                         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+                           <ReceiptPicker target={rowLabel} disabled={isSubmitting || categoryBlocked} onSelect={(files) => attachReceipts(files, row)} />
+                           {attachmentCount > 0 && (
+                             <span className="text-[11px] font-semibold text-emerald-700">
+                               {attachmentCount} attached
+                             </span>
+                           )}
+                         </div>
+                        </div>
 
                         {active && (
                           <div className="border-t border-emerald-200/70 px-3 pb-3 pt-3 space-y-2.5">
@@ -433,6 +536,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                                 <span className="font-bold text-amber-700">{formatCurrency(row.pending_amount)}</span>
                               </div>
                             </div>
+                            {receiptList}
                             {isRestDue && (
                               <p className="text-[11px] text-amber-800">
                                 Any balance left after the last installment flows here. Partial payments can be
@@ -541,75 +645,15 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                 </div>
               )}
 
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                    Receipt / bank slip(s)
-                  </label>
-                  {receiptFiles.length > 0 && (
-                    <span className="rounded-full bg-[#008751]/10 px-2 py-0.5 text-[10px] font-bold text-[#008751]">
-                      {receiptFiles.length} file{receiptFiles.length > 1 ? 's' : ''} attached
-                    </span>
-                  )}
+              {rows.length === 0 && (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/80 p-3.5 space-y-2.5">
+                  <ReceiptPicker target={CATEGORY_LABELS[category]} disabled={isSubmitting || categoryBlocked} onSelect={attachReceipts} />
+                  {receiptList}
+                  <p className="text-[11px] text-slate-500">
+                    Attach a deposit slip or money receipt to send with this payment.
+                  </p>
                 </div>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf"
-                  onChange={(event) => {
-                    const selected = Array.from(event.target.files || []);
-                    if (selected.length > 0) {
-                      setReceiptFiles((previous) => [...previous, ...selected]);
-                    }
-                    event.target.value = '';
-                  }}
-                  className="block w-full cursor-pointer text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-[#008751]/10 file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-[#008751] hover:file:bg-[#008751]/20"
-                />
-                {receiptFiles.length > 0 && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                    {receiptFiles.map((file, index) => {
-                      const isImage = file.type.startsWith('image/');
-                      const objectUrl = URL.createObjectURL(file);
-                      return (
-                        <div
-                          key={`${file.name}-${index}`}
-                          className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white p-2 text-xs"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setPreviewUrl(objectUrl)}
-                            className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 text-[10px] font-bold text-rose-700 hover:opacity-90"
-                            title={isImage ? 'Preview image' : 'Preview PDF'}
-                          >
-                            {isImage ? (
-                              <img src={objectUrl} alt={file.name} className="h-full w-full object-cover" />
-                            ) : (
-                              'PDF'
-                            )}
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate font-semibold text-slate-800">{file.name}</div>
-                            <div className="text-[10px] text-slate-400">
-                              {(file.size / 1024).toFixed(0)} KB · Click to preview
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setReceiptFiles((previous) => previous.filter((_, i) => i !== index))}
-                            className="shrink-0 rounded-lg px-1.5 py-1 font-bold text-rose-500 hover:bg-rose-50 hover:text-rose-700"
-                            title="Remove file"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                <p className="text-[11px] text-slate-500">
-                  Attach the deposit slip or money receipt. Accounts will verify it before the ledger is updated.
-                </p>
-              </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider">
@@ -664,6 +708,10 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                 <dt className="text-slate-500">This payment</dt>
                 <dd className="text-base font-bold text-[#006B3E]">{formatCurrency(numericAmount)}</dd>
               </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500">Receipts for this payment</dt>
+                <dd className="font-semibold text-slate-800">{receiptFiles.length}</dd>
+              </div>
               {activeRow && remainingAfter !== null && (
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-slate-500">Remaining after</dt>
@@ -703,33 +751,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
         </aside>
       </div>
 
-      {previewUrl && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
-          onClick={() => setPreviewUrl(null)}
-        >
-          <div
-            className="max-h-[85vh] w-full max-w-2xl overflow-auto rounded-2xl bg-white p-3"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800">Receipt preview</span>
-              <button
-                type="button"
-                onClick={() => setPreviewUrl(null)}
-                className="rounded-lg px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100"
-              >
-                Close
-              </button>
-            </div>
-            {previewUrl.toLowerCase().endsWith('.pdf') ? (
-              <iframe src={previewUrl} title="Receipt PDF" className="h-[70vh] w-full rounded-lg" />
-            ) : (
-              <img src={previewUrl} alt="Receipt preview" className="max-h-[70vh] w-full object-contain" />
-            )}
-          </div>
-        </div>
-      )}
+      {previewFile && <ReceiptPreview file={previewFile} onClose={() => setPreviewFile(null)} />}
     </form>
   );
 };
