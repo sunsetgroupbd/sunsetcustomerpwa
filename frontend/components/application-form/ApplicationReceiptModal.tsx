@@ -56,6 +56,11 @@ export interface ReceiptData {
     number_of_installments?: number | null;
     installment_amount?: number | null;
     installment_start_date?: string | null;
+    installment_schedule?: Array<{
+      installment_no: number;
+      date: string;
+      amount: number;
+    }> | null;
     dues_amount?: number | null;
   };
   bankDetail?: {
@@ -172,6 +177,21 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
     bookingSchedule.some(
       (row: { amount?: number }) =>
         Math.round(Number(row.amount) || 0) !== Math.round(bookingFirstEmi)
+    );
+  const installmentSchedule = Array.isArray(pay.installment_schedule)
+    ? pay.installment_schedule
+    : [];
+  const installmentFirstEmi = Number(installmentSchedule[0]?.amount) || 0;
+  const installmentLastEmi =
+    Number(installmentSchedule[installmentSchedule.length - 1]?.amount) ||
+    installmentFirstEmi;
+  const installmentEmi =
+    installmentFirstEmi || Number(pay.installment_amount) || 0;
+  const installmentEmiVaries =
+    installmentSchedule.length > 1 &&
+    installmentSchedule.some(
+      (row: { amount?: number }) =>
+        Math.round(Number(row.amount) || 0) !== Math.round(installmentFirstEmi)
     );
   const remainingDues = Number(pay.dues_amount) || Math.max(0, netTotal - bookingTotal);
   const refNum = data.referenceNumber || 'SKH-2026-00001';
@@ -525,7 +545,11 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
               <td>
                 ${
                   pay.number_of_installments
-                    ? `${pay.number_of_installments} &times; ৳ ${(Number(pay.installment_amount) || 0).toLocaleString('en-IN')} (${pay.installment_type || 'Monthly'})${pay.installment_start_date ? `<br><small style="color:#0f172a; font-weight:600;">(Starts: ${pay.installment_start_date})</small>` : ''}`
+                    ? `${
+                        installmentEmiVaries
+                          ? `${pay.number_of_installments} EMIs, last ৳ ${installmentLastEmi.toLocaleString('en-IN')}`
+                          : `${pay.number_of_installments} &times; ৳ ${installmentEmi.toLocaleString('en-IN')}`
+                      } (${pay.installment_type || 'Monthly'})${pay.installment_start_date ? `<br><small style="color:#0f172a; font-weight:600;">(Starts: ${pay.installment_start_date})</small>` : ''}`
                     : 'Lump Sum Payment'
                 }
               </td>
@@ -957,9 +981,12 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
                     <span className="font-bold text-slate-900 text-[10px] block">
                       {pay.number_of_installments ? `${pay.number_of_installments} Months` : 'Lump Sum'}
                     </span>
-                    {pay.installment_amount ? (
+                    {installmentEmi ? (
                       <span className="text-[9px] text-slate-800 font-semibold block">
-                        ৳ {(Number(pay.installment_amount) || 0).toLocaleString('en-IN')}/mo
+                        ৳ {installmentEmi.toLocaleString('en-IN')}
+                        {installmentEmiVaries
+                          ? ` (last ৳ ${installmentLastEmi.toLocaleString('en-IN')})`
+                          : ''}/mo
                       </span>
                     ) : null}
                   </div>

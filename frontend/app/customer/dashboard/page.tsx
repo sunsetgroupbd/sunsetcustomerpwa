@@ -594,6 +594,7 @@ export default function CustomerDashboardPage() {
               number_of_installments: Number(receiptApp.payment_detail?.number_of_installments) || 0,
               installment_amount: Number(receiptApp.payment_detail?.installment_amount) || 0,
               installment_start_date: receiptApp.payment_detail?.installment_start_date || (receiptApp.payment_detail as any)?.installment_starting_date,
+              installment_schedule: receiptApp.payment_detail?.installment_schedule || [],
               dues_amount: Number(receiptApp.payment_detail?.dues_amount) || 0,
             },
             bankDetail: {
