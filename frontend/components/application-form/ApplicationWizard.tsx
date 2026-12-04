@@ -348,6 +348,10 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
     return amount ? String(amount) : '';
   });
   const [installmentScheduleError, setInstallmentScheduleError] = useState<string | null>(null);
+  // Row amounts are locked while the CR drives the plan from the per-installment
+  // amount field. Clearing that field unlocks the rows again.
+  const [bookingAmountsLocked, setBookingAmountsLocked] = useState(false);
+  const [installmentAmountsLocked, setInstallmentAmountsLocked] = useState(false);
   const [isInstallmentPerEmiCustom, setIsInstallmentPerEmiCustom] = useState<boolean>(() => {
     const schedule = (
       existingApplication?.payment_detail?.installment_schedule || []
@@ -829,9 +833,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       setBookingPerEmiInput(saved.bookingPerEmiInput);
       setIsBookingPerEmiCustom(saved.isBookingPerEmiCustom);
       setBookingScheduleError(saved.bookingScheduleError);
+      setBookingAmountsLocked(Boolean(saved.bookingAmountsLocked));
       setInstallmentPerEmiInput(saved.installmentPerEmiInput ?? '');
       setIsInstallmentPerEmiCustom(Boolean(saved.isInstallmentPerEmiCustom));
       setInstallmentScheduleError(saved.installmentScheduleError ?? null);
+      setInstallmentAmountsLocked(Boolean(saved.installmentAmountsLocked));
     } catch { /* Storage may be unavailable in private browsing. */ }
   }, [checkpointKey]);
 
@@ -841,15 +847,15 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       try {
         sessionStorage.setItem(checkpointKey, JSON.stringify({ formData, currentStep,
           visitedSteps: [...visitedSteps], applicationId, referenceNumber, discountPercent,
-          bookingPerEmiInput, isBookingPerEmiCustom, bookingScheduleError,
-          installmentPerEmiInput, isInstallmentPerEmiCustom, installmentScheduleError }));
+          bookingPerEmiInput, isBookingPerEmiCustom, bookingScheduleError, bookingAmountsLocked,
+          installmentPerEmiInput, isInstallmentPerEmiCustom, installmentScheduleError, installmentAmountsLocked }));
       } catch { /* The project URL still survives a refresh. */ }
     };
     window.addEventListener('pagehide', checkpoint);
     return () => window.removeEventListener('pagehide', checkpoint);
   }, [checkpointKey, formData, currentStep, visitedSteps, applicationId, referenceNumber,
-    discountPercent, bookingPerEmiInput, isBookingPerEmiCustom, bookingScheduleError,
-    installmentPerEmiInput, isInstallmentPerEmiCustom, installmentScheduleError]);
+    discountPercent, bookingPerEmiInput, isBookingPerEmiCustom, bookingScheduleError, bookingAmountsLocked,
+    installmentPerEmiInput, isInstallmentPerEmiCustom, installmentScheduleError, installmentAmountsLocked]);
 
   // Handler to switch division from any step/page of the form
   const handleSwitchDivision = async (newBiz: Business, preserveInfo: boolean = true) => {
@@ -956,9 +962,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         setBookingPerEmiInput('');
         setBookingScheduleError(null);
         setIsBookingPerEmiCustom(false);
+        setBookingAmountsLocked(false);
         setInstallmentPerEmiInput('');
         setInstallmentScheduleError(null);
         setIsInstallmentPerEmiCustom(false);
+        setInstallmentAmountsLocked(false);
         setFormData({
           division_name: '',
           division_name_custom: '',
@@ -3684,9 +3692,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             setIsBookingPerEmiCustom(true);
             const perEmi = parseFloat(value) || 0;
             if (perEmi <= 0) {
+              setBookingAmountsLocked(false);
               setBookingScheduleError(null);
               return;
             }
+            setBookingAmountsLocked(true);
             const built = buildBookingScheduleRows(
               bookingRemainingDue,
               bookingEmiCount,
@@ -3936,10 +3946,12 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             setIsInstallmentPerEmiCustom(true);
             const perEmi = parseFloat(value) || 0;
             if (perEmi <= 0) {
+              setInstallmentAmountsLocked(false);
               setInstallmentScheduleError(null);
               return;
             }
             if (installmentCount <= 0) return;
+            setInstallmentAmountsLocked(true);
             const built = buildBookingScheduleRows(
               restDue,
               installmentCount,
@@ -4132,7 +4144,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                       <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
                         Booking EMI Dates &amp; Amounts ({bookingEmiCount})
                       </span>
-                      <span className="text-[10px] text-slate-400">Editable per installment</span>
+                      <span className="text-[10px] text-slate-400">
+                        {bookingAmountsLocked
+                          ? 'Amounts locked by Per Installment Amount'
+                          : 'Editable per installment'}
+                      </span>
                     </div>
 
                     {bookingEmiCount > 1 && (
@@ -4209,13 +4225,19 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                               type="number"
                               value={row.amount ?? ''}
                               placeholder="Amount"
+                              readOnly={bookingAmountsLocked}
+                              title={bookingAmountsLocked ? 'Set by the per-installment amount field' : undefined}
                               onChange={(e) =>
                                 handleBookingRowAmountChange(
                                   idx,
                                   parseFloat(e.target.value) || 0
                                 )
                               }
-                              className={`w-24 px-2 py-1 text-xs bg-white border rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#006B3E] ${
+                              className={`w-24 px-2 py-1 text-xs border rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#006B3E] ${
+                                bookingAmountsLocked
+                                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
+                                  : 'bg-white'
+                              } ${
                                 idx === bookingEmiCount - 1 &&
                                 Math.round(row.amount || 0) !==
                                   Math.round(firstBookingEmiAmount)
@@ -4327,7 +4349,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                       <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
                         Installment Dates &amp; Amounts ({installmentCount})
                       </span>
-                      <span className="text-[10px] text-slate-400">Editable per installment</span>
+                      <span className="text-[10px] text-slate-400">
+                        {installmentAmountsLocked
+                          ? 'Amounts locked by Per Installment Amount'
+                          : 'Editable per installment'}
+                      </span>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -4395,13 +4421,19 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                               type="number"
                               value={row.amount ?? ''}
                               placeholder="Amount"
+                              readOnly={installmentAmountsLocked}
+                              title={installmentAmountsLocked ? 'Set by the per-installment amount field' : undefined}
                               onChange={(e) =>
                                 handleInstallmentRowAmountChange(
                                   idx,
                                   parseFloat(e.target.value) || 0
                                 )
                               }
-                              className={`w-24 px-2 py-1 text-xs bg-white border rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#006B3E] ${
+                              className={`w-24 px-2 py-1 text-xs border rounded font-mono focus:outline-none focus:ring-1 focus:ring-[#006B3E] ${
+                                installmentAmountsLocked
+                                  ? 'bg-slate-100 text-slate-500 cursor-not-allowed'
+                                  : 'bg-white'
+                              } ${
                                 idx === installmentCount - 1 &&
                                 Math.round(row.amount || 0) !==
                                   Math.round(firstInstallmentAmount)
