@@ -11,7 +11,7 @@ from app.db.base import Base
 from app.models.application import Application, ApplicationStatus, ApplicationStatusHistory, OwnershipDetail, PaymentDetail
 from app.models.user import User, UserRole
 from app.schemas.application import PaymentDetailCreate, StatusUpdateRequest
-from app.schemas.payment_transaction import PaymentTransactionCreate
+from app.schemas.payment_transaction import PaymentTransactionCreate, RestDueSplitRequest
 from app.services.application_service import ApplicationService
 from app.services.payment_transaction_service import PaymentTransactionService
 
@@ -190,3 +190,45 @@ class PaymentCarryTest(unittest.TestCase):
         self.assertTrue(indexed[partial2.id]['is_rest_due'])
         self.assertEqual(indexed[partial1.id]['row_type'], 'rest_due')
         self.assertFalse(indexed[first.id]['is_rest_due'])
+
+    def test_split_rest_due_preserves_regular_schedule_and_transactions(self):
+        self.app.payment_detail.installment_schedule = [
+            *self.rows, dict(installment_no=3, date='2026-04-01', amount=20000, row_type='rest_due'),
+        ]
+        self.db.commit()
+        for number, amount in ((1, 60000), (2, 60000), (3, 5000)):
+            tx = self.record(number, amount)
+            self.service.verify_transaction(self.app.id, tx.id, 'verify', self.accounts)
+
+        request = RestDueSplitRequest(category='installment', installment_number=3, parts=[
+            dict(due_date='2026-04-10', amount='6000.25'),
+            dict(due_date='2026-05-10', amount='8999.75'),
+        ])
+        wrong_total = request.model_copy(update={'parts': [request.parts[0], request.parts[0]]})
+        with self.assertRaisesRegex(ValidationException, 'Split amounts must add up'):
+            self.service.split_rest_due(self.app, wrong_total, self.cr)
+        self.service.split_rest_due(self.app, request, self.cr)
+
+        self.assertEqual(self.app.payment_detail.installment_schedule[:2], self.rows)
+        ledger = self.service.get_ledger(self.app.id, self.cr)
+        self.assertEqual(ledger.total_paid, 125000)
+        self.assertEqual(ledger.cleared_installments_count, 2)
+        parts = ledger.schedule_breakdown[-2:]
+        self.assertEqual([(r.installment_no, r.date, r.planned_amount, r.is_rest_due) for r in parts], [
+            (3, '2026-04-10', 11000.25, True), (4, '2026-05-10', 8999.75, True),
+        ])
+        self.assertEqual(parts[0].due_amount, 6000.25)
+        self.assertEqual(parts[1].due_amount, 15000)
+        self.assertEqual(self.record(4, 8999.75).installment_number, 4)
+
+    def test_split_rest_due_blocks_pending_payment(self):
+        self.app.payment_detail.installment_schedule = [
+            *self.rows, dict(installment_no=3, date='2026-04-01', amount=20000, row_type='rest_due'),
+        ]
+        self.db.commit()
+        self.record(3, 5000)
+        request = RestDueSplitRequest(category='installment', installment_number=3, parts=[
+            dict(due_date='2026-04-10', amount='10000'), dict(due_date='2026-05-10', amount='10000'),
+        ])
+        with self.assertRaisesRegex(ValidationException, 'pending payment'):
+            self.service.split_rest_due(self.app, request, self.cr)

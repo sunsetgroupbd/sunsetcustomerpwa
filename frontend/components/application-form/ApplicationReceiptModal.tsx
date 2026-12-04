@@ -167,10 +167,9 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
   const bookingRemaining = Math.max(0, bookingTotal - tokenMoney);
   const bookingCount = Number(pay.booking_installment_count) || 1;
   const bookingScheduleAll = Array.isArray(pay.booking_schedule) ? pay.booking_schedule : [];
-  const bookingRestDueRow = bookingScheduleAll.find(
-    (row) => row.row_type === 'rest_due'
+  const bookingRestDueAmount = bookingScheduleAll.reduce(
+    (sum, row) => sum + (row.row_type === 'rest_due' ? Number(row.amount) || 0 : 0), 0
   );
-  const bookingRestDueAmount = Number(bookingRestDueRow?.amount) || 0;
   const bookingSchedule = bookingScheduleAll.filter(
     (row) => row.row_type !== 'rest_due'
   );
@@ -190,10 +189,9 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
   const installmentScheduleAll = Array.isArray(pay.installment_schedule)
     ? pay.installment_schedule
     : [];
-  const installmentRestDueRow = installmentScheduleAll.find(
-    (row) => row.row_type === 'rest_due'
+  const installmentRestDueAmount = installmentScheduleAll.reduce(
+    (sum, row) => sum + (row.row_type === 'rest_due' ? Number(row.amount) || 0 : 0), 0
   );
-  const installmentRestDueAmount = Number(installmentRestDueRow?.amount) || 0;
   const installmentSchedule = installmentScheduleAll.filter(
     (row) => row.row_type !== 'rest_due'
   );

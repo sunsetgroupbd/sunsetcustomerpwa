@@ -385,6 +385,14 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(data),
       }),
+    splitRestDue: (id: string, data: {
+      category: 'booking_money' | 'installment';
+      installment_number: number;
+      parts: { due_date: string; amount: string }[];
+    }) => request<void>(`/applications/${id}/payment-schedule/split-rest-due`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
 
     verifyPayment: (id: string, transactionId: number | string, action: 'verify' | 'reject', rejectionReason?: string, notes?: string) =>
       request<PaymentTransaction>(`/applications/${id}/payments/${transactionId}/verify`, {

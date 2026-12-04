@@ -47,6 +47,7 @@ from app.schemas.document import DocumentVerifyRequest
 from app.schemas.payment_transaction import (
     PaymentTransactionCreate,
     PaymentTransactionVerifyRequest,
+    RestDueSplitRequest,
 )
 from app.services.application_service import ApplicationService
 from app.services.payment_transaction_service import PaymentTransactionService
@@ -989,6 +990,18 @@ async def verify_payment(
     except Exception as exc:
         logger.error("Failed to verify payment transaction %s for application %s: %s", transaction_id, application_id, exc, exc_info=True)
         raise
+
+
+@router.post("/{application_id}/payment-schedule/split-rest-due", summary="Split outstanding Rest Due into dated payments")
+async def split_rest_due(
+    application_id: int,
+    payload: RestDueSplitRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["cr", "admin", "subadmin"])),
+):
+    app = await ApplicationService(db).get_application(application_id, current_user)
+    PaymentTransactionService(db).split_rest_due(app, payload, current_user)
+    return success_response(message="Rest Due payment dates saved.")
 
 
 @router.patch(

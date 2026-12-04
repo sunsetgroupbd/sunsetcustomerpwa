@@ -30,6 +30,7 @@ from app.schemas.payment_transaction import (
     PaymentScheduleRowSummary,
     PaymentTransactionCreate,
     PaymentTransactionResponse,
+    RestDueSplitRequest,
 )
 from app.services.audit_service import AuditService
 from app.services.document_service import DocumentService
@@ -42,6 +43,64 @@ class PaymentTransactionService:
         self.db = db
         self._audit = AuditService(db)
         self._doc_service = DocumentService(db)
+
+    def split_rest_due(self, app: Application, data: RestDueSplitRequest, user: User) -> None:
+        if user.role not in (UserRole.cr, UserRole.admin, UserRole.subadmin):
+            raise ForbiddenException(detail="Only CR and administrators can split Rest Due.")
+        self.db.refresh(app, attribute_names=["application_status", "assigned_cr_id"], with_for_update=True)
+        if user.role == UserRole.cr and app.assigned_cr_id not in (None, user.id):
+            raise ForbiddenException(detail="Only the assigned CR officer can split Rest Due.")
+        if app.application_status in INACTIVE_PURCHASE_STATUSES or not app.payment_detail:
+            raise ValidationException(detail="This application does not have an active payment schedule.")
+
+        pay = app.payment_detail
+        self.db.refresh(pay)
+        field = "booking_schedule" if data.category == "booking_money" else "installment_schedule"
+        original = getattr(pay, field) or []
+        rows = self._normalized_schedule_rows(original)
+        if not rows or rows[-1]["installment_no"] != data.installment_number or rows[-1]["row_type"] != "rest_due":
+            raise ValidationException(detail="Only the last Rest Due row can be split. Refresh the schedule and try again.")
+
+        transactions = self.db.query(PaymentTransaction).filter(
+            PaymentTransaction.application_id == app.id,
+            PaymentTransaction.category == PaymentCategory(data.category),
+        ).all()
+        target = next(
+            row for row in self._build_schedule_breakdown(app, transactions)
+            if row.schedule_type == data.category and row.installment_no == data.installment_number
+        )
+        if target.pending_amount > 0:
+            raise ValidationException(detail="Wait for Accounts to review the pending payment on this Rest Due row before splitting it.")
+        planned = Decimal(str(target.planned_amount))
+        balance = max(Decimal(0), Decimal(str(target.due_amount)) - Decimal(str(target.carried_due)))
+        if balance <= 0 or sum(part.amount for part in data.parts) != balance:
+            raise ValidationException(detail=f"Split amounts must add up to the current Rest Due balance of ৳ {balance:,.2f}, excluding earlier unpaid installments.")
+        dates = [part.due_date.isoformat() for part in data.parts]
+        last_previous_date = max((str(row["date"])[:10] for row in rows[:-1] if row.get("date")), default="")
+        if dates[0] < last_previous_date or any(a >= b for a, b in zip(dates, dates[1:])):
+            raise ValidationException(detail="Use increasing due dates, starting no earlier than the preceding schedule dates.")
+
+        # Keep the original number and any already-cleared credit on that row.
+        # Only the outstanding portion is moved to the new dates.
+        first_index = rows[-1]["source_index"]
+        updated = list(original)
+        last_used_number = max([data.installment_number, *(tx.installment_number or 0 for tx in transactions)])
+        for index, part in enumerate(data.parts):
+            amount = part.amount + (planned - balance if index == 0 else Decimal(0))
+            row = {
+                "installment_no": last_used_number + index if index else data.installment_number,
+                "date": dates[index], "amount": float(amount), "row_type": "rest_due",
+            }
+            if index == 0:
+                updated[first_index] = {**original[first_index], **row}
+            else:
+                updated.append(row)
+        setattr(pay, field, updated)
+        self._audit.log(
+            user_id=user.id, action="payment_schedule.rest_due_split", entity_type="application",
+            entity_id=str(app.id), metadata={"field": field, "old": original, "new": updated},
+        )
+        self.db.commit()
 
     def _to_response(self, tx: PaymentTransaction) -> PaymentTransactionResponse:
         receipt_url = None
@@ -112,6 +171,7 @@ class PaymentTransactionService:
             except (TypeError, ValueError):
                 amount = 0.0
             normalized.append({
+                "source_index": idx,
                 "installment_no": no,
                 "date": row.get("date"),
                 "amount": amount,

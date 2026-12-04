@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import List, Optional
+from decimal import Decimal
+from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -22,6 +23,17 @@ class PaymentTransactionVerifyRequest(BaseModel):
     action: str = Field(..., description="'verify' or 'reject'")
     rejection_reason: Optional[str] = None
     notes: Optional[str] = None
+
+
+class RestDuePart(BaseModel):
+    due_date: date
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+
+
+class RestDueSplitRequest(BaseModel):
+    category: Literal['booking_money', 'installment']
+    installment_number: int = Field(gt=0)
+    parts: list[RestDuePart] = Field(min_length=2, max_length=24)
 
 
 class PaymentScheduleRowSummary(BaseModel):

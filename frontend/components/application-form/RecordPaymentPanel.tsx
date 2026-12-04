@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
+import { Modal } from '@/components/ui/Modal';
 
 type PaymentCategory = 'installment' | 'booking_money' | 'down_payment' | 'one_time_full';
 type PaymentMethod = 'mfs' | 'bank_transfer' | 'pos' | 'bangla_qr';
@@ -60,6 +61,9 @@ const CATEGORY_LABELS: Record<PaymentCategory, string> = {
 };
 
 const formatCurrency = (value: number) => `৳ ${Number(value || 0).toLocaleString('en-IN')}`;
+const isRestDueRow = (row: PaymentScheduleRowSummary) => row.is_rest_due || row.row_type === 'rest_due';
+const rowBalanceInCents = (row: PaymentScheduleRowSummary) =>
+  Math.max(0, Math.round(row.due_amount * 100) - Math.round(row.carried_due * 100));
 
 const formatScheduleDate = (value?: string | null) => {
   if (!value) return '—';
@@ -147,6 +151,10 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [recordedSummary, setRecordedSummary] = useState<string | null>(null);
+  const [splitRow, setSplitRow] = useState<PaymentScheduleRowSummary | null>(null);
+  const [splitParts, setSplitParts] = useState([{ due_date: '', amount: '' }, { due_date: '', amount: '' }]);
+  const [splitError, setSplitError] = useState('');
+  const [savingSplit, setSavingSplit] = useState(false);
 
   const emiLocked = ledger?.booking_money_complete === false;
   const emiLockReason = 'Regular EMI is locked until Accounts verifies the full booking money payment.';
@@ -158,6 +166,10 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
     [ledger, category]
   );
   const activeRow = rows.find((row) => String(row.installment_no) === selectedRow) || null;
+  const restRows = rows.filter(isRestDueRow);
+  const restLabel = (row: PaymentScheduleRowSummary) => restRows.length > 1
+    ? `Rest Due · Part ${restRows.indexOf(row) + 1}` : 'Rest Due';
+  const splitTotal = splitParts.reduce((sum, part) => sum + Math.round(Number(part.amount) * 100), 0);
   const receiptKeyFor = (row?: PaymentScheduleRowSummary | null) =>
     `${applicationId}:${category}:${row?.installment_no ?? 'unscheduled'}`;
   const receiptKey = receiptKeyFor(activeRow);
@@ -205,6 +217,38 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
     setAmount('');
     setPreviewFile(null);
     setStatusMsg(null);
+  };
+
+  const openSplit = (row: PaymentScheduleRowSummary) => {
+    setSplitRow(row);
+    setSplitParts([{ due_date: row.date?.slice(0, 10) ?? '', amount: '' }, { due_date: '', amount: '' }]);
+    setSplitError('');
+  };
+
+  const saveSplit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!splitRow || !usesSchedule || savingSplit) return;
+    if (splitTotal !== rowBalanceInCents(splitRow)) {
+      setSplitError('The amounts must add up to the Rest Due balance.');
+      return;
+    }
+    setSavingSplit(true);
+    setSplitError('');
+    try {
+      await api.applications.splitRestDue(String(applicationId), {
+        category,
+        installment_number: splitRow.installment_no,
+        parts: splitParts,
+      });
+      setSplitRow(null);
+      if (selectedRow === String(splitRow.installment_no)) setAmount('');
+      setStatusMsg({ type: 'success', text: 'Rest Due schedule saved. No payment was recorded.' });
+      await loadLedger(false);
+    } catch (error) {
+      setSplitError(error instanceof Error ? error.message : 'Could not save the Rest Due schedule.');
+    } finally {
+      setSavingSplit(false);
+    }
   };
 
   const attachReceipts = (files: File[], row?: PaymentScheduleRowSummary) => {
@@ -280,7 +324,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
 
       const rowLabel = activeRow
         ? activeRow.is_rest_due || activeRow.row_type === 'rest_due'
-          ? 'Rest Due'
+          ? restLabel(activeRow)
           : `Installment #${activeRow.installment_no}`
         : CATEGORY_LABELS[category];
 
@@ -315,6 +359,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
   }
 
   return (
+    <>
     <form onSubmit={handleSubmit} className="space-y-4">
       {statusMsg && <Alert type={statusMsg.type}>{statusMsg.text}</Alert>}
 
@@ -410,7 +455,8 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                     const id = String(row.installment_no);
                     const active = selectedRow === id;
                     const isRestDue = Boolean(row.is_rest_due || row.row_type === 'rest_due');
-                    const rowLabel = isRestDue ? 'Rest Due (after last EMI)' : `${category === 'booking_money' ? 'Booking payment' : 'Installment'} #${id}`;
+                    const rowLabel = isRestDue ? restLabel(row) : `${category === 'booking_money' ? 'Booking payment' : 'Installment'} #${id}`;
+                    const canSplitRow = isRestDue && row === rows[rows.length - 1] && rowBalanceInCents(row) > 0;
                     const attachmentCount = receiptsByPayment[receiptKeyFor(row)]?.length ?? 0;
                     const fullyPaid = row.due_amount <= 0;
                     return (
@@ -477,6 +523,14 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                          </button>
                          <div className="flex flex-wrap items-center gap-2 px-3 py-2">
                            <ReceiptPicker target={rowLabel} disabled={isSubmitting || categoryBlocked} onSelect={(files) => attachReceipts(files, row)} />
+                           {canSplitRow && (
+                             <Button type="button" size="sm" variant="outline" disabled={isSubmitting || row.pending_amount > 0} onClick={() => openSplit(row)}>
+                               Split Rest Due
+                             </Button>
+                           )}
+                           {canSplitRow && row.pending_amount > 0 && (
+                             <span className="text-[11px] text-amber-800">Available after Accounts reviews the pending payment.</span>
+                           )}
                            {attachmentCount > 0 && (
                              <span className="text-[11px] font-semibold text-emerald-700">
                                {attachmentCount} attached
@@ -684,7 +738,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                 <dd className="font-bold text-slate-900 text-right">
                   {activeRow
                     ? activeRow.is_rest_due || activeRow.row_type === 'rest_due'
-                      ? 'Rest Due'
+                       ? restLabel(activeRow)
                       : `Installment #${activeRow.installment_no}`
                     : usesSchedule && rows.length > 0
                     ? 'Select an installment'
@@ -753,5 +807,40 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
 
       {previewFile && <ReceiptPreview file={previewFile} onClose={() => setPreviewFile(null)} />}
     </form>
+    {splitRow && (
+      <Modal isOpen onClose={() => { if (!savingSplit) setSplitRow(null); }} title="Split Rest Due"
+        description="Set the amounts and dates the customer agreed to. This does not record a payment.">
+        <form onSubmit={saveSplit} className="space-y-4">
+          <p className="text-sm font-semibold">Rest Due to split: {formatCurrency(rowBalanceInCents(splitRow) / 100)}</p>
+          {splitRow.carried_due > 0 && <p className="text-xs text-slate-600">Earlier unpaid installments are not included in this split.</p>}
+          {splitError && <Alert type="error">{splitError}</Alert>}
+          {splitParts.map((part, index) => (
+            <fieldset key={index} disabled={savingSplit} className="rounded-lg border border-slate-200 p-3">
+              <legend className="px-1 text-xs font-semibold">Payment {index + 1}</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(['due_date', 'amount'] as const).map((field) => (
+                  <label key={field} className="space-y-1 text-xs font-semibold text-slate-700">
+                    <span>{field === 'due_date' ? 'Due date' : 'Amount (BDT)'}</span>
+                    <input required type={field === 'due_date' ? 'date' : 'number'}
+                      min={field === 'amount' ? '0.01' : undefined} step={field === 'amount' ? '0.01' : undefined}
+                      value={part[field]} onChange={(event) => {
+                        const value = event.currentTarget.value;
+                        setSplitParts((current) => current.map((item, i) => i === index ? { ...item, [field]: value } : item));
+                      }} className="block w-full rounded-lg border border-slate-300 p-2 text-sm" />
+                  </label>
+                ))}
+              </div>
+              {splitParts.length > 2 && <button type="button" onClick={() => setSplitParts((current) => current.filter((_, i) => i !== index))} className="mt-2 text-xs font-semibold text-rose-700">Remove payment {index + 1}</button>}
+            </fieldset>
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={savingSplit || splitParts.length >= 24} onClick={() => setSplitParts((current) => [...current, { due_date: '', amount: '' }])}>Add payment date</Button>
+            <span className="text-xs font-semibold">Total scheduled: {formatCurrency(splitTotal / 100)}</span>
+          </div>
+          <Button type="submit" variant="primary" isLoading={savingSplit}>Save Rest Due schedule</Button>
+        </form>
+      </Modal>
+    )}
+    </>
   );
 };
