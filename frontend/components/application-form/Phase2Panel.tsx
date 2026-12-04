@@ -14,6 +14,7 @@ interface Phase2PanelProps {
   userRole?: string;
   onRefresh: () => void;
   documents?: Phase2Document[];
+  startInEditMode?: boolean;
 }
 
 interface Phase2Document {
@@ -56,6 +57,19 @@ const emptyNominee = (): NomineeDraft => ({
   date_of_birth: '',
 });
 
+const nomineeDraftsFromList = (list?: Nominee[] | null): NomineeDraft[] => {
+  const source: Phase2Nominee[] = Array.isArray(list) ? list : [];
+  if (!source.length) return [emptyNominee()];
+  return source.map((n) => ({
+    full_name: n.full_name || n.name || '',
+    relation: n.relation || n.relationship || '',
+    father_or_husband_name: n.father_or_husband_name || '',
+    nid_or_passport: n.nid_or_passport || n.nid_number || '',
+    cell_number: n.cell_number || n.mobile_number || '',
+    date_of_birth: n.date_of_birth || '',
+  }));
+};
+
 const STATUS_STYLES: Record<Phase2Status, string> = {
   draft: 'bg-slate-100 text-slate-700 border-slate-200',
   submitted: 'bg-amber-50 text-amber-800 border-amber-200',
@@ -82,15 +96,33 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
   userRole,
   onRefresh,
   documents = [],
+  startInEditMode = false,
 }) => {
   const info = (application.applicant_info || {}) as Phase2Applicant;
   const phase2Status: Phase2Status = application.phase2_status || 'draft';
 
-  const [isEditing, setIsEditing] = useState(false);
-  const [profession, setProfession] = useState('');
-  const [occupation, setOccupation] = useState('');
-  const [nidOrPassport, setNidOrPassport] = useState('');
-  const [nominees, setNominees] = useState<NomineeDraft[]>([emptyNominee()]);
+  const isApproved = phase2Status === 'approved';
+  const canEdit = !isApproved && ['cr', 'admin', 'subadmin'].includes(userRole || '');
+  const canSubmit =
+    canEdit && ['draft', 'correction_required', 'rejected'].includes(phase2Status);
+  const canReview =
+    ['admin', 'subadmin'].includes(userRole || '') &&
+    ['submitted', 'under_review'].includes(phase2Status);
+
+  const hasPhase1Nid = Boolean(
+    info.nid_or_passport || info.nid_number || info.passport_number
+  );
+
+  // Open straight into the form when the CR officer arrives from the leads list.
+  const [isEditing, setIsEditing] = useState<boolean>(() => Boolean(startInEditMode && canEdit));
+  const [profession, setProfession] = useState(info.profession || '');
+  const [occupation, setOccupation] = useState(info.occupation || '');
+  const [nidOrPassport, setNidOrPassport] = useState(
+    info.nid_or_passport || info.nid_number || info.passport_number || ''
+  );
+  const [nominees, setNominees] = useState<NomineeDraft[]>(() =>
+    nomineeDraftsFromList(application.nominees)
+  );
 
   const [isSaving, setIsSaving] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -106,37 +138,11 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
     setProfession(src.profession || '');
     setOccupation(src.occupation || '');
     setNidOrPassport(src.nid_or_passport || src.nid_number || src.passport_number || '');
-    const list: Phase2Nominee[] = Array.isArray(application.nominees)
-      ? application.nominees
-      : [];
-    setNominees(
-      list.length
-        ? list.map((n: Phase2Nominee) => ({
-            full_name: n.full_name || n.name || '',
-            relation: n.relation || n.relationship || '',
-            father_or_husband_name: n.father_or_husband_name || '',
-            nid_or_passport: n.nid_or_passport || n.nid_number || '',
-            cell_number: n.cell_number || n.mobile_number || '',
-            date_of_birth: n.date_of_birth || '',
-          }))
-        : [emptyNominee()]
-    );
+    setNominees(nomineeDraftsFromList(application.nominees));
   };
 
   // Read-only view renders straight from `application`; edit state is (re)loaded
   // explicitly from props when the user clicks "Edit Phase 2 Details".
-
-  const hasPhase1Nid = Boolean(
-    info.nid_or_passport || info.nid_number || info.passport_number
-  );
-
-  const isApproved = phase2Status === 'approved';
-  const canEdit = !isApproved && ['cr', 'admin', 'subadmin'].includes(userRole || '');
-  const canSubmit =
-    canEdit && ['draft', 'correction_required', 'rejected'].includes(phase2Status);
-  const canReview =
-    ['admin', 'subadmin'].includes(userRole || '') &&
-    ['submitted', 'under_review'].includes(phase2Status);
 
   const setNomineeField = (idx: number, field: keyof NomineeDraft, value: string) => {
     setNominees((prev) => {
@@ -150,6 +156,15 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
     setIsSaving(true);
     setMsg(null);
     try {
+      if (!hasPhase1Nid && !nidOrPassport.trim()) {
+        setIsSaving(false);
+        setMsg({
+          type: 'error',
+          text: 'NID / Passport Number is required because it was not provided during Phase 1.',
+        });
+        return;
+      }
+
       const cleanedNominees = nominees
         .filter(
           (n) =>
@@ -170,6 +185,28 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
           cell_number: n.cell_number.trim() || null,
           date_of_birth: n.date_of_birth || null,
         }));
+
+      if (cleanedNominees.length === 0) {
+        setIsSaving(false);
+        setMsg({
+          type: 'error',
+          text: 'Add at least one nominee before saving Phase 2 details. Nominee information is mandatory.',
+        });
+        return;
+      }
+
+      const incompleteNominee = cleanedNominees.find(
+        (n) => !n.full_name || !n.relationship || !n.nid_or_passport || !n.cell_number
+      );
+      if (incompleteNominee) {
+        setIsSaving(false);
+        setMsg({
+          type: 'error',
+          text:
+            'Each nominee needs a full name, relationship, NID/Passport and cell number before saving.',
+        });
+        return;
+      }
 
       await api.applications.updatePhase2(String(application.id), {
         applicant_info: {
@@ -199,6 +236,50 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
     setIsSubmitting(true);
     setMsg(null);
     try {
+      const submittedNid =
+        info.nid_or_passport || info.nid_number || info.passport_number || '';
+      if (!String(submittedNid).trim()) {
+        setIsSubmitting(false);
+        setMsg({
+          type: 'error',
+          text:
+            'NID / Passport Number is required to submit Phase 2 because it was not provided during Phase 1.',
+        });
+        return;
+      }
+
+      const nomineeList: Phase2Nominee[] = Array.isArray(application.nominees)
+        ? application.nominees
+        : [];
+      const hasCompleteNominee = nomineeList.some(
+        (nominee) =>
+          (nominee.full_name || nominee.name || '').trim() &&
+          (nominee.relation || nominee.relationship || '').trim() &&
+          (nominee.nid_or_passport || nominee.nid_number || '').trim() &&
+          (nominee.cell_number || nominee.mobile_number || '').trim()
+      );
+      if (!hasCompleteNominee) {
+        setIsSubmitting(false);
+        setMsg({
+          type: 'error',
+          text:
+            'Add at least one nominee with full name, relationship, NID/Passport and cell number before submitting Phase 2.',
+        });
+        return;
+      }
+
+      const missingDocuments = requiredSlots
+        .filter((slot) => !resolveSlotDocument(slot.type))
+        .map((slot) => slot.label);
+      if (missingDocuments.length > 0) {
+        setIsSubmitting(false);
+        setMsg({
+          type: 'error',
+          text: `Upload the required documents before submitting: ${missingDocuments.join(', ')}.`,
+        });
+        return;
+      }
+
       await api.applications.submitPhase2(String(application.id));
       setMsg({
         type: 'success',
@@ -297,12 +378,18 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
       required: false,
     },
     {
+      type: 'applicant_photo',
+      label: 'Customer Photograph',
+      hint: 'Recent passport-size photograph of the customer.',
+      required: true,
+    },
+    {
       type: 'nominee_nid',
       label: 'Nominee NID — Front / Passport Page',
       hint: nomineeNames
         ? `Identity document for the nominee: ${nomineeNames}.`
         : 'Identity document of the nominee recorded in Phase 2.',
-      required: Boolean(application.nominees?.length),
+      required: true,
     },
     {
       type: 'nominee_nid_back',
@@ -314,7 +401,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
       type: 'nominee_photo',
       label: 'Nominee Photograph',
       hint: 'Passport-size photograph of the nominee.',
-      required: false,
+      required: true,
     },
     {
       type: 'tin_certificate',
@@ -339,12 +426,142 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
       uploadedByType.set(type, document);
     }
   });
+  const resolveSlotDocument = (type: string): Phase2Document | undefined => {
+    if (type === 'nid_front') {
+      return uploadedByType.get('nid_front') || uploadedByType.get('passport');
+    }
+    if (type === 'applicant_photo') {
+      return (
+        uploadedByType.get('applicant_photo') ||
+        uploadedByType.get('photograph') ||
+        uploadedByType.get('profile_photo')
+      );
+    }
+    if (type === 'nominee_nid') {
+      return uploadedByType.get('nominee_nid') || uploadedByType.get('nominee_nid_front');
+    }
+    return uploadedByType.get(type);
+  };
   const requiredSlots = documentSlots.filter((slot) => slot.required);
-  const uploadedRequiredCount = requiredSlots.filter(
-    (slot) =>
-      uploadedByType.has(slot.type) ||
-      (slot.type === 'nid_front' && uploadedByType.has('passport'))
+  const uploadedRequiredCount = requiredSlots.filter((slot) =>
+    Boolean(resolveSlotDocument(slot.type))
   ).length;
+
+  const documentChecklist = !isApproved ? (
+    <div className="pt-3 border-t border-slate-100 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="text-slate-700 font-bold block">Document Checklist &amp; Attachments</span>
+          <p className="text-[11px] text-slate-500">
+            Upload the specific identity and nominee documents needed for this deed.
+          </p>
+        </div>
+        <span
+          className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+            uploadedRequiredCount === requiredSlots.length
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-amber-50 text-amber-800 border-amber-200'
+          }`}
+        >
+          {uploadedRequiredCount} / {requiredSlots.length} required uploaded
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {documentSlots.map((slot) => {
+          const uploaded = resolveSlotDocument(slot.type);
+          const selectedFile = uploadSelections[slot.type] || null;
+          const isCurrentUploading = uploadingType === slot.type;
+          const verification = String(uploaded?.verification_status || '').toLowerCase();
+          return (
+            <div
+              key={slot.type}
+              className={`rounded-xl border p-3 space-y-2.5 ${
+                uploaded ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-slate-800 block">{slot.label}</span>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{slot.hint}</p>
+                </div>
+                {uploaded ? (
+                  <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-200">
+                    <Icons.Check className="w-2.5 h-2.5" /> Uploaded
+                  </span>
+                ) : slot.required ? (
+                  <span className="shrink-0 text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                    Required
+                  </span>
+                ) : (
+                  <span className="shrink-0 text-[10px] font-medium text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
+                    Optional
+                  </span>
+                )}
+              </div>
+
+              {uploaded ? (
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-2.5 py-2">
+                  <span className="truncate text-[11px] font-semibold text-slate-700">
+                    {uploaded.original_filename || uploaded.file_name || 'Uploaded file'}
+                  </span>
+                  {verification && (
+                    <span
+                      className={`shrink-0 text-[10px] font-bold uppercase ${
+                        verification === 'verified'
+                          ? 'text-emerald-700'
+                          : verification === 'rejected'
+                          ? 'text-rose-700'
+                          : 'text-amber-700'
+                      }`}
+                    >
+                      {verification.replace('_', ' ')}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] italic text-slate-400">Not uploaded yet</p>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                <input
+                  key={`${slot.type}-${uploadResetKey}`}
+                  type="file"
+                  accept="image/*,.pdf"
+                  onChange={(event) =>
+                    setUploadSelections((previous) => ({
+                      ...previous,
+                      [slot.type]: event.target.files?.[0] || null,
+                    }))
+                  }
+                  className="block w-full min-w-0 text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
+                />
+                <Button
+                  type="button"
+                  variant={uploaded ? 'outline' : 'primary'}
+                  size="sm"
+                  onClick={() => handleUploadDocument(slot.type, slot.label)}
+                  disabled={!selectedFile}
+                  isLoading={isCurrentUploading}
+                  leftIcon={<Icons.Upload className="w-3.5 h-3.5" />}
+                  className={`shrink-0 ${
+                    uploaded ? '' : 'bg-[#006B3E] hover:bg-[#005230] font-semibold'
+                  }`}
+                >
+                  {uploaded ? 'Replace' : 'Upload'}
+                </Button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="text-[11px] text-slate-400">
+        Uploaded files also appear in the documents section above. For multiple nominees, upload each
+        nominee&apos;s NID under <strong>Other Supporting Document</strong> and name the file clearly.
+      </p>
+    </div>
+  ) : null;
 
   return (
     <Card
@@ -413,6 +630,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
                   value={nidOrPassport}
                   onChange={(e) => setNidOrPassport(e.target.value)}
                   placeholder="Required if not provided in Phase 1"
+                  required={!hasPhase1Nid}
                 />
               </div>
             </div>
@@ -420,7 +638,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Nominees (Optional)
+                  Nominees (Required)
                 </span>
                 <Button
                   type="button"
@@ -457,12 +675,14 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
                       value={nom.full_name}
                       onChange={(e) => setNomineeField(idx, 'full_name', e.target.value)}
                       placeholder="Nominee full name"
+                      required
                     />
                     <Input
                       label="Relationship"
                       value={nom.relation}
                       onChange={(e) => setNomineeField(idx, 'relation', e.target.value)}
                       placeholder="e.g. Spouse, Son, Mother"
+                      required
                     />
                     <Input
                       label="Father's / Husband's Name"
@@ -475,12 +695,14 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
                       label="NID / Passport"
                       value={nom.nid_or_passport}
                       onChange={(e) => setNomineeField(idx, 'nid_or_passport', e.target.value)}
+                      required
                     />
                     <Input
                       label="Cell Number"
                       value={nom.cell_number}
                       onChange={(e) => setNomineeField(idx, 'cell_number', e.target.value)}
                       placeholder="017XXXXXXXX"
+                      required
                     />
                     <Input
                       label="Date of Birth"
@@ -492,6 +714,8 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
                 </div>
               ))}
             </div>
+
+            {documentChecklist}
 
             <div className="flex flex-col sm:flex-row gap-2 justify-end pt-2 border-t border-slate-100">
               <Button
@@ -541,7 +765,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
 
             <div>
               <span className="text-slate-500 block mb-1.5">
-                Nominees ({application.nominees?.length || 0})
+                Nominees ({application.nominees?.length || 0}) — at least 1 required
               </span>
               {application.nominees?.length ? (
                 <div className="space-y-1.5">
@@ -564,126 +788,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
               )}
             </div>
 
-            {/* Document checklist — specific Phase 2 requirements */}
-            {!isApproved && (
-              <div className="pt-3 border-t border-slate-100 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="text-slate-700 font-bold block">Document Checklist &amp; Attachments</span>
-                    <p className="text-[11px] text-slate-500">
-                      Upload the specific identity and nominee documents needed for this deed.
-                    </p>
-                  </div>
-                  <span
-                    className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
-                      uploadedRequiredCount === requiredSlots.length
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                    }`}
-                  >
-                    {uploadedRequiredCount} / {requiredSlots.length} required uploaded
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {documentSlots.map((slot) => {
-                    const uploaded =
-                      uploadedByType.get(slot.type) ||
-                      (slot.type === 'nid_front' ? uploadedByType.get('passport') : undefined);
-                    const selectedFile = uploadSelections[slot.type] || null;
-                    const isCurrentUploading = uploadingType === slot.type;
-                    const verification = String(uploaded?.verification_status || '').toLowerCase();
-                    return (
-                      <div
-                        key={slot.type}
-                        className={`rounded-xl border p-3 space-y-2.5 ${
-                          uploaded
-                            ? 'border-emerald-200 bg-emerald-50/30'
-                            : 'border-slate-200 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className="text-xs font-bold text-slate-800 block">{slot.label}</span>
-                            <p className="text-[11px] text-slate-500 mt-0.5">{slot.hint}</p>
-                          </div>
-                          {uploaded ? (
-                            <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full border border-emerald-200">
-                              <Icons.Check className="w-2.5 h-2.5" /> Uploaded
-                            </span>
-                          ) : slot.required ? (
-                            <span className="shrink-0 text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                              Required
-                            </span>
-                          ) : (
-                            <span className="shrink-0 text-[10px] font-medium text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
-                              Optional
-                            </span>
-                          )}
-                        </div>
-
-                        {uploaded ? (
-                          <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-2.5 py-2">
-                            <span className="truncate text-[11px] font-semibold text-slate-700">
-                              {uploaded.original_filename || uploaded.file_name || 'Uploaded file'}
-                            </span>
-                            {verification && (
-                              <span
-                                className={`shrink-0 text-[10px] font-bold uppercase ${
-                                  verification === 'verified'
-                                    ? 'text-emerald-700'
-                                    : verification === 'rejected'
-                                    ? 'text-rose-700'
-                                    : 'text-amber-700'
-                                }`}
-                              >
-                                {verification.replace('_', ' ')}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <p className="text-[11px] italic text-slate-400">Not uploaded yet</p>
-                        )}
-
-                        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                          <input
-                            key={`${slot.type}-${uploadResetKey}`}
-                            type="file"
-                            accept="image/*,.pdf"
-                            onChange={(event) =>
-                              setUploadSelections((previous) => ({
-                                ...previous,
-                                [slot.type]: event.target.files?.[0] || null,
-                              }))
-                            }
-                            className="block w-full min-w-0 text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"
-                          />
-                          <Button
-                            type="button"
-                            variant={uploaded ? 'outline' : 'primary'}
-                            size="sm"
-                            onClick={() => handleUploadDocument(slot.type, slot.label)}
-                            disabled={!selectedFile}
-                            isLoading={isCurrentUploading}
-                            leftIcon={<Icons.Upload className="w-3.5 h-3.5" />}
-                            className={`shrink-0 ${
-                              uploaded ? '' : 'bg-[#006B3E] hover:bg-[#005230] font-semibold'
-                            }`}
-                          >
-                            {uploaded ? 'Replace' : 'Upload'}
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <p className="text-[11px] text-slate-400">
-                  Uploaded files also appear in the documents section above. For multiple nominees, upload each
-                  nominee&apos;s NID under <strong>Other Supporting Document</strong> and name the file clearly.
-                </p>
-              </div>
-            )}
+            {documentChecklist}
 
             <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
               {canEdit && (

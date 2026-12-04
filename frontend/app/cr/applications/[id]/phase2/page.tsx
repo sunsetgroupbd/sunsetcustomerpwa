@@ -92,6 +92,7 @@ export default function CrPhase2Page({ params }: { params: Promise<{ id: string 
               userRole={user?.role}
               onRefresh={loadApplication}
               documents={documents}
+              startInEditMode
             />
           </>
         ) : null}

@@ -35,6 +35,7 @@ from app.models.application import (
     PaymentStatus,
 )
 from app.models.business import Business
+from app.models.document import Document
 from app.models.user import User, UserRole
 from app.schemas.application import (
     ApplicationCreate,
@@ -923,6 +924,54 @@ class ApplicationService:
         if not (has_nid or has_passport):
             raise ValidationError(
                 "NID or Passport Number is required to submit Phase 2 because it was not provided during Phase 1."
+            )
+
+        # Nominee information is mandatory for Phase 2.
+        def _filled(value: object) -> bool:
+            return bool(value and str(value).strip())
+
+        has_complete_nominee = any(
+            _filled(nominee.name)
+            and _filled(nominee.relationship)
+            and _filled(nominee.nid_or_passport)
+            and _filled(nominee.cell_number)
+            for nominee in (app.nominees or [])
+        )
+        if not has_complete_nominee:
+            raise ValidationError(
+                "At least one nominee with full name, relationship, NID/Passport and cell number "
+                "is required to submit Phase 2."
+            )
+
+        # Customer and nominee identity documents/photographs are mandatory.
+        documents = (
+            self.db.query(Document)
+            .filter(Document.application_id == app.id)
+            .all()
+        )
+
+        def _enum_value(value: object) -> str:
+            return str(value.value if hasattr(value, "value") else value).lower()
+
+        usable_doc_types = {
+            _enum_value(document.document_type)
+            for document in documents
+            if _enum_value(document.verification_status) != "rejected"
+        }
+        missing_documents: list[str] = []
+        if not ({"nid_front", "passport"} & usable_doc_types):
+            missing_documents.append("Customer NID/Passport")
+        if not ({"applicant_photo", "photograph", "profile_photo"} & usable_doc_types):
+            missing_documents.append("Customer Photograph")
+        if not ({"nominee_nid", "nominee_nid_front"} & usable_doc_types):
+            missing_documents.append("Nominee NID")
+        if "nominee_photo" not in usable_doc_types:
+            missing_documents.append("Nominee Photograph")
+        if missing_documents:
+            raise ValidationError(
+                "Upload the required Phase 2 documents before submitting: "
+                + ", ".join(missing_documents)
+                + "."
             )
 
         app.phase2_status = "submitted"
