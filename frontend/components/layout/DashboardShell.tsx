@@ -76,7 +76,7 @@ function NavTabs() {
   return (
     <div className="mb-6 relative">
       {/* Outer wrapper with clean rounded container & touch-friendly scroll */}
-      <div className="flex items-center gap-1.5 sm:gap-2 p-1 sm:p-1.5 bg-slate-100/80 rounded-2xl border border-slate-200/80 overflow-x-auto no-scrollbar scroll-smooth">
+      <div className="flex items-center gap-1.5 sm:gap-2 p-1 sm:p-1.5 bg-slate-100/80 rounded-2xl border border-slate-200/80 overflow-x-auto md:overflow-visible md:flex-wrap no-scrollbar scroll-smooth">
         {currentNav.map((item) => {
           const isActive = checkIsActive(item.href);
           const Icon = item.icon;

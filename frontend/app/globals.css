@@ -5336,8 +5336,16 @@
       flex-direction: row;
     }
 
+    .md\:flex-wrap {
+      flex-wrap: wrap;
+    }
+
     .md\:items-center {
       align-items: center;
+    }
+
+    .md\:overflow-visible {
+      overflow: visible;
     }
 
     .md\:border-t-0 {
