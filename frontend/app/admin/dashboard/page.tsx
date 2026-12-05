@@ -186,6 +186,25 @@ function AdminDashboardContent() {
     }
   };
 
+  const applicationStatusHint = (status: Application['status']) => {
+    switch (status) {
+      case 'draft':
+        return 'CR Form Pending';
+      case 'submitted':
+        return 'Needs Admin Approval';
+      case 'approved':
+        return 'Active Investor';
+      case 'on_hold':
+        return 'Payments paused';
+      case 'cancelled':
+        return 'Application cancelled';
+      case 'rejected':
+        return 'Application rejected';
+      default:
+        return status.replaceAll('_', ' ');
+    }
+  };
+
   const renderApplicationQueue = (appsList: Application[]) => {
     return (
       <>
@@ -229,7 +248,12 @@ function AdminDashboardContent() {
                       </button>
                     )}
                   </div>
-                  <Badge status={app.status} />
+                  <div className="flex flex-col items-end gap-0.5 shrink-0">
+                    <Badge status={app.status} />
+                    {(app.status === 'on_hold' || app.status === 'cancelled') && (
+                      <span className="text-[10px] text-slate-400">{applicationStatusHint(app.status)}</span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Customer Information & Official Investor ID */}
@@ -428,13 +452,7 @@ function AdminDashboardContent() {
                     <td className="py-3 px-4">
                       <Badge status={app.status} />
                       <div className="text-[10px] text-slate-400 mt-1">
-                        {app.status === 'draft'
-                          ? 'CR Form Pending'
-                          : app.status === 'submitted'
-                          ? 'Needs Admin Approval'
-                          : app.status === 'approved'
-                          ? 'Active Investor'
-                          : app.status}
+                        {applicationStatusHint(app.status)}
                       </div>
                     </td>
                     <td className="py-3 px-4 text-right">
@@ -927,6 +945,8 @@ function AdminDashboardContent() {
                   <option value="action_required">Action / Documents Required</option>
                   <option value="approved">Approved</option>
                   <option value="rejected">Rejected</option>
+                  <option value="on_hold">On Hold</option>
+                  <option value="cancelled">Cancelled</option>
                   <option value="draft">Draft</option>
                 </select>
 
@@ -990,6 +1010,8 @@ function AdminDashboardContent() {
                   { id: 'under_review', label: 'Under Review' },
                   { id: 'action_required', label: 'Action Required' },
                   { id: 'approved', label: 'Approved' },
+                  { id: 'on_hold', label: 'On Hold' },
+                  { id: 'cancelled', label: 'Cancelled' },
                   { id: 'rejected', label: 'Rejected' },
                 ].map((st) => (
                   <button
@@ -1039,7 +1061,7 @@ function AdminDashboardContent() {
           /* ---------------- EXECUTIVE OVERVIEW ---------------- */
           <div className="space-y-6">
             {/* Top Metric Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-7 gap-3 sm:gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-9 gap-3 sm:gap-4">
               <Card className="border-slate-200">
                 <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block leading-tight min-h-[2rem]">
                   Total Applications
@@ -1096,6 +1118,24 @@ function AdminDashboardContent() {
                 </span>
                 <span className="text-2xl font-bold text-amber-600 mt-2 block">
                   {stats?.returned_applications ?? 0}
+                </span>
+              </Card>
+
+              <Card className="border-slate-200">
+                <span className="text-[11px] font-semibold text-orange-600 uppercase tracking-wider block leading-tight min-h-[2rem]">
+                  On Hold
+                </span>
+                <span className="text-2xl font-bold text-orange-600 mt-2 block">
+                  {stats?.on_hold_applications ?? 0}
+                </span>
+              </Card>
+
+              <Card className="border-slate-200">
+                <span className="text-[11px] font-semibold text-rose-600 uppercase tracking-wider block leading-tight min-h-[2rem]">
+                  Cancelled
+                </span>
+                <span className="text-2xl font-bold text-rose-600 mt-2 block">
+                  {stats?.cancelled_applications ?? 0}
                 </span>
               </Card>
 

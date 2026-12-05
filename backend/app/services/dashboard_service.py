@@ -109,6 +109,12 @@ class DashboardService:
         rejected_applications = applications_by_status.get(
             ApplicationStatus.REJECTED.value, 0
         )
+        on_hold_applications = applications_by_status.get(
+            ApplicationStatus.ON_HOLD.value, 0
+        )
+        cancelled_applications = applications_by_status.get(
+            ApplicationStatus.CANCELLED.value, 0
+        )
 
         # 6. Today's applications
         today_applications = (
@@ -142,6 +148,8 @@ class DashboardService:
             approved_applications=approved_applications,
             rejected_applications=rejected_applications,
             returned_applications=returned_applications,
+            on_hold_applications=on_hold_applications,
+            cancelled_applications=cancelled_applications,
             today_applications=today_applications,
             this_month_applications=this_month_applications,
             business_distribution=business_distribution,

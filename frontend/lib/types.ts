@@ -413,6 +413,8 @@ export interface DashboardStats {
   approved_applications: number;
   rejected_applications: number;
   returned_applications: number;
+  on_hold_applications?: number;
+  cancelled_applications?: number;
   business_distribution: {
     business_id: string;
     business_name: string;

@@ -59,6 +59,8 @@ class DashboardStats(BaseModel):
     approved_applications: int
     rejected_applications: int
     returned_applications: int = 0
+    on_hold_applications: int = 0
+    cancelled_applications: int = 0
     today_applications: int
     this_month_applications: int
     business_distribution: list[BusinessDistributionItem] = []
