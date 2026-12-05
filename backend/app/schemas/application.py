@@ -324,6 +324,11 @@ class ApplicationListItem(BaseModel):
     accounts_verified_by_name: str | None = None
     accounts_verified_at: datetime | None = None
     accounts_rejection_reason: str | None = None
+    is_archived: bool = False
+    archived_at: datetime | None = None
+    archived_by_id: int | None = None
+    archived_by_name: str | None = None
+    archived_reason: str | None = None
     created_at: datetime
     current_step: int = 1
 
@@ -410,6 +415,22 @@ class StatusUpdateRequest(BaseModel):
 
 class AssignCRRequest(BaseModel):
     cr_user_id: int
+
+
+class ApplicationArchiveRequest(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=1000, description="Why this application is being archived")
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 3:
+            raise ValueError("Enter a short reason before archiving.")
+        return cleaned
+
+
+class ApplicationRestoreRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=1000)
 
 
 class ApplicationStatusHistoryResponse(BaseModel):

@@ -34,6 +34,9 @@ function NavTabs() {
     { label: 'Overview', href: '/admin/dashboard', icon: Icons.Building },
     { label: 'Applications', href: '/admin/dashboard?tab=applications', icon: Icons.FileText },
     ...(isFullAdmin
+      ? [{ label: 'Archived', href: '/admin/dashboard?tab=archived', icon: Icons.Archive }]
+      : []),
+    ...(isFullAdmin
       ? [{ label: 'Legacy Entry', href: '/admin/legacy-entry', icon: Icons.FileSpreadsheet }]
       : []),
     { label: 'Edit Requests', href: '/admin/dashboard?tab=edit-requests', icon: Icons.Shield },

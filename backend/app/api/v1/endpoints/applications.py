@@ -29,7 +29,9 @@ from app.core.responses import paginated_response, success_response
 from app.models.application import Application
 from app.schemas.application import (
     ApplicationCreate,
+    ApplicationArchiveRequest,
     ApplicationDetail,
+    ApplicationRestoreRequest,
     ApplicationSubmitRequest,
     ApplicationUpdate,
     AssignCRRequest,
@@ -184,6 +186,7 @@ async def list_applications(
     business_id: Optional[str] = Query(None),
     payment_status: Optional[str] = Query(None),
     assigned_cr_id: Optional[int] = Query(None),
+    archived: bool = Query(False, description="Show archived applications (super admin only)"),
     db: Session = Depends(get_db),
     current_user=Depends(get_current_active_user),
 ):
@@ -201,6 +204,7 @@ async def list_applications(
             "business_id": business_id,
             "payment_status": payment_status,
             "assigned_cr_id": assigned_cr_id,
+            "archived": archived,
         }
         result, total = await service.list_applications(
             user=current_user,
@@ -547,6 +551,58 @@ async def update_status(
         raise
     except Exception as exc:
         logger.error("Failed to update status for application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+@router.post(
+    "/{application_id}/archive",
+    status_code=status.HTTP_200_OK,
+    summary="Archive an application (Super Admin only)",
+)
+async def archive_application(
+    application_id: int,
+    payload: ApplicationArchiveRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["admin"])),
+):
+    """Soft-delete an application so it disappears from active dashboards but stays restorable."""
+    try:
+        service = ApplicationService(db)
+        result = await service.archive_application(application_id, payload.reason, current_user)
+        return success_response(
+            data=ApplicationDetail.model_validate(result),
+            message="Application archived. It can be restored at any time.",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to archive application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+@router.post(
+    "/{application_id}/restore",
+    status_code=status.HTTP_200_OK,
+    summary="Restore an archived application (Super Admin only)",
+)
+async def restore_application(
+    application_id: int,
+    payload: ApplicationRestoreRequest,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["admin"])),
+):
+    """Return an archived application to the active dashboards."""
+    try:
+        service = ApplicationService(db)
+        result = await service.restore_application(application_id, payload.reason, current_user)
+        return success_response(
+            data=ApplicationDetail.model_validate(result),
+            message="Application restored to active dashboards.",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to restore application %s: %s", application_id, exc, exc_info=True)
         raise
 
 

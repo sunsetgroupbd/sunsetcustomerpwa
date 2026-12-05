@@ -24,6 +24,7 @@ function AdminDashboardContent() {
   const searchParams = useSearchParams();
   const currentTab = searchParams ? searchParams.get('tab') : null;
   const isApplicationsTab = currentTab === 'applications';
+  const isArchivedTab = currentTab === 'archived';
   const isEditRequestsTab = currentTab === 'edit-requests';
   const isLeadIntegrationsRequested = currentTab === 'lead-integrations';
   const isPaymentAuditTab = currentTab === 'payment-audit';
@@ -62,6 +63,12 @@ function AdminDashboardContent() {
   const [isAssigning, setIsAssigning] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Archive / restore (soft delete) state
+  const [archiveTarget, setArchiveTarget] = useState<Application | null>(null);
+  const [archiveMode, setArchiveMode] = useState<'archive' | 'restore'>('archive');
+  const [archiveReason, setArchiveReason] = useState('');
+  const [isArchiving, setIsArchiving] = useState(false);
+
   // Legacy Applications Excel / CSV Import Modal
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -88,12 +95,13 @@ function AdminDashboardContent() {
       } else if (isEditRequestsTab) {
         const reqs = await api.admin.listEditRequests(editReqStatusFilter || undefined).catch(() => []);
         setEditRequests(Array.isArray(reqs) ? reqs : (reqs as any)?.data || []);
-      } else if (isApplicationsTab) {
+      } else if (isApplicationsTab || isArchivedTab) {
         const [appsData, crList, bizList] = await Promise.all([
           api.applications.list({
             search: searchTerm || undefined,
             status: statusFilter || undefined,
             business_id: businessFilter || undefined,
+            archived: isArchivedTab,
             limit: 100,
           }).catch(() => ({ items: [], total: 0 })),
           api.admin.crTeam().catch(() => []),
@@ -142,7 +150,7 @@ function AdminDashboardContent() {
     if (user) {
       loadData();
     }
-  }, [user, authLoading, isLeadIntegrationsRequested, isApplicationsTab, isEditRequestsTab, isLeadIntegrationsTab, isPaymentAuditTab, editReqStatusFilter, statusFilter, businessFilter, router]);
+  }, [user, authLoading, isLeadIntegrationsRequested, isApplicationsTab, isArchivedTab, isEditRequestsTab, isLeadIntegrationsTab, isPaymentAuditTab, editReqStatusFilter, statusFilter, businessFilter, router]);
 
   const handleConfirmReview = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -186,6 +194,45 @@ function AdminDashboardContent() {
     }
   };
 
+  const openArchive = (app: Application, mode: 'archive' | 'restore') => {
+    setArchiveTarget(app);
+    setArchiveMode(mode);
+    setArchiveReason('');
+    setStatusMsg(null);
+  };
+
+  const handleArchiveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!archiveTarget) return;
+    if (archiveMode === 'archive' && archiveReason.trim().length < 3) {
+      setStatusMsg({ type: 'error', text: 'Enter a short reason before archiving.' });
+      return;
+    }
+    setIsArchiving(true);
+    try {
+      if (archiveMode === 'archive') {
+        await api.applications.archive(archiveTarget.id, archiveReason.trim());
+        setStatusMsg({
+          type: 'success',
+          text: `${archiveTarget.reference_number} was archived. It is hidden from active dashboards and can be restored from the Archived tab.`,
+        });
+      } else {
+        await api.applications.restore(archiveTarget.id, archiveReason.trim() || undefined);
+        setStatusMsg({
+          type: 'success',
+          text: `${archiveTarget.reference_number} was restored to active dashboards.`,
+        });
+      }
+      setArchiveTarget(null);
+      setArchiveReason('');
+      loadData();
+    } catch (err: any) {
+      setStatusMsg({ type: 'error', text: err.message || `Failed to ${archiveMode} application.` });
+    } finally {
+      setIsArchiving(false);
+    }
+  };
+
   const applicationStatusHint = (status: Application['status']) => {
     switch (status) {
       case 'draft':
@@ -205,7 +252,7 @@ function AdminDashboardContent() {
     }
   };
 
-  const renderApplicationQueue = (appsList: Application[]) => {
+  const renderApplicationQueue = (appsList: Application[], archivedView = false) => {
     return (
       <>
         {/* Mobile View: Rich Audit Cards (No horizontal overflow) */}
@@ -253,8 +300,19 @@ function AdminDashboardContent() {
                     {(app.status === 'on_hold' || app.status === 'cancelled') && (
                       <span className="text-[10px] text-slate-400">{applicationStatusHint(app.status)}</span>
                     )}
+                    {app.is_archived && (
+                      <span className="text-[10px] font-bold text-amber-700">Archived</span>
+                    )}
                   </div>
                 </div>
+
+                {app.is_archived && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+                    <span className="font-bold">Archived</span>
+                    {app.archived_at ? ` ${new Date(app.archived_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}
+                    {app.archived_reason ? ` · ${app.archived_reason}` : ''}
+                  </div>
+                )}
 
                 {/* Customer Information & Official Investor ID */}
                 <div className="flex items-start justify-between gap-2">
@@ -337,23 +395,49 @@ function AdminDashboardContent() {
                       Inspect &amp; Review
                     </Button>
                   </Link>
-                  {clientPhone && clientPhone !== '-' && (
-                    <button
+                  {archivedView ? (
+                    <Button
                       type="button"
-                      onClick={() =>
-                        openSmsWithCredentials({
-                          phone: clientPhone,
-                          customerName: clientName,
-                          tempPassword: 'Sunset@123',
-                          referenceNumber: app.reference_number,
-                          businessCode: bizCode,
-                        })
-                      }
-                      className="p-2 text-[#008751] bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors"
-                      title="SMS Credentials to Customer"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openArchive(app, 'restore')}
+                      className="border-emerald-300 text-[#006B3E] hover:bg-emerald-50 text-xs font-bold"
                     >
-                      <Icons.MessageSquare className="w-4 h-4" />
-                    </button>
+                      <Icons.Refresh className="w-3.5 h-3.5 mr-1" />
+                      Restore
+                    </Button>
+                  ) : (
+                    <>
+                      {clientPhone && clientPhone !== '-' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openSmsWithCredentials({
+                              phone: clientPhone,
+                              customerName: clientName,
+                              tempPassword: 'Sunset@123',
+                              referenceNumber: app.reference_number,
+                              businessCode: bizCode,
+                            })
+                          }
+                          className="p-2 text-[#008751] bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors"
+                          title="SMS Credentials to Customer"
+                        >
+                          <Icons.MessageSquare className="w-4 h-4" />
+                        </button>
+                      )}
+                      {user?.role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => openArchive(app, 'archive')}
+                          className="p-2 text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-200 transition-colors"
+                          title="Archive application"
+                          aria-label={`Archive application ${app.reference_number}`}
+                        >
+                          <Icons.Archive className="w-4 h-4" />
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
@@ -451,13 +535,21 @@ function AdminDashboardContent() {
                     </td>
                     <td className="py-3 px-4">
                       <Badge status={app.status} />
+                      {app.is_archived && (
+                        <div className="text-[10px] font-bold text-amber-700 mt-1">Archived</div>
+                      )}
                       <div className="text-[10px] text-slate-400 mt-1">
                         {applicationStatusHint(app.status)}
                       </div>
+                      {app.is_archived && app.archived_reason && (
+                        <div className="text-[10px] text-amber-700 mt-1 max-w-[180px] truncate" title={app.archived_reason}>
+                          {app.archived_reason}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {clientPhone && clientPhone !== '-' && (
+                        {!archivedView && clientPhone && clientPhone !== '-' && (
                           <button
                             type="button"
                             onClick={() =>
@@ -480,6 +572,28 @@ function AdminDashboardContent() {
                             Inspect
                           </Button>
                         </Link>
+                        {archivedView ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openArchive(app, 'restore')}
+                            className="border-emerald-300 text-[#006B3E] hover:bg-emerald-50 text-[11px] font-bold"
+                          >
+                            <Icons.Refresh className="w-3 h-3 mr-1" />
+                            Restore
+                          </Button>
+                        ) : user?.role === 'admin' ? (
+                          <button
+                            type="button"
+                            onClick={() => openArchive(app, 'archive')}
+                            className="p-1.5 text-amber-700 hover:bg-amber-50 rounded border border-transparent hover:border-amber-200 transition-colors"
+                            title="Archive application"
+                            aria-label={`Archive application ${app.reference_number}`}
+                          >
+                            <Icons.Archive className="w-3.5 h-3.5" />
+                          </button>
+                        ) : null}
                       </div>
                     </td>
                   </tr>
@@ -501,6 +615,8 @@ function AdminDashboardContent() {
           ? "External Lead Inbound Integration"
           : isEditRequestsTab
           ? "Application Edit Requests"
+          : isArchivedTab
+          ? "Archived Applications"
           : isApplicationsTab
           ? "Applications Master Directory"
           : "Executive Admin Dashboard"
@@ -512,13 +628,15 @@ function AdminDashboardContent() {
           ? "Webhook endpoint configuration and API secret key for syncing onboarded leads from external CRM / Web Apps."
           : isEditRequestsTab
           ? "Review and approve requests from CR Officers and Customers to unlock submitted applications for editing."
+          : isArchivedTab
+          ? "Applications hidden from active dashboards. Records are preserved and can be restored at any time."
           : isApplicationsTab
           ? "Search, inspect, and manage customer applications across all Sunset Group divisions."
           : "Real-time monitoring and analytics across all Sunset Group business divisions."
       }
       actions={
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          {isApplicationsTab || isEditRequestsTab || isPaymentAuditTab ? (
+          {isApplicationsTab || isArchivedTab || isEditRequestsTab || isPaymentAuditTab ? (
             <Link href="/admin/dashboard" className="flex-1 sm:flex-none">
               <Button variant="outline" size="sm" className="w-full flex items-center justify-center gap-1.5">
                 <Icons.Building className="w-4 h-4" />
@@ -905,7 +1023,7 @@ function AdminDashboardContent() {
               )}
             </Card>
           </div>
-        ) : isApplicationsTab ? (
+        ) : isApplicationsTab || isArchivedTab ? (
           <div className="space-y-6">
             {/* Filter and Search Bar */}
             <Card>
@@ -954,33 +1072,37 @@ function AdminDashboardContent() {
                   <Button type="submit" variant="primary" size="sm" className="bg-[#008751] hover:bg-[#007043]">
                     Search
                   </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setImportFile(null);
-                      setImportResult(null);
-                      setImportError(null);
-                      setIsImportModalOpen(true);
-                    }}
-                    className="text-xs border-emerald-300 text-[#008751] hover:bg-emerald-50 flex items-center gap-1"
-                  >
-                    <Icons.Upload className="w-3.5 h-3.5" />
-                    <span>Import Excel/CSV</span>
-                  </Button>
-                  {user?.role === 'admin' && (
-                    <Link href="/admin/legacy-entry">
+                  {!isArchivedTab && (
+                    <>
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
+                        onClick={() => {
+                          setImportFile(null);
+                          setImportResult(null);
+                          setImportError(null);
+                          setIsImportModalOpen(true);
+                        }}
                         className="text-xs border-emerald-300 text-[#008751] hover:bg-emerald-50 flex items-center gap-1"
                       >
-                        <Icons.Plus className="w-3.5 h-3.5" />
-                        <span>Manual Entry</span>
+                        <Icons.Upload className="w-3.5 h-3.5" />
+                        <span>Import Excel/CSV</span>
                       </Button>
-                    </Link>
+                      {user?.role === 'admin' && (
+                        <Link href="/admin/legacy-entry">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="text-xs border-emerald-300 text-[#008751] hover:bg-emerald-50 flex items-center gap-1"
+                          >
+                            <Icons.Plus className="w-3.5 h-3.5" />
+                            <span>Manual Entry</span>
+                          </Button>
+                        </Link>
+                      )}
+                    </>
                   )}
                   {(searchTerm || statusFilter || businessFilter) && (
                     <Button
@@ -1034,8 +1156,12 @@ function AdminDashboardContent() {
 
             {/* Applications Table */}
             <Card
-              title="All Registered Applications"
-              subtitle={`Showing ${applications.length} applications matching current filters`}
+              title={isArchivedTab ? "Archived Applications" : "All Registered Applications"}
+              subtitle={
+                isArchivedTab
+                  ? `Showing ${applications.length} archived applications. Restore any record to bring it back to active dashboards.`
+                  : `Showing ${applications.length} applications matching current filters`
+              }
               action={
                 <Button variant="ghost" size="sm" onClick={loadData}>
                   <Icons.Clock className="w-4 h-4 mr-1.5" /> Refresh
@@ -1049,11 +1175,13 @@ function AdminDashboardContent() {
                 </div>
               ) : applications.length === 0 ? (
                 <div className="text-center py-12 text-xs text-slate-500">
-                  <Icons.FileText className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                  No applications found matching your criteria.
+                  <Icons.Archive className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  {isArchivedTab
+                    ? 'No archived applications yet. Archived records appear here and can be restored.'
+                    : 'No applications found matching your criteria.'}
                 </div>
               ) : (
-                renderApplicationQueue(applications)
+                renderApplicationQueue(applications, isArchivedTab)
               )}
             </Card>
           </div>
@@ -1438,6 +1566,90 @@ function AdminDashboardContent() {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={!!archiveTarget}
+        onClose={() => {
+          if (!isArchiving) {
+            setArchiveTarget(null);
+            setArchiveReason('');
+          }
+        }}
+        title={archiveMode === 'archive' ? 'Archive application' : 'Restore application'}
+        description={
+          archiveMode === 'archive'
+            ? 'The application will be hidden from active dashboards and reports. All records are preserved and can be restored at any time.'
+            : 'The application will return to active dashboards and reports.'
+        }
+      >
+        <form onSubmit={handleArchiveSubmit} className="space-y-4 text-xs">
+          {archiveTarget && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-slate-900">{archiveTarget.reference_number}</span>
+                <Badge status={archiveTarget.status} />
+              </div>
+              <p className="mt-1 font-semibold text-slate-700">
+                {archiveTarget.customer_name || archiveTarget.applicant_info?.full_name_en || 'Customer'}
+              </p>
+              {archiveMode === 'restore' && archiveTarget.archived_reason && (
+                <p className="mt-1 text-[11px] text-amber-800">
+                  Archive reason: {archiveTarget.archived_reason}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className="block font-bold text-slate-700 mb-1">
+              {archiveMode === 'archive' ? 'Reason for archiving' : 'Restore note (optional)'}
+              {archiveMode === 'archive' && <span className="text-rose-500"> *</span>}
+            </label>
+            <textarea
+              value={archiveReason}
+              onChange={(event) => setArchiveReason(event.target.value)}
+              required={archiveMode === 'archive'}
+              minLength={archiveMode === 'archive' ? 3 : undefined}
+              maxLength={1000}
+              rows={3}
+              placeholder={
+                archiveMode === 'archive'
+                  ? 'e.g. Duplicate test entry, withdrawn before submission'
+                  : 'Optional note about why this record is being restored'
+              }
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-[#008751] focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isArchiving}
+              onClick={() => {
+                setArchiveTarget(null);
+                setArchiveReason('');
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={isArchiving}
+              className={
+                archiveMode === 'archive'
+                  ? 'bg-amber-600 hover:bg-amber-700 text-white font-bold'
+                  : 'bg-[#008751] hover:bg-[#006B3E] text-white font-bold'
+              }
+            >
+              {archiveMode === 'archive' ? 'Archive application' : 'Restore application'}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </DashboardShell>
   );

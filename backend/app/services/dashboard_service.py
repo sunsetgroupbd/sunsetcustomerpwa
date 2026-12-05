@@ -7,7 +7,7 @@ import logging
 from datetime import date, datetime, timezone
 from typing import Any, Dict
 
-from sqlalchemy import func
+from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
 from app.models.application import Application, ApplicationStatus, PaymentStatus, OwnershipDetail
@@ -36,7 +36,10 @@ class DashboardService:
         # 1. Total Customers: only count customers whose application has been APPROVED (or who have an allotted customer ID)
         approved_customer_ids = (
             self.db.query(Application.customer_id)
-            .filter(Application.application_status == ApplicationStatus.APPROVED)
+            .filter(
+                Application.application_status == ApplicationStatus.APPROVED,
+                Application.is_archived.is_(False),
+            )
         )
         total_customers = (
             self.db.query(func.count(User.id))
@@ -58,11 +61,17 @@ class DashboardService:
         )
 
         # 2. Total applications
-        total_applications = self.db.query(func.count(Application.id)).scalar() or 0
+        total_applications = (
+            self.db.query(func.count(Application.id))
+            .filter(Application.is_archived.is_(False))
+            .scalar()
+            or 0
+        )
 
         # 3. Applications by status
         status_rows = (
             self.db.query(Application.application_status, func.count(Application.id))
+            .filter(Application.is_archived.is_(False))
             .group_by(Application.application_status)
             .all()
         )
@@ -76,7 +85,14 @@ class DashboardService:
         # 4. Applications by business & business distribution
         biz_rows = (
             self.db.query(Business.id, Business.name, Business.code, func.count(Application.id))
-            .join(Application, Application.business_id == Business.id, isouter=True)
+            .join(
+                Application,
+                and_(
+                    Application.business_id == Business.id,
+                    Application.is_archived.is_(False),
+                ),
+                isouter=True,
+            )
             .group_by(Business.id, Business.name, Business.code)
             .all()
         )
@@ -119,7 +135,10 @@ class DashboardService:
         # 6. Today's applications
         today_applications = (
             self.db.query(func.count(Application.id))
-            .filter(Application.application_date == today)
+            .filter(
+                Application.application_date == today,
+                Application.is_archived.is_(False),
+            )
             .scalar()
             or 0
         )
@@ -130,6 +149,7 @@ class DashboardService:
             .filter(
                 Application.application_date >= first_of_month,
                 Application.application_date <= today,
+                Application.is_archived.is_(False),
             )
             .scalar()
             or 0
@@ -172,7 +192,10 @@ class DashboardService:
                 func.sum(func.coalesce(OwnershipDetail.number_of_ownership, 1)),
             )
             .join(OwnershipDetail, Application.id == OwnershipDetail.application_id)
-            .filter(Application.application_status == ApplicationStatus.APPROVED)
+            .filter(
+                Application.application_status == ApplicationStatus.APPROVED,
+                Application.is_archived.is_(False),
+            )
             .group_by(Application.business_id, OwnershipDetail.package)
             .all()
         )
@@ -190,7 +213,10 @@ class DashboardService:
                 func.sum(func.coalesce(OwnershipDetail.number_of_ownership, 1)),
             )
             .join(OwnershipDetail, Application.id == OwnershipDetail.application_id)
-            .filter(Application.application_status.in_(pending_statuses))
+            .filter(
+                Application.application_status.in_(pending_statuses),
+                Application.is_archived.is_(False),
+            )
             .group_by(Application.business_id, OwnershipDetail.package)
             .all()
         )
@@ -354,7 +380,10 @@ class DashboardService:
         for cr in cr_users:
             assigned = (
                 self.db.query(func.count(Application.id))
-                .filter(Application.assigned_cr_id == cr.id)
+                .filter(
+                    Application.assigned_cr_id == cr.id,
+                    Application.is_archived.is_(False),
+                )
                 .scalar()
                 or 0
             )
@@ -363,6 +392,7 @@ class DashboardService:
                 .filter(
                     Application.assigned_cr_id == cr.id,
                     Application.application_status == ApplicationStatus.APPROVED,
+                    Application.is_archived.is_(False),
                 )
                 .scalar()
                 or 0
@@ -372,6 +402,7 @@ class DashboardService:
                 .filter(
                     Application.assigned_cr_id == cr.id,
                     Application.application_status == ApplicationStatus.REJECTED,
+                    Application.is_archived.is_(False),
                 )
                 .scalar()
                 or 0
@@ -386,6 +417,7 @@ class DashboardService:
                         ApplicationStatus.DOCUMENTS_REQUIRED,
                         ApplicationStatus.CORRECTION_REQUIRED,
                     ]),
+                    Application.is_archived.is_(False),
                 )
                 .scalar()
                 or 0

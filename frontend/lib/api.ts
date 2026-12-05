@@ -248,11 +248,12 @@ export const api = {
 
   // Applications
   applications: {
-    list: (params?: { business_id?: string; status?: string; search?: string; page?: number; limit?: number }) => {
+    list: (params?: { business_id?: string; status?: string; search?: string; page?: number; limit?: number; archived?: boolean }) => {
       const q = new URLSearchParams();
       if (params?.business_id) q.set('business_id', params.business_id);
       if (params?.status) q.set('status', params.status);
       if (params?.search) q.set('search', params.search);
+      if (params?.archived) q.set('archived', 'true');
       if (params?.page) q.set('page', params.page.toString());
       if (params?.limit) {
         q.set('limit', params.limit.toString());
@@ -364,6 +365,18 @@ export const api = {
       request<Application>(`/applications/${id}/assign`, {
         method: 'POST',
         body: JSON.stringify({ cr_user_id: crUserId }),
+      }),
+
+    archive: (id: string, reason: string) =>
+      request<Application>(`/applications/${id}/archive`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+
+    restore: (id: string, reason?: string) =>
+      request<Application>(`/applications/${id}/restore`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
       }),
 
     requestEdit: (id: string, reason: string, requestedChanges?: string) =>

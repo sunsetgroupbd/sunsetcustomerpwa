@@ -69,6 +69,9 @@ class ExportService:
             # CR can view assigned applications or applications in general per business rules
             pass
 
+        # Archived applications stay out of all exports but remain available to restore.
+        query = query.filter(Application.is_archived.is_(False))
+
         # Filter criteria
         if filters.business_id:
             query = query.filter(Application.business_id == filters.business_id)

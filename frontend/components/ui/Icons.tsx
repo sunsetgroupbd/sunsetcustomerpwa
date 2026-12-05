@@ -254,6 +254,12 @@ export const Icons = {
     </svg>
   ),
 
+  Archive: ({ className = 'w-5 h-5', size = 20, ...props }: IconProps) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} {...props}>
+      <path fillRule="evenodd" d="M4 3a2 2 0 0 0-2 2v2a2 2 0 0 0 1 1.73V19a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.73A2 2 0 0 0 22 7V5a2 2 0 0 0-2-2H4zm14 4v12H6V7h12zM4 5h16v2H4V5zm7 4a1 1 0 0 1 2 0v4.59l1.3-1.3a1 1 0 1 1 1.4 1.42l-3 3a1 1 0 0 1-1.4 0l-3-3a1 1 0 1 1 1.4-1.42l1.3 1.3V9z" clipRule="evenodd" />
+    </svg>
+  ),
+
   Search: ({ className = 'w-5 h-5', size = 20, ...props }: IconProps) => (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" className={className} {...props}>
       <path fillRule="evenodd" d="M10 2a8 8 0 1 0 4.9 14.32l4.39 4.39a1 1 0 0 0 1.42-1.42l-4.39-4.39A8 8 0 0 0 10 2zm-6 8a6 6 0 1 1 12 0 6 6 0 0 1-12 0z" clipRule="evenodd" />

@@ -235,6 +235,18 @@ def create_app() -> FastAPI:
                 if "phase2_rejection_reason" not in app_cols:
                     conn.execute(text("ALTER TABLE applications ADD COLUMN phase2_rejection_reason TEXT"))
                     conn.commit()
+                if "is_archived" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN is_archived BOOLEAN NOT NULL DEFAULT FALSE"))
+                    conn.commit()
+                if "archived_at" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN archived_at TIMESTAMP WITH TIME ZONE"))
+                    conn.commit()
+                if "archived_by_id" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN archived_by_id INTEGER REFERENCES users(id) ON DELETE SET NULL"))
+                    conn.commit()
+                if "archived_reason" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN archived_reason TEXT"))
+                    conn.commit()
             if "applicant_infos" in insp.get_table_names():
                 ai_cols = [c["name"] for c in insp.get_columns("applicant_infos")]
                 if "profession" not in ai_cols:

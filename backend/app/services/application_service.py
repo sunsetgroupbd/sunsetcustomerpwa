@@ -267,6 +267,10 @@ class ApplicationService:
         if not app:
             raise NotFoundError(f"Application {application_id} not found.")
 
+        viewer_role = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if app.is_archived and viewer_role != "admin":
+            raise NotFoundError(f"Application {application_id} not found.")
+
         self._assert_access(app, user)
 
         # Compute dynamic approval progress
@@ -353,6 +357,12 @@ class ApplicationService:
 
         # Role restrictions
         user_role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if filters.get("archived"):
+            if user_role_str != "admin":
+                raise AuthorizationError("Only super administrators can view archived applications.")
+            query = query.filter(Application.is_archived.is_(True))
+        else:
+            query = query.filter(Application.is_archived.is_(False))
         if user_role_str == "customer":
             query = query.filter(Application.customer_id == user.id)
         elif user_role_str == "sales":
@@ -1720,6 +1730,80 @@ class ApplicationService:
         except Exception as exc:
             logger.warning("Failed to dispatch hold/cancel/resume notifications: %s", exc)
 
+        return app
+
+    # -------------------------------------------------------------------------
+    # Archive / Restore (soft delete, Super Admin only)
+    # -------------------------------------------------------------------------
+    async def archive_application(
+        self, application_id: int, reason: str, user: User
+    ) -> Application:
+        """Hide an application from active dashboards without deleting its records."""
+        user_role = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if user_role != "admin":
+            raise AuthorizationError("Only super administrators can archive applications.")
+
+        app = self.db.query(Application).filter(Application.id == int(application_id)).first()
+        if not app:
+            raise NotFoundError(f"Application {application_id} not found.")
+        if app.is_archived:
+            raise ValidationError("This application is already archived.")
+
+        cleaned_reason = (reason or "").strip()
+        if len(cleaned_reason) < 3:
+            raise ValidationError("Enter a short reason before archiving.")
+
+        now = datetime.now(timezone.utc)
+        app.is_archived = True
+        app.archived_at = now
+        app.archived_by_id = user.id
+        app.archived_reason = cleaned_reason
+        app.updated_at = now
+
+        self._audit.log(
+            user_id=user.id,
+            action="application.archived",
+            entity_type="application",
+            entity_id=str(app.id),
+            metadata={"reason": cleaned_reason},
+        )
+        self.db.commit()
+        self.db.refresh(app)
+        return app
+
+    async def restore_application(
+        self, application_id: int, reason: Optional[str], user: User
+    ) -> Application:
+        """Return an archived application to the active dashboards."""
+        user_role = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if user_role != "admin":
+            raise AuthorizationError("Only super administrators can restore applications.")
+
+        app = self.db.query(Application).filter(Application.id == int(application_id)).first()
+        if not app:
+            raise NotFoundError(f"Application {application_id} not found.")
+        if not app.is_archived:
+            raise ValidationError("This application is not archived.")
+
+        previous_reason = app.archived_reason
+        app.is_archived = False
+        app.archived_at = None
+        app.archived_by_id = None
+        app.archived_reason = None
+        app.updated_at = datetime.now(timezone.utc)
+
+        self._audit.log(
+            user_id=user.id,
+            action="application.restored",
+            entity_type="application",
+            entity_id=str(app.id),
+            metadata={
+                "archive_reason": previous_reason,
+                "restore_note": (reason or "").strip() or None,
+            },
+        )
+        self.db.commit()
+        self.db.refresh(app)
         return app
 
     # -------------------------------------------------------------------------

@@ -336,6 +336,11 @@ export interface Application {
   accounts_verified_by_name?: string | null;
   accounts_verified_at?: string | null;
   accounts_rejection_reason?: string | null;
+  is_archived?: boolean;
+  archived_at?: string | null;
+  archived_by_id?: number | null;
+  archived_by_name?: string | null;
+  archived_reason?: string | null;
   application_date?: string | null;
   current_step: number;
   is_submitted: boolean;
