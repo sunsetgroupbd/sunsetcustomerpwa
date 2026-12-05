@@ -188,11 +188,11 @@ export default function AdminExportsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <Select
-                label="Division"
+                label="Project"
                 value={appBiz}
                 onChange={(e) => setAppBiz(e.target.value)}
                 options={[
-                  { value: '', label: 'All Divisions' },
+                  { value: '', label: 'All Projects' },
                   ...(Array.isArray(businesses) ? businesses : []).map((b) => ({
                     value: b.id,
                     label: b.code ? `${b.code} - ${b.name}` : b.name,

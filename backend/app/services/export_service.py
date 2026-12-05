@@ -385,7 +385,7 @@ class ExportService:
 
         return {
             "Application Number": app.application_number,
-            "Business Division": biz.name if biz else "N/A",
+            "Project": biz.name if biz else "N/A",
             "Application Date": str(app.application_date),
             "Application Status": app.application_status.value.upper(),
             "Payment Status": app.payment_status.value.upper(),
