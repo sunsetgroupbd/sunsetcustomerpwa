@@ -9,6 +9,9 @@ import {
   CustomerProfileData,
   DashboardStats,
   InAppNotification,
+  LegacyEntryAccess,
+  LegacyEntryPayload,
+  LegacyEntryResult,
   NotificationListResponse,
   PackagePricing,
   PaymentAuditRecord,
@@ -413,6 +416,23 @@ export const api = {
       const query = q.toString() ? `?${q.toString()}` : '';
       return request<{ items: Application[]; total: number }>(`/applications/assigned${query}`);
     },
+  },
+
+  // Manual entry for previous (legacy) applications
+  legacyEntry: {
+    getAccess: () => request<LegacyEntryAccess>('/legacy-entry/settings'),
+    create: (data: LegacyEntryPayload) =>
+      request<LegacyEntryResult>('/legacy-entry', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    getAdminSettings: () =>
+      request<{ cr_enabled: boolean }>('/legacy-entry/admin/settings'),
+    updateAdminSettings: (data: { cr_enabled?: boolean }) =>
+      request<{ cr_enabled: boolean }>('/legacy-entry/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
   },
 
   // Admin & Analytics

@@ -1,0 +1,457 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { api } from '@/lib/api';
+import { Business, LegacyEntryPayload, LegacyEntryResult } from '@/lib/types';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Icons } from '@/components/ui/Icons';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Textarea } from '@/components/ui/Textarea';
+
+const EMPTY_FORM = {
+  full_name: '',
+  mobile: '',
+  email: '',
+  customer_id_number: '',
+  business_code: '',
+  division_name: '',
+  package_type: 'Bronze',
+  number_of_ownership: '1',
+  total_price: '',
+  discount_amount: '0',
+  application_date: '',
+  application_status: 'approved',
+  phase2_status: 'draft',
+  lead_source: 'Legacy Manual Entry',
+  father_name: '',
+  mother_name: '',
+  spouse_name: '',
+  date_of_birth: '',
+  nationality: 'Bangladeshi',
+  religion: '',
+  nid_number: '',
+  passport_number: '',
+  tin_number: '',
+  present_address: '',
+  permanent_address: '',
+  phone_number: '',
+  cell_number: '',
+  company_name: '',
+  designation: '',
+  profession: '',
+  occupation: '',
+  office_address: '',
+  bank_name: '',
+  branch: '',
+  account_name: '',
+  account_number: '',
+  token_money: '0',
+  booking_money: '0',
+  booking_date: '',
+  booking_installment_count: '1',
+  booking_installment_amount: '',
+  booking_rest_due_date: '',
+  installment_type: 'monthly',
+  number_of_installments: '0',
+  installment_amount: '',
+  installment_start_date: '',
+  installment_rest_due_date: '',
+  already_paid_amount: '',
+  dues_amount: '',
+  nominee_name: '',
+  nominee_relationship: '',
+  nominee_father_or_husband_name: '',
+  nominee_mobile: '',
+  nominee_nid: '',
+  nominee_date_of_birth: '',
+};
+
+type FormState = typeof EMPTY_FORM;
+
+const money = (value: string): number | null => {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const whole = (value: string, fallback: number): number => {
+  const parsed = money(value);
+  return parsed === null ? fallback : Math.trunc(parsed);
+};
+
+const text = (value: string): string | null => (value.trim() ? value.trim() : null);
+
+function Section({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card title={title} subtitle={subtitle}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">{children}</div>
+    </Card>
+  );
+}
+
+export function LegacyEntryForm() {
+  const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
+  const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<LegacyEntryResult | null>(null);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [successNote, setSuccessNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.businesses
+      .list()
+      .then((list) => {
+        if (cancelled) return;
+        setBusinesses(list);
+        if (list.length && !form.business_code) {
+          setForm((current) => ({ ...current, business_code: list[0].code }));
+        }
+      })
+      .catch(() => {
+        // The backend still accepts a business code typed manually.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const businessOptions = useMemo(
+    () => businesses.map((business) => ({ value: business.code, label: `${business.code} — ${business.name}` })),
+    [businesses]
+  );
+
+  const update = (field: keyof FormState, value: string) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setError(null);
+  };
+
+  const buildPayload = (): LegacyEntryPayload | null => {
+    const fullName = form.full_name.trim();
+    const mobile = form.mobile.trim();
+    const totalPrice = money(form.total_price);
+
+    if (!fullName) {
+      setError('Customer full name is required.');
+      return null;
+    }
+    if (!mobile) {
+      setError('Mobile number is required.');
+      return null;
+    }
+    if (totalPrice === null || totalPrice <= 0) {
+      setError('Total price must be greater than zero.');
+      return null;
+    }
+
+    return {
+      full_name: fullName,
+      mobile,
+      email: text(form.email),
+      customer_id_number: text(form.customer_id_number),
+      business_code: text(form.business_code),
+      division_name: text(form.division_name),
+      package_type: text(form.package_type),
+      number_of_ownership: whole(form.number_of_ownership, 1),
+      total_price: totalPrice,
+      discount_amount: money(form.discount_amount) ?? 0,
+      application_date: text(form.application_date),
+      application_status: text(form.application_status),
+      phase2_status: text(form.phase2_status),
+      lead_source: text(form.lead_source),
+      father_name: text(form.father_name),
+      mother_name: text(form.mother_name),
+      spouse_name: text(form.spouse_name),
+      date_of_birth: text(form.date_of_birth),
+      nationality: text(form.nationality),
+      religion: text(form.religion),
+      nid_number: text(form.nid_number),
+      passport_number: text(form.passport_number),
+      tin_number: text(form.tin_number),
+      present_address: text(form.present_address),
+      permanent_address: text(form.permanent_address),
+      phone_number: text(form.phone_number),
+      cell_number: text(form.cell_number),
+      company_name: text(form.company_name),
+      designation: text(form.designation),
+      profession: text(form.profession),
+      occupation: text(form.occupation),
+      office_address: text(form.office_address),
+      bank_name: text(form.bank_name),
+      branch: text(form.branch),
+      account_name: text(form.account_name),
+      account_number: text(form.account_number),
+      token_money: money(form.token_money) ?? 0,
+      booking_money: money(form.booking_money) ?? 0,
+      booking_date: text(form.booking_date),
+      booking_installment_count: whole(form.booking_installment_count, 1),
+      booking_installment_amount: money(form.booking_installment_amount),
+      booking_rest_due_date: text(form.booking_rest_due_date),
+      installment_type: text(form.installment_type) || 'monthly',
+      number_of_installments: whole(form.number_of_installments, 0),
+      installment_amount: money(form.installment_amount),
+      installment_start_date: text(form.installment_start_date),
+      installment_rest_due_date: text(form.installment_rest_due_date),
+      already_paid_amount: money(form.already_paid_amount),
+      dues_amount: money(form.dues_amount),
+      nominee_name: text(form.nominee_name),
+      nominee_relationship: text(form.nominee_relationship),
+      nominee_father_or_husband_name: text(form.nominee_father_or_husband_name),
+      nominee_mobile: text(form.nominee_mobile),
+      nominee_nid: text(form.nominee_nid),
+      nominee_date_of_birth: text(form.nominee_date_of_birth),
+    };
+  };
+
+  const handleSubmit = async (addAnother: boolean) => {
+    if (isSaving) return;
+    const payload = buildPayload();
+    if (!payload) return;
+
+    setIsSaving(true);
+    setError(null);
+    setSuccessNote(null);
+    try {
+      const created = await api.legacyEntry.create(payload);
+      if (addAnother) {
+        const keepBusiness = form.business_code;
+        setSuccessNote(`${created.application_number} saved. You can continue with the next record.`);
+        setForm({ ...EMPTY_FORM, business_code: keepBusiness });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        setResult(created);
+        setShowSuccess(true);
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Could not save the previous application.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (showSuccess && result && !isSaving) {
+    return (
+      <div className="space-y-4">
+        <Card>
+          <div className="flex flex-col sm:flex-row sm:items-start gap-3">
+            <div className="p-2.5 rounded-full bg-emerald-50 text-[#008751] shrink-0">
+              <Icons.CheckCircle className="w-6 h-6" />
+            </div>
+            <div className="flex-1">
+              <h3 className="text-base font-bold text-slate-900">Previous application saved</h3>
+              <p className="text-sm text-slate-600 mt-1">
+                {result.customer_name || 'Customer'} was recorded as{' '}
+                <span className="font-mono font-bold text-slate-900">{result.application_number}</span>.
+                Booking and installment schedules, collected money and Phase 2 fields were created.
+              </p>
+              <p className="text-xs text-slate-500 mt-2">
+                Next: upload NID/photographs in Phase 2 and verify the payment receipts before closing the file.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 mt-4">
+                <Link href={`/cr/applications/${result.application_id}`}>
+                  <Button size="sm" variant="primary" className="bg-[#008751] hover:bg-[#007043]">
+                    <Icons.ExternalLink className="w-4 h-4 mr-1" />
+                    Open application
+                  </Button>
+                </Link>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setShowSuccess(false);
+                    setResult(null);
+                    setSuccessNote(null);
+                    setForm({ ...EMPTY_FORM, business_code: form.business_code });
+                  }}
+                >
+                  <Icons.Plus className="w-4 h-4 mr-1" />
+                  Add another
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+        {error && <Alert type="error">{error}</Alert>}
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleSubmit(false);
+      }}
+    >
+      {successNote && <Alert type="success">{successNote}</Alert>}
+      {error && <Alert type="error">{error}</Alert>}
+
+      <Section
+        title="Customer & Application"
+        subtitle="Required fields are customer name, mobile and total price. Existing customers are matched by mobile."
+      >
+        <Input label="Full name" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
+        <Input label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
+        <Input label="Email" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} />
+        <Input label="Customer ID" value={form.customer_id_number} onChange={(e) => update('customer_id_number', e.target.value)} placeholder="SG-CUST-2020-0001" />
+        {businessOptions.length > 0 ? (
+          <Select
+            label="Project / business"
+            options={businessOptions}
+            value={form.business_code}
+            onChange={(e) => update('business_code', e.target.value)}
+          />
+        ) : (
+          <Input label="Business code" value={form.business_code} onChange={(e) => update('business_code', e.target.value)} placeholder="SCH" />
+        )}
+        <Input label="Division name" value={form.division_name} onChange={(e) => update('division_name', e.target.value)} />
+        <Input label="Package" value={form.package_type} onChange={(e) => update('package_type', e.target.value)} />
+        <Input label="Lead source" value={form.lead_source} onChange={(e) => update('lead_source', e.target.value)} />
+        <Input label="Application date" type="date" value={form.application_date} onChange={(e) => update('application_date', e.target.value)} />
+        <Select
+          label="Application status"
+          options={[
+            { value: 'approved', label: 'Approved / Active' },
+            { value: 'under_review', label: 'Under review' },
+            { value: 'submitted', label: 'Submitted' },
+            { value: 'draft', label: 'Draft' },
+            { value: 'on_hold', label: 'On hold' },
+            { value: 'cancelled', label: 'Cancelled' },
+            { value: 'rejected', label: 'Rejected' },
+          ]}
+          value={form.application_status}
+          onChange={(e) => update('application_status', e.target.value)}
+        />
+        <Select
+          label="Phase 2 status"
+          options={[
+            { value: 'draft', label: 'Draft' },
+            { value: 'submitted', label: 'Submitted' },
+            { value: 'under_review', label: 'Under review' },
+            { value: 'correction_required', label: 'Correction required' },
+            { value: 'approved', label: 'Approved' },
+            { value: 'rejected', label: 'Rejected' },
+          ]}
+          value={form.phase2_status}
+          onChange={(e) => update('phase2_status', e.target.value)}
+        />
+      </Section>
+
+      <Section title="Ownership & Pricing">
+        <Input label="Total price (BDT)" required type="number" min="0" step="0.01" value={form.total_price} onChange={(e) => update('total_price', e.target.value)} />
+        <Input label="Discount (BDT)" type="number" min="0" step="0.01" value={form.discount_amount} onChange={(e) => update('discount_amount', e.target.value)} />
+        <Input label="Number of ownership" type="number" min="1" step="1" value={form.number_of_ownership} onChange={(e) => update('number_of_ownership', e.target.value)} />
+      </Section>
+
+      <Section
+        title="Booking & Installment Schedule"
+        subtitle="Schedules are generated automatically. Leave the per-installment amount blank to divide equally; a shortfall becomes a Rest Due row."
+      >
+        <Input label="Token money (BDT)" type="number" min="0" step="0.01" value={form.token_money} onChange={(e) => update('token_money', e.target.value)} />
+        <Input label="Booking money (BDT)" type="number" min="0" step="0.01" value={form.booking_money} onChange={(e) => update('booking_money', e.target.value)} />
+        <Input label="First booking date" type="date" value={form.booking_date} onChange={(e) => update('booking_date', e.target.value)} />
+        <Input label="Booking installments" type="number" min="1" step="1" value={form.booking_installment_count} onChange={(e) => update('booking_installment_count', e.target.value)} />
+        <Input label="Booking amount per EMI" type="number" min="0" step="0.01" value={form.booking_installment_amount} onChange={(e) => update('booking_installment_amount', e.target.value)} />
+        <Input label="Booking Rest Due date" type="date" value={form.booking_rest_due_date} onChange={(e) => update('booking_rest_due_date', e.target.value)} />
+        <Select
+          label="Installment type"
+          options={[
+            { value: 'monthly', label: 'Monthly' },
+            { value: 'quarterly', label: 'Quarterly' },
+            { value: 'half_yearly', label: 'Half yearly' },
+            { value: 'yearly', label: 'Yearly' },
+          ]}
+          value={form.installment_type}
+          onChange={(e) => update('installment_type', e.target.value)}
+        />
+        <Input label="Number of installments" type="number" min="0" step="1" value={form.number_of_installments} onChange={(e) => update('number_of_installments', e.target.value)} />
+        <Input label="Amount per installment" type="number" min="0" step="0.01" value={form.installment_amount} onChange={(e) => update('installment_amount', e.target.value)} />
+        <Input label="First installment date" type="date" value={form.installment_start_date} onChange={(e) => update('installment_start_date', e.target.value)} />
+        <Input label="Installment Rest Due date" type="date" value={form.installment_rest_due_date} onChange={(e) => update('installment_rest_due_date', e.target.value)} />
+      </Section>
+
+      <Section
+        title="Money Already Collected"
+        subtitle="Already-paid money is allocated to the oldest booking/installment rows as verified transactions. Extra token/advance becomes an unlinked receipt."
+      >
+        <Input label="Already paid (BDT)" type="number" min="0" step="0.01" value={form.already_paid_amount} onChange={(e) => update('already_paid_amount', e.target.value)} />
+        <Input
+          label="Outstanding dues (BDT)"
+          type="number"
+          min="0"
+          step="0.01"
+          value={form.dues_amount}
+          onChange={(e) => update('dues_amount', e.target.value)}
+          helperText="Optional. If paid is blank, dues is used to calculate the collected amount."
+        />
+      </Section>
+
+      <Section title="Applicant Details" subtitle="These populate the Phase 1/Phase 2 profile. Documents can be uploaded later.">
+        <Input label="NID number" value={form.nid_number} onChange={(e) => update('nid_number', e.target.value)} />
+        <Input label="Passport number" value={form.passport_number} onChange={(e) => update('passport_number', e.target.value)} />
+        <Input label="TIN number" value={form.tin_number} onChange={(e) => update('tin_number', e.target.value)} />
+        <Input label="Date of birth" type="date" value={form.date_of_birth} onChange={(e) => update('date_of_birth', e.target.value)} />
+        <Input label="Nationality" value={form.nationality} onChange={(e) => update('nationality', e.target.value)} />
+        <Input label="Religion" value={form.religion} onChange={(e) => update('religion', e.target.value)} />
+        <Input label="Father name" value={form.father_name} onChange={(e) => update('father_name', e.target.value)} />
+        <Input label="Mother name" value={form.mother_name} onChange={(e) => update('mother_name', e.target.value)} />
+        <Input label="Spouse name" value={form.spouse_name} onChange={(e) => update('spouse_name', e.target.value)} />
+        <Input label="Profession" value={form.profession} onChange={(e) => update('profession', e.target.value)} />
+        <Input label="Occupation" value={form.occupation} onChange={(e) => update('occupation', e.target.value)} />
+        <Input label="Designation" value={form.designation} onChange={(e) => update('designation', e.target.value)} />
+        <Input label="Company name" value={form.company_name} onChange={(e) => update('company_name', e.target.value)} />
+        <Input label="Phone number" value={form.phone_number} onChange={(e) => update('phone_number', e.target.value)} />
+        <Input label="Cell number" value={form.cell_number} onChange={(e) => update('cell_number', e.target.value)} />
+        <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+          <Textarea label="Present address" value={form.present_address} onChange={(e) => update('present_address', e.target.value)} />
+          <Textarea label="Permanent address" value={form.permanent_address} onChange={(e) => update('permanent_address', e.target.value)} />
+          <Textarea label="Office address" value={form.office_address} onChange={(e) => update('office_address', e.target.value)} />
+        </div>
+      </Section>
+
+      <Section title="Bank Details" subtitle="Optional. Used on the deed and money receipts.">
+        <Input label="Bank name" value={form.bank_name} onChange={(e) => update('bank_name', e.target.value)} />
+        <Input label="Branch" value={form.branch} onChange={(e) => update('branch', e.target.value)} />
+        <Input label="Account name" value={form.account_name} onChange={(e) => update('account_name', e.target.value)} />
+        <Input label="Account number" value={form.account_number} onChange={(e) => update('account_number', e.target.value)} />
+      </Section>
+
+      <Section title="Nominee" subtitle="Optional. Additional nominees and their documents can be added after saving.">
+        <Input label="Nominee name" value={form.nominee_name} onChange={(e) => update('nominee_name', e.target.value)} />
+        <Input label="Relationship" value={form.nominee_relationship} onChange={(e) => update('nominee_relationship', e.target.value)} />
+        <Input label="Father / husband name" value={form.nominee_father_or_husband_name} onChange={(e) => update('nominee_father_or_husband_name', e.target.value)} />
+        <Input label="Nominee mobile" value={form.nominee_mobile} onChange={(e) => update('nominee_mobile', e.target.value)} />
+        <Input label="Nominee NID" value={form.nominee_nid} onChange={(e) => update('nominee_nid', e.target.value)} />
+        <Input label="Nominee date of birth" type="date" value={form.nominee_date_of_birth} onChange={(e) => update('nominee_date_of_birth', e.target.value)} />
+      </Section>
+
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-end pt-1">
+        <Button type="button" variant="outline" onClick={() => { setForm({ ...EMPTY_FORM, business_code: form.business_code }); setSuccessNote(null); setError(null); }} disabled={isSaving}>
+          Reset form
+        </Button>
+        <Button type="button" variant="outline" onClick={() => void handleSubmit(true)} isLoading={isSaving} disabled={isSaving}>
+          Save &amp; add another
+        </Button>
+        <Button type="submit" variant="primary" className="bg-[#008751] hover:bg-[#007043]" isLoading={isSaving} disabled={isSaving}>
+          Save application
+        </Button>
+      </div>
+    </form>
+  );
+}

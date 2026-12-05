@@ -5,11 +5,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
-import { IncomingLeadItem, Business } from '@/lib/types';
+import { IncomingLeadItem, Business, LegacyEntryAccess } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { Badge } from '@/components/ui/Badge';
 import { Alert } from '@/components/ui/Alert';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -24,6 +23,59 @@ const purchaseActionLabels = {
 const isPurchaseInactive = (lead: IncomingLeadItem) =>
   lead.application_status === 'on_hold' || lead.application_status === 'cancelled';
 
+type ActionTone = 'default' | 'primary' | 'info' | 'warning' | 'danger';
+
+const actionToneStyles: Record<ActionTone, { row: string; icon: string }> = {
+  default: { row: 'text-slate-700 hover:bg-slate-50', icon: 'bg-slate-100 text-slate-600' },
+  primary: { row: 'text-[#006B3E] hover:bg-emerald-50', icon: 'bg-emerald-100 text-[#006B3E]' },
+  info: { row: 'text-sky-800 hover:bg-sky-50', icon: 'bg-sky-100 text-sky-700' },
+  warning: { row: 'text-amber-800 hover:bg-amber-50', icon: 'bg-amber-100 text-amber-700' },
+  danger: { row: 'text-rose-700 hover:bg-rose-50', icon: 'bg-rose-100 text-rose-700' },
+};
+
+function LeadActionItem({
+  icon,
+  label,
+  hint,
+  tone = 'default',
+  onClick,
+  href,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  hint?: string;
+  tone?: ActionTone;
+  onClick?: () => void;
+  href?: string;
+}) {
+  const styles = actionToneStyles[tone];
+  const content = (
+    <>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${styles.icon}`}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block leading-snug">{label}</span>
+        {hint && <span className="mt-0.5 block text-[11px] font-normal leading-snug text-slate-500">{hint}</span>}
+      </span>
+    </>
+  );
+  const className = `flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left text-xs font-semibold transition-colors ${styles.row}`;
+
+  if (href) {
+    return (
+      <Link href={href} className={className} onClick={onClick}>
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" className={className} onClick={onClick}>
+      {content}
+    </button>
+  );
+}
+
 export default function CrLeadsPage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
@@ -34,9 +86,11 @@ export default function CrLeadsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'activated'>('pending');
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [legacyAccess, setLegacyAccess] = useState<LegacyEntryAccess | null>(null);
 
   // Lead Details Modal
   const [selectedLead, setSelectedLead] = useState<IncomingLeadItem | null>(null);
+  const [actionsLead, setActionsLead] = useState<IncomingLeadItem | null>(null);
   const [managingLead, setManagingLead] = useState<IncomingLeadItem | null>(null);
   const [purchaseAction, setPurchaseAction] = useState<PurchaseAction | null>(null);
   const [purchaseReason, setPurchaseReason] = useState('');
@@ -73,17 +127,41 @@ export default function CrLeadsPage() {
     }
   };
 
-  const purchaseControl = (lead: IncomingLeadItem) => isPurchaseInactive(lead) ? (
-    <>
-      <Badge variant={lead.application_status === 'on_hold' ? 'warning' : 'danger'}>
-        {lead.application_status === 'on_hold' ? 'Application on hold' : 'Application cancelled'}
-      </Badge>
-      {lead.application_status === 'on_hold' && (
-        <Button type="button" variant="outline" size="sm" onClick={() => managePurchase(lead)}>Manage application</Button>
+  const renderLeadActions = (lead: IncomingLeadItem) => (
+    <div className="flex shrink-0 items-center justify-end gap-1.5">
+      {lead.activation_status === 'pending' ? (
+        <Button
+          type="button"
+          variant="primary"
+          size="sm"
+          onClick={() => router.push(`/customer/apply?lead_id=${lead.id}`)}
+          className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold whitespace-nowrap"
+        >
+          Activate
+        </Button>
+      ) : lead.application_id ? (
+        <Link href={`/cr/applications/${lead.application_id}`}>
+          <Button variant="primary" size="sm" className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold whitespace-nowrap">
+            View App
+          </Button>
+        </Link>
+      ) : (
+        <Button type="button" variant="outline" size="sm" onClick={() => setSelectedLead(lead)} className="whitespace-nowrap">
+          Details
+        </Button>
       )}
-    </>
-  ) : (
-    <Button type="button" variant="outline" size="sm" onClick={() => managePurchase(lead)}>Manage application</Button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => setActionsLead(lead)}
+        className="whitespace-nowrap border-slate-300 text-slate-700 hover:bg-slate-50"
+        aria-label="Open all lead actions"
+      >
+        <Icons.ChevronDown className="w-3.5 h-3.5 mr-1" />
+        Actions
+      </Button>
+    </div>
   );
 
   // Lead Deletion State
@@ -140,6 +218,10 @@ export default function CrLeadsPage() {
     }
     if (user) {
       loadData();
+      api.legacyEntry
+        .getAccess()
+        .then(setLegacyAccess)
+        .catch(() => setLegacyAccess(null));
     }
   }, [user, authLoading, statusFilter, router]);
 
@@ -297,6 +379,14 @@ export default function CrLeadsPage() {
       subtitle="Leads received via Webhook API integration from your sales & marketing CRM platform."
       actions={
         <div className="flex items-center gap-2">
+          {legacyAccess?.can_access && (
+            <Link href="/cr/legacy-entry">
+              <Button variant="primary" size="sm" className="bg-[#008751] hover:bg-[#007043]">
+                <Icons.Plus className="w-3.5 h-3.5 mr-1" />
+                Enter Previous Application
+              </Button>
+            </Link>
+          )}
           <Button variant="outline" size="sm" onClick={() => loadData()} isLoading={isLoading}>
             <Icons.Refresh className="w-3.5 h-3.5 mr-1" />
             Refresh
@@ -478,101 +568,11 @@ export default function CrLeadsPage() {
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2">
+                      <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
                         <span className="text-[11px] text-slate-400">
                           {new Date(l.created_at).toLocaleDateString()}
                         </span>
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          {isAdmin && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setDeletingLead(l)}
-                              className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 text-xs px-2 py-1 h-7"
-                              title="Delete Lead (Admin Only)"
-                            >
-                              <Icons.Trash className="w-3.5 h-3.5" />
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedLead(l)}
-                            className="text-slate-600 hover:text-slate-900 text-xs px-2.5 py-1 h-7"
-                          >
-                            Details
-                          </Button>
-                          {l.activation_status === 'pending' ? (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              onClick={() => router.push(`/customer/apply?lead_id=${l.id}`)}
-                              className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold text-xs px-3 py-1 h-7 shadow-xs"
-                            >
-                              Activate Lead
-                            </Button>
-                          ) : (
-                            <>
-                              {l.activation_status === 'activated' && (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => handleSendSms(l)}
-                                  className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-2.5 py-1 h-7"
-                                  title="Open SMS app with portal credentials"
-                                >
-                                  <Icons.MessageSquare className="w-3.5 h-3.5" />
-                                  <span className="ml-1">SMS</span>
-                                </Button>
-                              )}
-                              {l.application_id && (
-                                <>
-                                  {!isPurchaseInactive(l) && <>
-                                  <Link href={`/cr/applications/${l.application_id}/phase2`}>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="text-sky-700 border-sky-300 hover:bg-sky-50 text-xs px-2.5 py-1 h-7"
-                                      title="Open Phase 2 deed of agreement details"
-                                    >
-                                      <Icons.FileText className="w-3.5 h-3.5" />
-                                      <span className="ml-1">Phase 2 Info</span>
-                                    </Button>
-                                  </Link>
-                                  <Link href={`/cr/applications/${l.application_id}/record-payment`}>
-                                    <Button
-                                      variant="primary"
-                                      size="sm"
-                                      className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold text-xs px-2.5 py-1 h-7 shadow-xs"
-                                      title="Record a customer payment against this application"
-                                    >
-                                      <Icons.CreditCard className="w-3.5 h-3.5" />
-                                      <span className="ml-1">Record Payment</span>
-                                    </Button>
-                                  </Link>
-                                  <Link href={`/cr/applications/${l.application_id}/money-receipt`}>
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      className="text-amber-700 border-amber-300 hover:bg-amber-50 text-xs px-2.5 py-1 h-7"
-                                      title="Upload a money receipt or bank deposit slip for Accounts verification"
-                                    >
-                                      <Icons.Upload className="w-3.5 h-3.5" />
-                                      <span className="ml-1">Money Receipt</span>
-                                    </Button>
-                                  </Link>
-                                  </>}
-                                  <Link href={`/cr/applications/${l.application_id}`}>
-                                    <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 text-xs px-3 py-1 h-7">
-                                      View App
-                                    </Button>
-                                  </Link>
-                                  {purchaseControl(l)}
-                                </>
-                              )}
-                            </>
-                          )}
-                        </div>
+                        {renderLeadActions(l)}
                       </div>
                     </div>
                   );
@@ -669,98 +669,7 @@ export default function CrLeadsPage() {
                           {new Date(l.created_at).toLocaleString()}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <div className="flex flex-wrap items-center justify-end gap-1.5">
-                            {isAdmin && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => setDeletingLead(l)}
-                                className="text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2 py-1 h-7"
-                                title="Delete Lead (Admin Only)"
-                              >
-                                <Icons.Trash className="w-3.5 h-3.5" />
-                              </Button>
-                            )}
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setSelectedLead(l)}
-                              className="text-slate-600 hover:text-slate-900"
-                            >
-                              Details
-                            </Button>
-
-                            {l.activation_status === 'pending' ? (
-                              <Button
-                                variant="primary"
-                                size="sm"
-                                onClick={() => router.push(`/customer/apply?lead_id=${l.id}`)}
-                                className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold"
-                              >
-                                Activate Lead
-                              </Button>
-                            ) : (
-                              <>
-                                {l.activation_status === 'activated' && (
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => handleSendSms(l)}
-                                    className="text-emerald-700 border-emerald-300 hover:bg-emerald-50"
-                                    title="Open SMS app with portal credentials"
-                                  >
-                                    <Icons.MessageSquare className="w-3.5 h-3.5" />
-                                    <span className="ml-1">SMS</span>
-                                  </Button>
-                                )}
-                                {l.application_id && (
-                                  <>
-                                    {!isPurchaseInactive(l) && <>
-                                    <Link href={`/cr/applications/${l.application_id}/phase2`}>
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="text-sky-700 border-sky-300 hover:bg-sky-50"
-                                        title="Open Phase 2 deed of agreement details"
-                                      >
-                                        <Icons.FileText className="w-3.5 h-3.5" />
-                                        <span className="ml-1">Phase 2 Info</span>
-                                      </Button>
-                                    </Link>
-                                    <Link href={`/cr/applications/${l.application_id}/record-payment`}>
-                                      <Button
-                                        variant="primary"
-                                        size="sm"
-                                        className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold"
-                                        title="Record a customer payment against this application"
-                                      >
-                                        <Icons.CreditCard className="w-3.5 h-3.5" />
-                                        <span className="ml-1">Record Payment</span>
-                                      </Button>
-                                    </Link>
-                                    <Link href={`/cr/applications/${l.application_id}/money-receipt`}>
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="text-amber-700 border-amber-300 hover:bg-amber-50"
-                                        title="Upload a money receipt or bank deposit slip for Accounts verification"
-                                      >
-                                        <Icons.Upload className="w-3.5 h-3.5" />
-                                        <span className="ml-1">Money Receipt</span>
-                                      </Button>
-                                    </Link>
-                                    </>}
-                                    <Link href={`/cr/applications/${l.application_id}`}>
-                                      <Button variant="outline" size="sm" className="text-emerald-700 border-emerald-300 hover:bg-emerald-50">
-                                        View App
-                                      </Button>
-                                    </Link>
-                                    {purchaseControl(l)}
-                                  </>
-                                )}
-                              </>
-                            )}
-                          </div>
+                          {renderLeadActions(l)}
                         </td>
                       </tr>
                     );
@@ -814,6 +723,176 @@ export default function CrLeadsPage() {
                 Close
               </Button>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal: Grouped Lead Actions */}
+      <Modal
+        isOpen={!!actionsLead}
+        onClose={() => setActionsLead(null)}
+        title={actionsLead ? `Actions for ${actionsLead.name}` : 'Lead Actions'}
+        description="Choose an action for this lead."
+        maxWidth="lg"
+      >
+        {actionsLead && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs">
+              <span className="font-bold text-slate-900">{actionsLead.name}</span>
+              <span className="font-mono font-semibold text-[#008751]">{actionsLead.phone}</span>
+              {actionsLead.external_lead_id && (
+                <span className="font-mono text-[10px] text-slate-500">EXT ID: #{actionsLead.external_lead_id}</span>
+              )}
+              <span
+                className={`ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  actionsLead.activation_status === 'activated'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {actionsLead.activation_status === 'activated' ? (
+                  <>
+                    <Icons.Check className="w-3 h-3" /> Activated
+                  </>
+                ) : (
+                  <>
+                    <Icons.Clock className="w-3 h-3" /> Pending
+                  </>
+                )}
+              </span>
+            </div>
+
+            <section className="space-y-1.5">
+              <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Lead</p>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                <LeadActionItem
+                  icon={<Icons.Eye className="w-4 h-4" />}
+                  label="View details"
+                  hint="Lead particulars and contact info"
+                  onClick={() => {
+                    setActionsLead(null);
+                    setSelectedLead(actionsLead);
+                  }}
+                />
+                {actionsLead.activation_status === 'pending' && (
+                  <LeadActionItem
+                    tone="primary"
+                    icon={<Icons.PlusCircle className="w-4 h-4" />}
+                    label="Activate lead"
+                    hint="Start the customer application"
+                    onClick={() => {
+                      setActionsLead(null);
+                      router.push(`/customer/apply?lead_id=${actionsLead.id}`);
+                    }}
+                  />
+                )}
+                {actionsLead.activation_status === 'activated' && (
+                  <LeadActionItem
+                    tone="info"
+                    icon={<Icons.MessageSquare className="w-4 h-4" />}
+                    label="Send SMS"
+                    hint="Share portal credentials with the customer"
+                    onClick={() => {
+                      const lead = actionsLead;
+                      setActionsLead(null);
+                      handleSendSms(lead);
+                    }}
+                  />
+                )}
+              </div>
+            </section>
+
+            {actionsLead.application_id && (
+              <section className="space-y-1.5">
+                <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Application</p>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  <LeadActionItem
+                    tone="primary"
+                    icon={<Icons.FileText className="w-4 h-4" />}
+                    label="View application"
+                    hint="Open the full application record"
+                    href={`/cr/applications/${actionsLead.application_id}`}
+                    onClick={() => setActionsLead(null)}
+                  />
+                  {!isPurchaseInactive(actionsLead) && (
+                    <>
+                      <LeadActionItem
+                        icon={<Icons.Briefcase className="w-4 h-4" />}
+                        label="Phase 2 info"
+                        hint="Deed of agreement details"
+                        href={`/cr/applications/${actionsLead.application_id}/phase2`}
+                        onClick={() => setActionsLead(null)}
+                      />
+                      <LeadActionItem
+                        tone="primary"
+                        icon={<Icons.CreditCard className="w-4 h-4" />}
+                        label="Record payment"
+                        hint="Post a customer payment"
+                        href={`/cr/applications/${actionsLead.application_id}/record-payment`}
+                        onClick={() => setActionsLead(null)}
+                      />
+                      <LeadActionItem
+                        tone="warning"
+                        icon={<Icons.Upload className="w-4 h-4" />}
+                        label="Money receipt"
+                        hint="Upload a receipt for Accounts verification"
+                        href={`/cr/applications/${actionsLead.application_id}/money-receipt`}
+                        onClick={() => setActionsLead(null)}
+                      />
+                    </>
+                  )}
+                  {actionsLead.application_status !== 'cancelled' && (
+                    <LeadActionItem
+                      tone={actionsLead.application_status === 'on_hold' ? 'warning' : 'default'}
+                      icon={<Icons.Edit className="w-4 h-4" />}
+                      label="Manage application"
+                      hint={
+                        actionsLead.application_status === 'on_hold'
+                          ? 'Resume or cancel this application'
+                          : 'Put on hold or cancel this application'
+                      }
+                      onClick={() => {
+                        const lead = actionsLead;
+                        setActionsLead(null);
+                        managePurchase(lead);
+                      }}
+                    />
+                  )}
+                </div>
+                {isPurchaseInactive(actionsLead) && (
+                  <p
+                    className={`rounded-lg border px-3 py-2 text-[11px] font-medium ${
+                      actionsLead.application_status === 'on_hold'
+                        ? 'border-amber-200 bg-amber-50 text-amber-800'
+                        : 'border-rose-200 bg-rose-50 text-rose-700'
+                    }`}
+                  >
+                    {actionsLead.application_status === 'on_hold'
+                      ? 'This application is on hold. Payment actions are paused until it is resumed.'
+                      : 'This application is cancelled. Payment actions are unavailable.'}
+                  </p>
+                )}
+              </section>
+            )}
+
+            {isAdmin && (
+              <section className="space-y-1.5">
+                <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Admin</p>
+                <div className="grid gap-1.5 sm:grid-cols-2">
+                  <LeadActionItem
+                    tone="danger"
+                    icon={<Icons.Trash className="w-4 h-4" />}
+                    label="Delete lead"
+                    hint="Permanently remove this lead"
+                    onClick={() => {
+                      const lead = actionsLead;
+                      setActionsLead(null);
+                      setDeletingLead(lead);
+                    }}
+                  />
+                </div>
+              </section>
+            )}
           </div>
         )}
       </Modal>

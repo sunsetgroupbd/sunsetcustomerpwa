@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import calendar
 import csv
 import io
 import logging
 import re
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 from typing import Any
 
 import openpyxl
@@ -33,32 +34,45 @@ from app.models.payment_transaction import (
     PaymentTransactionStatus,
 )
 from app.models.user import User, UserRole
+from app.services.audit_service import AuditService
 
 logger = logging.getLogger(__name__)
 
+# Keep the template in sync with the fields captured by Phase 1, Phase 2 and the
+# payment schedule. Existing files that only use the older columns still import
+# without changes.
 TEMPLATE_COLUMNS: list[str] = [
     "full_name",
     "mobile",
     "email",
+    "customer_id_number",
     "business_code",
+    "division_name",
     "package_type",
     "number_of_ownership",
     "total_price",
     "discount_amount",
     "application_date",
     "application_status",
+    "phase2_status",
     "lead_source",
     "father_name",
     "mother_name",
     "spouse_name",
     "date_of_birth",
+    "nationality",
+    "religion",
     "nid_number",
     "passport_number",
     "tin_number",
     "present_address",
     "permanent_address",
+    "phone_number",
+    "cell_number",
     "company_name",
     "designation",
+    "profession",
+    "occupation",
     "office_address",
     "bank_name",
     "branch",
@@ -68,61 +82,107 @@ TEMPLATE_COLUMNS: list[str] = [
     "booking_money",
     "booking_date",
     "booking_installment_count",
+    "booking_installment_amount",
+    "booking_rest_due_date",
     "installment_type",
     "number_of_installments",
     "installment_amount",
     "installment_start_date",
+    "installment_rest_due_date",
     "already_paid_amount",
     "dues_amount",
     "nominee_name",
     "nominee_relationship",
+    "nominee_father_or_husband_name",
     "nominee_mobile",
     "nominee_nid",
+    "nominee_date_of_birth",
 ]
 
-SAMPLE_ROW: list[Any] = [
-    "Md. Karim Ahmed",
-    "01711223344",
-    "karim@example.com",
-    "SCH",
-    "Bronze",
-    1,
-    350000,
-    0,
-    "2025-11-15",
-    "approved",
-    "Facebook",
-    "Md. Abdul Hakim",
-    "Mrs. Amena Begum",
-    "Mrs. Nasrin Akter",
-    "1985-05-20",
-    "19851234567890",
-    "",
-    "",
-    "House 12, Road 4, Dhanmondi, Dhaka",
-    "Village: Rampur, Cumilla",
-    "ABC Trading Ltd.",
-    "Managing Director",
-    "Motijheel, Dhaka",
-    "Dutch-Bangla Bank",
-    "Dhanmondi Branch",
-    "Md. Karim Ahmed",
-    "1101012345678",
-    10000,
-    100000,
-    "2025-11-20",
-    1,
-    "monthly",
-    12,
-    20833,
-    "2025-12-20",
-    100000,
-    250000,
-    "Mrs. Nasrin Akter",
-    "Spouse",
-    "01811223344",
-    "19901234567890",
-]
+SAMPLE_DATA: dict[str, Any] = {
+    "full_name": "Md. Karim Ahmed",
+    "mobile": "01711223344",
+    "email": "karim@example.com",
+    "customer_id_number": "SG-CUST-2025-0001",
+    "business_code": "SCH",
+    "division_name": "SED",
+    "package_type": "Bronze",
+    "number_of_ownership": 1,
+    "total_price": 350000,
+    "discount_amount": 0,
+    "application_date": "2025-11-15",
+    "application_status": "approved",
+    "phase2_status": "draft",
+    "lead_source": "Facebook",
+    "father_name": "Md. Abdul Hakim",
+    "mother_name": "Mrs. Amena Begum",
+    "spouse_name": "Mrs. Nasrin Akter",
+    "date_of_birth": "1985-05-20",
+    "nationality": "Bangladeshi",
+    "religion": "Islam",
+    "nid_number": "19851234567890",
+    "passport_number": "",
+    "tin_number": "",
+    "present_address": "House 12, Road 4, Dhanmondi, Dhaka",
+    "permanent_address": "Village: Rampur, Cumilla",
+    "phone_number": "02-9551234",
+    "cell_number": "01711223344",
+    "company_name": "ABC Trading Ltd.",
+    "designation": "Managing Director",
+    "profession": "Business",
+    "occupation": "Managing Director",
+    "office_address": "Motijheel, Dhaka",
+    "bank_name": "Dutch-Bangla Bank",
+    "branch": "Dhanmondi Branch",
+    "account_name": "Md. Karim Ahmed",
+    "account_number": "1101012345678",
+    "token_money": 10000,
+    "booking_money": 100000,
+    "booking_date": "2025-11-20",
+    "booking_installment_count": 2,
+    "booking_installment_amount": 45000,
+    "booking_rest_due_date": "",
+    "installment_type": "monthly",
+    "number_of_installments": 12,
+    "installment_amount": 20000,
+    "installment_start_date": "2025-12-20",
+    "installment_rest_due_date": "2026-12-20",
+    "already_paid_amount": 100000,
+    "dues_amount": 250000,
+    "nominee_name": "Mrs. Nasrin Akter",
+    "nominee_relationship": "Spouse",
+    "nominee_father_or_husband_name": "Md. Abdul Karim",
+    "nominee_mobile": "01811223344",
+    "nominee_nid": "19901234567890",
+    "nominee_date_of_birth": "1990-05-15",
+}
+
+SAMPLE_ROW: list[Any] = [SAMPLE_DATA.get(column, "") for column in TEMPLATE_COLUMNS]
+
+APPLICATION_STATUS_ALIASES = {
+    "active": "approved",
+    "complete": "approved",
+    "completed": "approved",
+    "running": "approved",
+    "processing": "under_review",
+    "review": "under_review",
+    "pending": "under_review",
+    "new": "submitted",
+    "hold": "on_hold",
+    "canceled": "cancelled",
+    "cancel": "cancelled",
+}
+
+PHASE2_STATUSES = {"draft", "submitted", "under_review", "correction_required", "approved", "rejected"}
+PHASE2_STATUS_ALIASES = {
+    "complete": "approved",
+    "completed": "approved",
+    "pending": "submitted",
+    "review": "under_review",
+    "correction": "correction_required",
+    "canceled": "rejected",
+    "cancel": "rejected",
+}
 
 
 def _normalize_phone(raw: Any) -> str:
@@ -178,6 +238,125 @@ def _clean_str(raw: Any) -> str | None:
         return None
     s = str(raw).strip()
     return s if s else None
+
+
+def _add_months(value: date | None, months: int) -> date | None:
+    if not value:
+        return None
+    month_index = value.month - 1 + months
+    year = value.year + month_index // 12
+    month = month_index % 12 + 1
+    day = min(value.day, calendar.monthrange(year, month)[1])
+    return date(year, month, day)
+
+
+def _iso_date(value: date | None) -> str:
+    return value.isoformat() if value else ""
+
+
+def _parse_application_status(raw: Any, default: ApplicationStatus) -> ApplicationStatus:
+    value = (_clean_str(raw) or "").lower().replace(" ", "_").replace("-", "_")
+    value = APPLICATION_STATUS_ALIASES.get(value, value)
+    for status in ApplicationStatus:
+        if status.value == value:
+            return status
+    return default
+
+
+def _parse_phase2_status(raw: Any) -> str:
+    value = (_clean_str(raw) or "draft").lower().replace(" ", "_").replace("-", "_")
+    value = PHASE2_STATUS_ALIASES.get(value, value)
+    return value if value in PHASE2_STATUSES else "draft"
+
+
+def _normalize_money(value: Decimal) -> Decimal:
+    return max(Decimal("0"), Decimal(str(value))).quantize(Decimal("0.01"))
+
+
+def _build_schedule_rows(
+    total_due: Decimal,
+    count: int,
+    start_date: date | None,
+    per_emi: Decimal | None = None,
+    interval_months: int = 1,
+    rest_due_date: date | None = None,
+) -> tuple[list[dict[str, Any]], Decimal]:
+    """Build the same booking/installment schedule the application form creates.
+
+    The schedule always totals ``total_due``. When the requested per-installment
+    amount does not cover the full due, the shortfall becomes a separate
+    ``rest_due`` row, matching the CR payment screen.
+    """
+    total = _normalize_money(total_due)
+    safe_count = max(1, int(count or 1))
+    safe_interval = max(1, int(interval_months or 1))
+    if total <= 0:
+        return [], Decimal("0")
+
+    def date_for(index: int) -> str:
+        return _iso_date(_add_months(start_date, index * safe_interval))
+
+    def row(number: int, amount: Decimal) -> dict[str, Any]:
+        return {
+            "installment_no": number,
+            "date": date_for(number - 1),
+            "amount": float(_normalize_money(amount)),
+            "row_type": "installment",
+        }
+
+    rows: list[dict[str, Any]] = []
+    rest_due = Decimal("0")
+
+    if safe_count == 1:
+        rows.append(row(1, total))
+    elif per_emi is not None and per_emi > 0:
+        requested = _normalize_money(per_emi)
+        first_total = requested * (safe_count - 1)
+
+        if first_total > total:
+            # The per-installment amount is too high; split the total equally.
+            base = (total / safe_count).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+            last = total - base * (safe_count - 1)
+            for index in range(safe_count):
+                rows.append(row(index + 1, last if index == safe_count - 1 else base))
+        else:
+            last = total - first_total
+            if last > requested:
+                for index in range(safe_count):
+                    rows.append(row(index + 1, requested))
+                rest_due = total - requested * safe_count
+            else:
+                for index in range(safe_count):
+                    rows.append(row(index + 1, last if index == safe_count - 1 else requested))
+    else:
+        base = (total / safe_count).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+        last = total - base * (safe_count - 1)
+        for index in range(safe_count):
+            rows.append(row(index + 1, last if index == safe_count - 1 else base))
+
+    rest_due = _normalize_money(rest_due)
+    if rest_due > 0:
+        rows.append(
+            {
+                "installment_no": len(rows) + 1,
+                "date": _iso_date(rest_due_date or _add_months(start_date, safe_count * safe_interval)),
+                "amount": float(rest_due),
+                "row_type": "rest_due",
+            }
+        )
+
+    return rows, rest_due
+
+
+def _installment_interval(installment_type: str | None) -> int:
+    value = (installment_type or "monthly").lower().replace("-", "_")
+    if value in ("quarterly", "quarter"):
+        return 3
+    if value in ("half_yearly", "halfyearly", "semi_annual", "semi_annually"):
+        return 6
+    if value in ("yearly", "annual", "annually"):
+        return 12
+    return 1
 
 
 def generate_sample_template(fmt: str = "xlsx") -> tuple[bytes, str, str]:
@@ -236,6 +415,76 @@ class LegacyImportService:
                 continue
         return f"{prefix}{max_seq + 1:05d}"
 
+    def _record_paid_balance(
+        self,
+        application: Application,
+        booking_rows: list[dict[str, Any]],
+        installment_rows: list[dict[str, Any]],
+        already_paid: Decimal,
+        payment_date: date,
+        admin_user: User,
+        now: datetime,
+    ) -> None:
+        """Apply already-collected money to the oldest schedule rows.
+
+        Legacy rows often contain a single total paid amount. Allocating that
+        amount to the matching booking/installment rows keeps the CR ledger,
+        booking-money lock and Rest Due balances accurate. Anything left after
+        the scheduled rows (for example token money) is kept as an unlinked
+        ``other`` receipt so the total paid amount still reconciles.
+        """
+        remaining = _normalize_money(already_paid)
+        if remaining <= 0:
+            return
+
+        for category, rows in (
+            (PaymentCategory.BOOKING_MONEY, booking_rows),
+            (PaymentCategory.INSTALLMENT, installment_rows),
+        ):
+            for schedule_row in rows:
+                if remaining <= 0:
+                    break
+                planned = _normalize_money(Decimal(str(schedule_row.get("amount") or 0)))
+                if planned <= 0:
+                    continue
+                allocated = min(remaining, planned)
+                self.db.add(
+                    PaymentTransaction(
+                        application_id=application.id,
+                        recorded_by_id=admin_user.id,
+                        verified_by_id=admin_user.id,
+                        category=category,
+                        installment_number=int(schedule_row.get("installment_no") or 0) or None,
+                        amount=allocated,
+                        scheduled_amount=planned,
+                        carried_due=Decimal("0"),
+                        outstanding_after=planned - allocated,
+                        payment_method="bank_transfer",
+                        payment_date=payment_date,
+                        verification_status=PaymentTransactionStatus.VERIFIED,
+                        accounts_verified_at=now,
+                        notes="Legacy paid balance",
+                    )
+                )
+                remaining -= allocated
+
+        if remaining > 0:
+            self.db.add(
+                PaymentTransaction(
+                    application_id=application.id,
+                    recorded_by_id=admin_user.id,
+                    verified_by_id=admin_user.id,
+                    category=PaymentCategory.OTHER,
+                    installment_number=None,
+                    amount=remaining,
+                    payment_method="bank_transfer",
+                    payment_date=payment_date,
+                    verification_status=PaymentTransactionStatus.VERIFIED,
+                    accounts_verified_at=now,
+                    notes="Legacy paid balance not tied to a schedule row (token/advance).",
+                )
+            )
+
     def import_file(self, file_bytes: bytes, filename: str, admin_user: User) -> dict:
         ext = (filename or "").lower().rsplit(".", 1)[-1]
         rows: list[dict[str, Any]] = []
@@ -262,201 +511,14 @@ class LegacyImportService:
         else:
             return {"created": 0, "skipped": 0, "total": 0, "errors": ["Unsupported file type. Please upload .xlsx or .csv"]}
 
-        businesses = self.db.query(Business).all()
-        biz_by_code = {b.code.upper(): b for b in businesses}
-        default_biz = businesses[0] if businesses else None
-
         created = 0
         skipped = 0
         errors: list[str] = []
+        now = datetime.now(timezone.utc)
 
         for idx, row in enumerate(rows, start=2):
             try:
-                full_name = _clean_str(row.get("full_name"))
-                mobile = _normalize_phone(row.get("mobile"))
-                if not full_name or not mobile:
-                    skipped += 1
-                    errors.append(f"Row {idx}: Missing required 'full_name' or 'mobile'.")
-                    continue
-
-                # 1. Find or create customer user
-                customer = self.db.query(User).filter(User.mobile == mobile).first()
-                email_val = _clean_str(row.get("email"))
-                if not customer:
-                    if email_val:
-                        dup_email = self.db.query(User).filter(func.lower(User.email) == email_val.lower()).first()
-                        if dup_email:
-                            email_val = None
-                    customer = User(
-                        full_name=full_name,
-                        mobile=mobile,
-                        email=email_val.lower() if email_val else None,
-                        password_hash=get_password_hash("Sunset@123"),
-                        role=UserRole.customer,
-                        is_active=True,
-                        is_verified=True,
-                    )
-                    self.db.add(customer)
-                    self.db.flush()
-                    self.db.add(
-                        CustomerProfile(
-                            user_id=customer.id,
-                            lead_source=_clean_str(row.get("lead_source")) or "Legacy Import",
-                        )
-                    )
-                    self.db.flush()
-
-                # 2. Match business
-                b_code = (_clean_str(row.get("business_code")) or "").upper()
-                biz = biz_by_code.get(b_code) or default_biz
-                if not biz:
-                    skipped += 1
-                    errors.append(f"Row {idx}: No business division configured in database.")
-                    continue
-
-                # 3. Parse status
-                raw_status = (_clean_str(row.get("application_status")) or "approved").lower()
-                app_status = ApplicationStatus.APPROVED
-                for st in ApplicationStatus:
-                    if st.value == raw_status:
-                        app_status = st
-                        break
-
-                total_price = _parse_decimal(row.get("total_price"), 0)
-                already_paid = _parse_decimal(row.get("already_paid_amount"), 0)
-                dues_val = row.get("dues_amount")
-                dues_amount = _parse_decimal(dues_val) if dues_val not in (None, "") else max(Decimal("0"), total_price - already_paid)
-
-                pay_status = PaymentStatus.PENDING
-                if total_price > 0 and already_paid >= total_price:
-                    pay_status = PaymentStatus.PAID
-                elif already_paid > 0:
-                    pay_status = PaymentStatus.PARTIAL
-
-                app_date = _parse_date(row.get("application_date")) or date.today()
-                app_num = self._next_app_number(biz.id, biz.code)
-
-                app = Application(
-                    application_number=app_num,
-                    customer_id=customer.id,
-                    business_id=biz.id,
-                    lead_source=_clean_str(row.get("lead_source")) or "Legacy Import",
-                    application_date=app_date,
-                    application_status=app_status,
-                    payment_status=pay_status,
-                    declaration_accepted=True,
-                    is_edit_unlocked=False,
-                    submitted_at=datetime.now(timezone.utc),
-                )
-                self.db.add(app)
-                self.db.flush()
-
-                # 4. ApplicantInfo
-                self.db.add(
-                    ApplicantInfo(
-                        application_id=app.id,
-                        full_name_en=full_name,
-                        mobile_number=mobile,
-                        personal_email=email_val,
-                        father_name=_clean_str(row.get("father_name")),
-                        mother_name=_clean_str(row.get("mother_name")),
-                        spouse_name=_clean_str(row.get("spouse_name")),
-                        date_of_birth=_parse_date(row.get("date_of_birth")),
-                        nid_number=_clean_str(row.get("nid_number")),
-                        passport_number=_clean_str(row.get("passport_number")),
-                        tin_number=_clean_str(row.get("tin_number")),
-                        present_address=_clean_str(row.get("present_address")),
-                        permanent_address=_clean_str(row.get("permanent_address")),
-                        company_name=_clean_str(row.get("company_name")),
-                        designation=_clean_str(row.get("designation")),
-                        office_address=_clean_str(row.get("office_address")),
-                    )
-                )
-
-                # 5. OwnershipDetail
-                shares = max(1, _parse_int(row.get("number_of_ownership"), 1))
-                discount = _parse_decimal(row.get("discount_amount"), 0)
-                price_per = (total_price / shares) if shares > 0 else total_price
-                self.db.add(
-                    OwnershipDetail(
-                        application_id=app.id,
-                        package=_clean_str(row.get("package_type")) or "Bronze",
-                        number_of_ownership=shares,
-                        price_per_ownership=price_per,
-                        discount=discount,
-                        total_price=total_price,
-                    )
-                )
-
-                # 6. PaymentDetail
-                self.db.add(
-                    PaymentDetail(
-                        application_id=app.id,
-                        token_money=_parse_decimal(row.get("token_money"), 0),
-                        booking_money=_parse_decimal(row.get("booking_money"), 0),
-                        booking_money_date=_parse_date(row.get("booking_date")),
-                        booking_installment_count=max(1, _parse_int(row.get("booking_installment_count"), 1)),
-                        installment_type=_clean_str(row.get("installment_type")) or "monthly",
-                        number_of_installments=_parse_int(row.get("number_of_installments"), 0),
-                        installment_amount=_parse_decimal(row.get("installment_amount"), 0),
-                        installment_starting_date=_parse_date(row.get("installment_start_date")),
-                        dues_amount=dues_amount,
-                    )
-                )
-
-                # 7. BankDetail (if any provided)
-                if any(_clean_str(row.get(k)) for k in ("bank_name", "branch", "account_name", "account_number")):
-                    self.db.add(
-                        BankDetail(
-                            application_id=app.id,
-                            bank_name=_clean_str(row.get("bank_name")),
-                            branch=_clean_str(row.get("branch")),
-                            account_name=_clean_str(row.get("account_name")),
-                            account_number=_clean_str(row.get("account_number")),
-                        )
-                    )
-
-                # 8. Nominee (if provided)
-                nom_name = _clean_str(row.get("nominee_name"))
-                if nom_name:
-                    self.db.add(
-                        Nominee(
-                            application_id=app.id,
-                            nominee_number=1,
-                            name=nom_name,
-                            relationship=_clean_str(row.get("nominee_relationship")),
-                            cell_number=_normalize_phone(row.get("nominee_mobile")) or None,
-                            nid_or_passport=_clean_str(row.get("nominee_nid")),
-                        )
-                    )
-
-                # 9. Initial verified payment transaction if already_paid_amount > 0
-                if already_paid > 0:
-                    self.db.add(
-                        PaymentTransaction(
-                            application_id=app.id,
-                            recorded_by_id=admin_user.id,
-                            verified_by_id=admin_user.id,
-                            category=PaymentCategory.BOOKING_MONEY,
-                            amount=already_paid,
-                            payment_method="bank_transfer",
-                            payment_date=app_date,
-                            verification_status=PaymentTransactionStatus.VERIFIED,
-                            accounts_verified_at=datetime.now(timezone.utc),
-                            notes="Imported legacy paid balance",
-                        )
-                    )
-
-                self.db.add(
-                    ApplicationStatusHistory(
-                        application_id=app.id,
-                        previous_status=None,
-                        new_status=app_status,
-                        changed_by_id=admin_user.id,
-                        reason=f"Legacy application imported by {admin_user.full_name}.",
-                    )
-                )
-
+                self.import_row(row, admin_user, now)
                 self.db.commit()
                 created += 1
             except Exception as exc:
@@ -470,3 +532,315 @@ class LegacyImportService:
             "total": len(rows),
             "errors": errors[:30],
         }
+
+    def create_manual_entry(self, data: dict[str, Any], user: User) -> Application:
+        """Create one previous application from the manual entry form.
+
+        Uses the same row importer as Excel/CSV so schedules, already-paid
+        allocation, Phase 2 fields and audit history stay identical.
+        """
+        try:
+            app = self.import_row(dict(data), user, source="manual")
+            AuditService(self.db).log(
+                user.id,
+                "legacy_entry.manual_created",
+                "application",
+                str(app.id),
+                metadata={
+                    "application_number": app.application_number,
+                    "customer_name": app.applicant_info.full_name_en
+                    if app.applicant_info
+                    else None,
+                },
+            )
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        self.db.refresh(app)
+        return app
+
+    def import_row(
+        self,
+        row: dict[str, Any],
+        user: User,
+        now: datetime | None = None,
+        source: str = "imported",
+    ) -> Application:
+        """Validate one row and create its application, schedules and receipts.
+
+        Raises ``ValueError`` for an unusable row. The caller owns the
+        transaction and decides whether to commit or roll back.
+        """
+        now = now or datetime.now(timezone.utc)
+        full_name = _clean_str(row.get("full_name"))
+        mobile = _normalize_phone(row.get("mobile"))
+        if not full_name or not mobile:
+            raise ValueError("Missing required 'full_name' or 'mobile'.")
+
+        # 1. Find or create customer user and profile
+        customer = self.db.query(User).filter(User.mobile == mobile).first()
+        email_val = _clean_str(row.get("email"))
+        customer_id_number = _clean_str(row.get("customer_id_number"))
+        if customer_id_number:
+            duplicate_id = (
+                self.db.query(User.id)
+                .filter(User.customer_id_number == customer_id_number)
+                .first()
+            )
+            if duplicate_id and (not customer or duplicate_id[0] != customer.id):
+                customer_id_number = None
+
+        if not customer:
+            if email_val:
+                dup_email = self.db.query(User).filter(func.lower(User.email) == email_val.lower()).first()
+                if dup_email:
+                    email_val = None
+            customer = User(
+                full_name=full_name,
+                mobile=mobile,
+                email=email_val.lower() if email_val else None,
+                customer_id_number=customer_id_number,
+                password_hash=get_password_hash("Sunset@123"),
+                role=UserRole.customer,
+                is_active=True,
+                is_verified=True,
+            )
+            self.db.add(customer)
+            self.db.flush()
+        elif customer_id_number and not customer.customer_id_number:
+            customer.customer_id_number = customer_id_number
+
+        profile = (
+            self.db.query(CustomerProfile)
+            .filter(CustomerProfile.user_id == customer.id)
+            .first()
+        )
+        lead_source = _clean_str(row.get("lead_source")) or (
+            "Legacy Manual Entry" if source == "manual" else "Legacy Import"
+        )
+        if not profile:
+            self.db.add(
+                CustomerProfile(
+                    user_id=customer.id,
+                    customer_id_number=customer_id_number or customer.customer_id_number,
+                    lead_source=lead_source,
+                )
+            )
+            self.db.flush()
+        else:
+            if customer_id_number and not profile.customer_id_number:
+                profile.customer_id_number = customer_id_number
+            if not profile.lead_source:
+                profile.lead_source = lead_source
+
+        # 2. Match business
+        businesses = self.db.query(Business).all()
+        biz_by_code = {b.code.upper(): b for b in businesses}
+        default_biz = businesses[0] if businesses else None
+        b_code = (_clean_str(row.get("business_code")) or "").upper()
+        biz = biz_by_code.get(b_code) or default_biz
+        if not biz:
+            raise ValueError("No business division configured in database.")
+
+        # 3. Parse status and payment terms
+        app_status = _parse_application_status(
+            row.get("application_status"), ApplicationStatus.APPROVED
+        )
+        phase2_status = _parse_phase2_status(row.get("phase2_status"))
+
+        total_price = _normalize_money(_parse_decimal(row.get("total_price"), 0))
+        token_money = _normalize_money(_parse_decimal(row.get("token_money"), 0))
+        booking_money = _normalize_money(_parse_decimal(row.get("booking_money"), 0))
+        already_paid_raw = row.get("already_paid_amount")
+        dues_raw = row.get("dues_amount")
+        already_paid = _normalize_money(_parse_decimal(already_paid_raw, 0))
+        if (already_paid_raw is None or str(already_paid_raw).strip() == "") and dues_raw not in (None, ""):
+            # Allow legacy files that provide the outstanding balance
+            # instead of the total already collected.
+            already_paid = _normalize_money(
+                max(Decimal("0"), total_price - _parse_decimal(dues_raw, 0))
+            )
+        dues_amount = (
+            _normalize_money(_parse_decimal(dues_raw, 0))
+            if dues_raw not in (None, "")
+            else max(Decimal("0"), total_price - already_paid)
+        )
+
+        pay_status = PaymentStatus.PENDING
+        if total_price > 0 and already_paid >= total_price:
+            pay_status = PaymentStatus.PAID
+        elif already_paid > 0:
+            pay_status = PaymentStatus.PARTIAL
+
+        app_date = _parse_date(row.get("application_date")) or date.today()
+        app_num = self._next_app_number(biz.id, biz.code)
+
+        app = Application(
+            application_number=app_num,
+            customer_id=customer.id,
+            business_id=biz.id,
+            lead_source=lead_source,
+            division_name=_clean_str(row.get("division_name")),
+            application_date=app_date,
+            application_status=app_status,
+            payment_status=pay_status,
+            phase2_status=phase2_status,
+            declaration_accepted=True,
+            is_edit_unlocked=False,
+            submitted_at=now,
+            accounts_verified_by_id=user.id if already_paid > 0 else None,
+            accounts_verified_at=now if already_paid > 0 else None,
+        )
+        self.db.add(app)
+        self.db.flush()
+
+        # 4. ApplicantInfo (Phase 1 + Phase 2 fields)
+        self.db.add(
+            ApplicantInfo(
+                application_id=app.id,
+                full_name_en=full_name,
+                mobile_number=mobile,
+                phone_number=_clean_str(row.get("phone_number")),
+                cell_number=_clean_str(row.get("cell_number")) or mobile,
+                personal_email=email_val,
+                father_name=_clean_str(row.get("father_name")),
+                mother_name=_clean_str(row.get("mother_name")),
+                spouse_name=_clean_str(row.get("spouse_name")),
+                date_of_birth=_parse_date(row.get("date_of_birth")),
+                nationality=_clean_str(row.get("nationality")) or "Bangladeshi",
+                religion=_clean_str(row.get("religion")),
+                nid_number=_clean_str(row.get("nid_number")),
+                passport_number=_clean_str(row.get("passport_number")),
+                tin_number=_clean_str(row.get("tin_number")),
+                present_address=_clean_str(row.get("present_address")),
+                permanent_address=_clean_str(row.get("permanent_address")),
+                company_name=_clean_str(row.get("company_name")),
+                designation=_clean_str(row.get("designation")),
+                profession=_clean_str(row.get("profession")),
+                occupation=_clean_str(row.get("occupation")),
+                office_address=_clean_str(row.get("office_address")),
+            )
+        )
+
+        # 5. OwnershipDetail
+        shares = max(1, _parse_int(row.get("number_of_ownership"), 1))
+        discount = _normalize_money(_parse_decimal(row.get("discount_amount"), 0))
+        price_per = (total_price / shares) if shares > 0 else total_price
+        self.db.add(
+            OwnershipDetail(
+                application_id=app.id,
+                package=_clean_str(row.get("package_type")) or "Bronze",
+                number_of_ownership=shares,
+                price_per_ownership=price_per,
+                discount=discount,
+                total_price=total_price,
+            )
+        )
+
+        # 6. PaymentDetail with booking + installment schedules
+        booking_count = max(1, _parse_int(row.get("booking_installment_count"), 1))
+        booking_start_date = _parse_date(row.get("booking_date"))
+        booking_per_emi = _parse_decimal(row.get("booking_installment_amount"), 0)
+        booking_total = max(Decimal("0"), booking_money - token_money)
+        booking_rows, _ = _build_schedule_rows(
+            booking_total,
+            booking_count,
+            booking_start_date,
+            booking_per_emi if booking_per_emi > 0 else None,
+            interval_months=1,
+            rest_due_date=_parse_date(row.get("booking_rest_due_date")),
+        )
+
+        installment_type = _clean_str(row.get("installment_type")) or "monthly"
+        installment_count = max(0, _parse_int(row.get("number_of_installments"), 0))
+        installment_start_date = _parse_date(row.get("installment_start_date"))
+        installment_per_emi = _parse_decimal(row.get("installment_amount"), 0)
+        installment_total = max(
+            Decimal("0"), total_price - max(token_money, booking_money)
+        )
+        installment_rows, _ = _build_schedule_rows(
+            installment_total,
+            installment_count,
+            installment_start_date,
+            installment_per_emi if installment_per_emi > 0 else None,
+            interval_months=_installment_interval(installment_type),
+            rest_due_date=_parse_date(row.get("installment_rest_due_date")),
+        ) if installment_count > 0 else ([], Decimal("0"))
+
+        self.db.add(
+            PaymentDetail(
+                application_id=app.id,
+                token_money=token_money,
+                booking_money=booking_money,
+                booking_money_date=booking_start_date,
+                booking_installment_count=booking_count,
+                booking_installment_amount=(
+                    booking_rows[0]["amount"] if booking_rows else booking_per_emi
+                ),
+                booking_schedule=booking_rows or None,
+                installment_type=installment_type,
+                number_of_installments=installment_count or None,
+                installment_amount=(
+                    installment_rows[0]["amount"] if installment_rows else installment_per_emi
+                ),
+                installment_starting_date=installment_start_date,
+                installment_schedule=installment_rows or None,
+                dues_amount=dues_amount,
+            )
+        )
+
+        # 7. BankDetail (if any provided)
+        if any(_clean_str(row.get(k)) for k in ("bank_name", "branch", "account_name", "account_number")):
+            self.db.add(
+                BankDetail(
+                    application_id=app.id,
+                    bank_name=_clean_str(row.get("bank_name")),
+                    branch=_clean_str(row.get("branch")),
+                    account_name=_clean_str(row.get("account_name")),
+                    account_number=_clean_str(row.get("account_number")),
+                )
+            )
+
+        # 8. Nominee (if provided)
+        nom_name = _clean_str(row.get("nominee_name"))
+        if nom_name:
+            self.db.add(
+                Nominee(
+                    application_id=app.id,
+                    nominee_number=1,
+                    name=nom_name,
+                    relationship=_clean_str(row.get("nominee_relationship")),
+                    father_or_husband_name=_clean_str(
+                        row.get("nominee_father_or_husband_name")
+                    ),
+                    cell_number=_normalize_phone(row.get("nominee_mobile")) or None,
+                    nid_or_passport=_clean_str(row.get("nominee_nid")),
+                    date_of_birth=_parse_date(row.get("nominee_date_of_birth")),
+                )
+            )
+
+        # 9. Apply already-collected money to the matching schedule rows
+        self._record_paid_balance(
+            app,
+            booking_rows,
+            installment_rows,
+            already_paid,
+            app_date,
+            user,
+            now,
+        )
+
+        action = "entered manually" if source == "manual" else "imported"
+        self.db.add(
+            ApplicationStatusHistory(
+                application_id=app.id,
+                previous_status=None,
+                new_status=app_status,
+                changed_by_id=user.id,
+                reason=f"Legacy application {action} by {user.full_name}.",
+            )
+        )
+
+        self.db.flush()
+        return app

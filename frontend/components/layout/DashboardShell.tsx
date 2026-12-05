@@ -33,6 +33,9 @@ function NavTabs() {
   const adminNav = [
     { label: 'Overview', href: '/admin/dashboard', icon: Icons.Building },
     { label: 'Applications', href: '/admin/dashboard?tab=applications', icon: Icons.FileText },
+    ...(isFullAdmin
+      ? [{ label: 'Legacy Entry', href: '/admin/legacy-entry', icon: Icons.FileSpreadsheet }]
+      : []),
     { label: 'Edit Requests', href: '/admin/dashboard?tab=edit-requests', icon: Icons.Shield },
     { label: 'Users & Permissions', href: '/admin/users', icon: Icons.Users },
     ...(isFullAdmin

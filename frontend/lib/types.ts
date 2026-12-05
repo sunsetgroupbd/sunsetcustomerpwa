@@ -603,3 +603,74 @@ export interface ActivateLeadResponse {
   sms_sent: boolean;
 }
 
+export interface LegacyEntryAccess {
+  cr_enabled: boolean;
+  role: UserRole | string;
+  can_access: boolean;
+}
+
+export interface LegacyEntryPayload {
+  full_name: string;
+  mobile: string;
+  email?: string | null;
+  customer_id_number?: string | null;
+  business_code?: string | null;
+  division_name?: string | null;
+  package_type?: string | null;
+  number_of_ownership?: number;
+  total_price: number;
+  discount_amount?: number;
+  application_date?: string | null;
+  application_status?: string | null;
+  phase2_status?: string | null;
+  lead_source?: string | null;
+  father_name?: string | null;
+  mother_name?: string | null;
+  spouse_name?: string | null;
+  date_of_birth?: string | null;
+  nationality?: string | null;
+  religion?: string | null;
+  nid_number?: string | null;
+  passport_number?: string | null;
+  tin_number?: string | null;
+  present_address?: string | null;
+  permanent_address?: string | null;
+  phone_number?: string | null;
+  cell_number?: string | null;
+  company_name?: string | null;
+  designation?: string | null;
+  profession?: string | null;
+  occupation?: string | null;
+  office_address?: string | null;
+  bank_name?: string | null;
+  branch?: string | null;
+  account_name?: string | null;
+  account_number?: string | null;
+  token_money?: number;
+  booking_money?: number;
+  booking_date?: string | null;
+  booking_installment_count?: number;
+  booking_installment_amount?: number | null;
+  booking_rest_due_date?: string | null;
+  installment_type?: string | null;
+  number_of_installments?: number;
+  installment_amount?: number | null;
+  installment_start_date?: string | null;
+  installment_rest_due_date?: string | null;
+  already_paid_amount?: number | null;
+  dues_amount?: number | null;
+  nominee_name?: string | null;
+  nominee_relationship?: string | null;
+  nominee_father_or_husband_name?: string | null;
+  nominee_mobile?: string | null;
+  nominee_nid?: string | null;
+  nominee_date_of_birth?: string | null;
+}
+
+export interface LegacyEntryResult {
+  application_id: number;
+  application_number: string;
+  status: string;
+  customer_name: string | null;
+}
+

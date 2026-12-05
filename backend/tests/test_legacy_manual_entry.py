@@ -1,0 +1,176 @@
+"""Manual entry of previous applications and its admin access toggles."""
+
+import asyncio
+import unittest
+from decimal import Decimal
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.api.v1.endpoints.legacy_entry import create_manual_legacy_entry
+from app.core.exceptions import ForbiddenException
+from app.db.base import Base
+from app.models.application import Application, ApplicationStatus, ApplicationStatusHistory, Nominee
+from app.models.audit import AuditLog
+from app.models.business import Business
+from app.models.payment_transaction import PaymentCategory, PaymentTransactionStatus
+from app.models.user import User, UserRole
+from app.schemas.legacy_entry import LegacyManualEntryRequest
+from app.services.app_settings_service import (
+    LEGACY_ENTRY_CR_KEY,
+    AppSettingsService,
+)
+from app.services.legacy_import_service import LegacyImportService
+
+
+def manual_payload(**overrides) -> LegacyManualEntryRequest:
+    values = dict(
+        full_name="Manual Customer",
+        mobile="01755556666",
+        email="manual@example.com",
+        customer_id_number="SG-CUST-2020-0099",
+        business_code="SCH",
+        package_type="Silver",
+        number_of_ownership=1,
+        total_price=Decimal("350000"),
+        application_date="2025-10-01",
+        application_status="active",
+        phase2_status="complete",
+        lead_source="Field visit",
+        nid_number="19901234567890",
+        profession="Business",
+        token_money=Decimal("10000"),
+        booking_money=Decimal("100000"),
+        booking_date="2025-10-05",
+        booking_installment_count=2,
+        booking_installment_amount=Decimal("45000"),
+        installment_type="monthly",
+        number_of_installments=3,
+        installment_amount=Decimal("50000"),
+        installment_start_date="2025-11-05",
+        installment_rest_due_date="2026-03-05",
+        already_paid_amount=Decimal("160000"),
+        nominee_name="Manual Nominee",
+        nominee_relationship="Spouse",
+        nominee_mobile="01855556666",
+    )
+    values.update(overrides)
+    return LegacyManualEntryRequest(**values)
+
+
+class LegacyManualEntryTest(unittest.TestCase):
+    def setUp(self):
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        Base.metadata.create_all(engine)
+        self.db = Session(engine, autoflush=False)
+        self.addCleanup(self.db.close)
+        self.admin = User(full_name="Admin User", role=UserRole.admin, mobile="1000")
+        self.cr = User(full_name="CR User", role=UserRole.cr, mobile="1001")
+        self.subadmin = User(full_name="Sub Admin", role=UserRole.subadmin, mobile="1002")
+        self.business = Business(name="Sunset Customers", code="SCH")
+        self.db.add_all([self.admin, self.cr, self.subadmin, self.business])
+        self.db.commit()
+
+    def test_default_access_matrix_and_persistence(self):
+        service = AppSettingsService(self.db)
+        self.assertTrue(service.can_use_legacy_entry(self.admin))
+        self.assertTrue(service.can_use_legacy_entry(self.cr))
+        # Subadmins are reviewers and never get manual entry.
+        self.assertFalse(service.can_use_legacy_entry(self.subadmin))
+
+        service.set_bool(LEGACY_ENTRY_CR_KEY, False, self.admin)
+        self.db.commit()
+
+        reloaded = AppSettingsService(self.db)
+        self.assertFalse(reloaded.can_use_legacy_entry(self.cr))
+        self.assertFalse(reloaded.can_use_legacy_entry(self.subadmin))
+        # Admins are never locked out.
+        self.assertTrue(reloaded.can_use_legacy_entry(self.admin))
+
+    def test_manual_entry_builds_schedules_payments_and_audit(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload().model_dump(), self.cr
+        )
+
+        self.assertEqual(app.application_status, ApplicationStatus.APPROVED)
+        self.assertEqual(app.phase2_status, "approved")
+        self.assertEqual(app.customer_id_number, "SG-CUST-2020-0099")
+
+        booking_rows = app.payment_detail.booking_schedule
+        self.assertEqual([row["amount"] for row in booking_rows], [45000, 45000])
+
+        installment_rows = app.payment_detail.installment_schedule
+        self.assertEqual([row["amount"] for row in installment_rows], [50000, 50000, 50000, 100000])
+        self.assertEqual(installment_rows[-1]["row_type"], "rest_due")
+        self.assertEqual(installment_rows[-1]["date"], "2026-03-05")
+
+        nominee = self.db.query(Nominee).one()
+        self.assertEqual(nominee.name, "Manual Nominee")
+
+        transactions = sorted(app.payment_transactions, key=lambda tx: tx.id)
+        self.assertEqual(len(transactions), 4)
+        self.assertTrue(
+            all(tx.verification_status == PaymentTransactionStatus.VERIFIED for tx in transactions)
+        )
+        self.assertEqual(
+            [tx.category for tx in transactions],
+            [
+                PaymentCategory.BOOKING_MONEY,
+                PaymentCategory.BOOKING_MONEY,
+                PaymentCategory.INSTALLMENT,
+                PaymentCategory.INSTALLMENT,
+            ],
+        )
+        self.assertEqual(
+            [Decimal(str(tx.amount)) for tx in transactions], [45000, 45000, 50000, 20000]
+        )
+
+        history = self.db.query(ApplicationStatusHistory).one()
+        self.assertIn("entered manually", history.reason or "")
+        audit = self.db.query(AuditLog).one()
+        self.assertEqual(audit.action, "legacy_entry.manual_created")
+        self.assertEqual(audit.entity_id, str(app.id))
+
+    def test_manual_entry_rejects_missing_mobile(self):
+        with self.assertRaises(ValueError):
+            LegacyImportService(self.db).create_manual_entry(
+                {"full_name": "No Mobile", "mobile": "", "total_price": 1000},
+                self.cr,
+            )
+
+    def test_endpoint_blocks_cr_when_admin_disables_entry(self):
+        AppSettingsService(self.db).set_bool(LEGACY_ENTRY_CR_KEY, False, self.admin)
+        self.db.commit()
+
+        with self.assertRaises(ForbiddenException):
+            asyncio.run(
+                create_manual_legacy_entry(manual_payload(), self.db, self.cr)
+            )
+        self.assertEqual(self.db.query(Application).count(), 0)
+
+    def test_endpoint_blocks_subadmin_even_if_old_setting_exists(self):
+        # A stale former subadmin toggle must not grant access.
+        AppSettingsService(self.db).set_bool("legacy_entry_subadmin_enabled", True, self.admin)
+        self.db.commit()
+
+        with self.assertRaises(ForbiddenException):
+            asyncio.run(
+                create_manual_legacy_entry(manual_payload(), self.db, self.subadmin)
+            )
+        self.assertEqual(self.db.query(Application).count(), 0)
+
+    def test_endpoint_allows_admin_even_when_toggles_off(self):
+        service = AppSettingsService(self.db)
+        service.set_bool(LEGACY_ENTRY_CR_KEY, False, self.admin)
+        self.db.commit()
+
+        response = asyncio.run(
+            create_manual_legacy_entry(manual_payload(), self.db, self.admin)
+        )
+        self.assertEqual(response["data"]["status"], "approved")
+        self.assertEqual(self.db.query(Application).count(), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

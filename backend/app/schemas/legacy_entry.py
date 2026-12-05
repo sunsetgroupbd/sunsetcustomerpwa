@@ -1,0 +1,90 @@
+"""Schemas for manually entering a single previous (legacy) application."""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import Decimal
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+
+class LegacyManualEntryRequest(BaseModel):
+    """One legacy application entered by an admin, CR officer or subadmin.
+
+    The service maps these values onto the same row shape used by the Excel/CSV
+    import, so schedules, payments and Phase 2 fields behave identically.
+    """
+
+    # Customer / application
+    full_name: str = Field(min_length=1, max_length=255)
+    mobile: str = Field(min_length=6, max_length=20)
+    email: Optional[str] = None
+    customer_id_number: Optional[str] = None
+    business_code: Optional[str] = None
+    division_name: Optional[str] = None
+    package_type: Optional[str] = None
+    number_of_ownership: int = Field(default=1, ge=1)
+    total_price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    discount_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=12, decimal_places=2)
+    application_date: Optional[date] = None
+    application_status: Optional[str] = None
+    phase2_status: Optional[str] = None
+    lead_source: Optional[str] = None
+
+    # Applicant details (Phase 1 + Phase 2)
+    father_name: Optional[str] = None
+    mother_name: Optional[str] = None
+    spouse_name: Optional[str] = None
+    date_of_birth: Optional[date] = None
+    nationality: Optional[str] = None
+    religion: Optional[str] = None
+    nid_number: Optional[str] = None
+    passport_number: Optional[str] = None
+    tin_number: Optional[str] = None
+    present_address: Optional[str] = None
+    permanent_address: Optional[str] = None
+    phone_number: Optional[str] = None
+    cell_number: Optional[str] = None
+    company_name: Optional[str] = None
+    designation: Optional[str] = None
+    profession: Optional[str] = None
+    occupation: Optional[str] = None
+    office_address: Optional[str] = None
+
+    # Bank details
+    bank_name: Optional[str] = None
+    branch: Optional[str] = None
+    account_name: Optional[str] = None
+    account_number: Optional[str] = None
+
+    # Booking schedule
+    token_money: Decimal = Field(default=Decimal("0"), ge=0, max_digits=12, decimal_places=2)
+    booking_money: Decimal = Field(default=Decimal("0"), ge=0, max_digits=12, decimal_places=2)
+    booking_date: Optional[date] = None
+    booking_installment_count: int = Field(default=1, ge=1)
+    booking_installment_amount: Optional[Decimal] = Field(default=None, ge=0)
+    booking_rest_due_date: Optional[date] = None
+
+    # Installment schedule
+    installment_type: Optional[str] = None
+    number_of_installments: int = Field(default=0, ge=0)
+    installment_amount: Optional[Decimal] = Field(default=None, ge=0)
+    installment_start_date: Optional[date] = None
+    installment_rest_due_date: Optional[date] = None
+
+    # Money already collected
+    already_paid_amount: Optional[Decimal] = Field(default=None, ge=0)
+    dues_amount: Optional[Decimal] = Field(default=None, ge=0)
+
+    # Nominee
+    nominee_name: Optional[str] = None
+    nominee_relationship: Optional[str] = None
+    nominee_father_or_husband_name: Optional[str] = None
+    nominee_mobile: Optional[str] = None
+    nominee_nid: Optional[str] = None
+    nominee_date_of_birth: Optional[date] = None
+
+
+class LegacyEntrySettingsUpdate(BaseModel):
+    cr_enabled: Optional[bool] = None

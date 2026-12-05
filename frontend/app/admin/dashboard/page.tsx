@@ -949,6 +949,19 @@ function AdminDashboardContent() {
                     <Icons.Upload className="w-3.5 h-3.5" />
                     <span>Import Excel/CSV</span>
                   </Button>
+                  {user?.role === 'admin' && (
+                    <Link href="/admin/legacy-entry">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="text-xs border-emerald-300 text-[#008751] hover:bg-emerald-50 flex items-center gap-1"
+                      >
+                        <Icons.Plus className="w-3.5 h-3.5" />
+                        <span>Manual Entry</span>
+                      </Button>
+                    </Link>
+                  )}
                   {(searchTerm || statusFilter || businessFilter) && (
                     <Button
                       type="button"
@@ -1279,6 +1292,16 @@ function AdminDashboardContent() {
         description="Upload an Excel (.xlsx) or CSV file to bulk-import legacy application records."
       >
         <div className="space-y-4 text-xs">
+          <div className="rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-[11px] leading-relaxed text-sky-900">
+            <p className="font-bold">What the import sets up</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              <li>Booking and installment schedules, including the Rest Due row.</li>
+              <li>Already Paid Amount is the total received (including token money) and is applied to the oldest schedule rows as Accounts-verified.</li>
+              <li>Phase 2 profession, nominee and identity fields. Upload NID/photographs after import.</li>
+              <li>One record that does not fit the spreadsheet? Close this and use <strong>Manual Entry</strong> instead.</li>
+            </ul>
+          </div>
+
           {/* Step 1: Sample Template Download */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
