@@ -175,7 +175,12 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
   const receiptKey = receiptKeyFor(activeRow);
   const receiptFiles = receiptsByPayment[receiptKey] ?? [];
   const numericAmount = Number(amount) || 0;
-  const remainingAfter = activeRow ? Math.max(0, activeRow.due_amount - numericAmount) : null;
+  const rowStillCollectible = activeRow
+    ? Math.max(0, activeRow.due_amount - activeRow.pending_amount)
+    : 0;
+  const remainingAfter = activeRow
+    ? Math.max(0, activeRow.due_amount - activeRow.pending_amount - numericAmount)
+    : null;
 
   const loadLedger = async (showLoading = true) => {
     if (showLoading) setIsLoading(true);
@@ -458,7 +463,8 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                     const rowLabel = isRestDue ? restLabel(row) : `${category === 'booking_money' ? 'Booking payment' : 'Installment'} #${id}`;
                     const canSplitRow = isRestDue && row === rows[rows.length - 1] && rowBalanceInCents(row) > 0;
                     const attachmentCount = receiptsByPayment[receiptKeyFor(row)]?.length ?? 0;
-                    const fullyPaid = row.due_amount <= 0;
+                    const stillCollectible = Math.max(0, row.due_amount - row.pending_amount);
+                    const fullyPaid = stillCollectible <= 0;
                     return (
                       <div
                         key={id}
@@ -495,6 +501,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                                 Due {formatScheduleDate(row.date)}
                                 {row.status === 'partial' && ' · Partially paid'}
                                 {row.status === 'paid' && ' · Fully paid'}
+                                {row.pending_amount > 0 && ` · ${formatCurrency(row.pending_amount)} awaiting verification`}
                               </span>
                             </span>
                           </span>
@@ -516,7 +523,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                                   fullyPaid ? 'text-emerald-700' : 'text-rose-700'
                                 }`}
                               >
-                                {formatCurrency(row.due_amount)}
+                                {formatCurrency(stillCollectible)}
                               </span>
                             </span>
                           </span>
@@ -565,8 +572,8 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                                 type="button"
                                 size="sm"
                                 variant="outline"
-                                disabled={row.due_amount <= 0}
-                                onClick={() => setAmount(String(row.due_amount))}
+                                disabled={stillCollectible <= 0}
+                                onClick={() => setAmount(String(stillCollectible))}
                                 className="shrink-0"
                               >
                                 Pay full remaining
@@ -753,7 +760,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-slate-500">Remaining before</dt>
-                    <dd className="font-semibold text-rose-700">{formatCurrency(activeRow.due_amount)}</dd>
+                    <dd className="font-semibold text-rose-700">{formatCurrency(rowStillCollectible)}</dd>
                   </div>
                 </>
               )}
@@ -776,9 +783,11 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
               )}
             </dl>
 
-            {activeRow && numericAmount > activeRow.due_amount && (
+            {activeRow && numericAmount > rowStillCollectible && (
               <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-800">
-                The amount is higher than this row&apos;s remaining balance. Accounts will review the excess.
+                {activeRow.pending_amount > 0
+                  ? `Only ${formatCurrency(rowStillCollectible)} remains to collect on this row. ${formatCurrency(activeRow.pending_amount)} is already awaiting verification.`
+                  : `This is more than the row's remaining balance. The excess will roll over to the next row.`}
               </p>
             )}
 
