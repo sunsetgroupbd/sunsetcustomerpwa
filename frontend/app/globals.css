@@ -140,6 +140,7 @@
     --color-blue-900: oklch(37.9% .146 265.522);
     --color-blue-950: oklch(28.2% .091 267.935);
     --color-indigo-50: oklch(96.2% .018 272.314);
+    --color-indigo-100: oklch(93% .034 272.788);
     --color-indigo-200: oklch(87% .065 274.039);
     --color-indigo-600: oklch(51.1% .262 276.966);
     --color-indigo-700: oklch(45.7% .24 277.023);
@@ -542,6 +543,10 @@
     inset-inline: calc(var(--spacing) * 3);
   }
 
+  .inset-y-0 {
+    inset-block: 0;
+  }
+
   .-top-0\.5 {
     top: calc(var(--spacing) * -.5);
   }
@@ -914,6 +919,10 @@
     display: inline-flex;
   }
 
+  .table {
+    display: table;
+  }
+
   .h-0\.5 {
     height: calc(var(--spacing) * .5);
   }
@@ -1144,6 +1153,10 @@
 
   .min-h-screen {
     min-height: 100vh;
+  }
+
+  .w-1 {
+    width: var(--spacing);
   }
 
   .w-1\.5 {
@@ -1810,6 +1823,16 @@
     border-color: var(--color-amber-200);
   }
 
+  .border-amber-200\/70 {
+    border-color: #fee685b3;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .border-amber-200\/70 {
+      border-color: color-mix(in oklab, var(--color-amber-200) 70%, transparent);
+    }
+  }
+
   .border-amber-200\/80 {
     border-color: #fee685cc;
   }
@@ -2426,6 +2449,10 @@
     .bg-indigo-50\/60 {
       background-color: color-mix(in oklab, var(--color-indigo-50) 60%, transparent);
     }
+  }
+
+  .bg-indigo-100 {
+    background-color: var(--color-indigo-100);
   }
 
   .bg-indigo-600 {
@@ -3191,6 +3218,10 @@
     padding-bottom: calc(var(--spacing) * 24);
   }
 
+  .pl-1 {
+    padding-left: var(--spacing);
+  }
+
   .pl-4 {
     padding-left: calc(var(--spacing) * 4);
   }
@@ -3568,6 +3599,10 @@
 
   .text-emerald-950 {
     color: var(--color-emerald-950);
+  }
+
+  .text-indigo-600 {
+    color: var(--color-indigo-600);
   }
 
   .text-indigo-700 {
@@ -4408,6 +4443,16 @@
 
     .hover\:bg-amber-50:hover {
       background-color: var(--color-amber-50);
+    }
+
+    .hover\:bg-amber-50\/30:hover {
+      background-color: #fffbeb4d;
+    }
+
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-amber-50\/30:hover {
+        background-color: color-mix(in oklab, var(--color-amber-50) 30%, transparent);
+      }
     }
 
     .hover\:bg-amber-100:hover {

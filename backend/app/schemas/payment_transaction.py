@@ -53,6 +53,8 @@ class PaymentScheduleRowSummary(BaseModel):
 class PaymentTransactionResponse(BaseModel):
     id: int
     application_id: int
+    application_number: Optional[str] = None
+    customer_name: Optional[str] = None
     recorded_by_id: Optional[int] = None
     recorded_by_name: Optional[str] = None
     verified_by_id: Optional[int] = None

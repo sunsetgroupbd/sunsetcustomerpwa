@@ -802,7 +802,16 @@ class ApplicationService:
                 title="Application Submitted",
                 message=f"Application #{app.application_number} submitted by {user.full_name} ({role_label.upper()}).",
                 type="submission",
-                link_url=f"/admin/applications/{app.id}",
+                link_url=f"/cr/applications/{app.id}",
+                application_id=app.id,
+            )
+            InAppNotificationService.notify(
+                db=self.db,
+                role="subadmin",
+                title="Application Submitted",
+                message=f"Application #{app.application_number} submitted by {user.full_name} ({role_label.upper()}).",
+                type="submission",
+                link_url=f"/cr/applications/{app.id}",
                 application_id=app.id,
             )
             InAppNotificationService.notify(
@@ -814,6 +823,16 @@ class ApplicationService:
                 link_url="/customer/dashboard",
                 application_id=app.id,
             )
+            if app.sales_agent_id:
+                InAppNotificationService.notify(
+                    db=self.db,
+                    user_id=app.sales_agent_id,
+                    title="Client Application Submitted",
+                    message=f"Application #{app.application_number} for your client has been submitted by {user.full_name}.",
+                    type="submission",
+                    link_url="/sales/dashboard",
+                    application_id=app.id,
+                )
         except Exception as exc:
             logger.warning("Failed to dispatch in-app notification on submit: %s", exc)
 
@@ -1124,6 +1143,16 @@ class ApplicationService:
                 link_url="/customer/dashboard",
                 application_id=app.id,
             )
+            if app.sales_agent_id:
+                InAppNotificationService.notify(
+                    db=self.db,
+                    user_id=app.sales_agent_id,
+                    title=title,
+                    message=message,
+                    type="approval" if new_status == "approved" else "rejection",
+                    link_url="/sales/dashboard",
+                    application_id=app.id,
+                )
         except Exception as exc:
             logger.warning("Failed to dispatch Phase 2 review notifications: %s", exc)
 
@@ -1166,7 +1195,7 @@ class ApplicationService:
         self.db.commit()
         self.db.refresh(req)
 
-        # In-app notification to Admin and CR
+        # In-app notification to Admin, Subadmin and CR
         try:
             InAppNotificationService.notify(
                 db=self.db,
@@ -1174,7 +1203,16 @@ class ApplicationService:
                 title="Edit Permission Requested",
                 message=f"{user.full_name} ({role_str.upper()}) requested permission to edit application #{app.application_number}: {reason}",
                 type="edit_request",
-                link_url=f"/admin/applications/{app.id}",
+                link_url=f"/cr/applications/{app.id}",
+                application_id=app.id,
+            )
+            InAppNotificationService.notify(
+                db=self.db,
+                role="subadmin",
+                title="Edit Permission Requested",
+                message=f"{user.full_name} ({role_str.upper()}) requested permission to edit application #{app.application_number}: {reason}",
+                type="edit_request",
+                link_url=f"/cr/applications/{app.id}",
                 application_id=app.id,
             )
             InAppNotificationService.notify(
@@ -1405,6 +1443,17 @@ class ApplicationService:
                     link_url=f"/cr/applications/{app.id}",
                     application_id=app.id,
                 )
+                if user_role_str == "subadmin":
+                    # Let Admin know the Subadmin quorum has completed the approval.
+                    InAppNotificationService.notify(
+                        db=self.db,
+                        role="admin",
+                        title="Application Fully Approved",
+                        message=f"Application #{app.application_number} completed Subadmin approval quorum and is now fully approved.",
+                        type="approval",
+                        link_url=f"/cr/applications/{app.id}",
+                        application_id=app.id,
+                    )
             elif target_status_val == "approved" and not is_fully_approved_now:
                 # Notify Super Admin and other Subadmins about partial approval progress
                 InAppNotificationService.notify(
@@ -1416,6 +1465,47 @@ class ApplicationService:
                     link_url=f"/cr/applications/{app.id}",
                     application_id=app.id,
                 )
+                InAppNotificationService.notify(
+                    db=self.db,
+                    role="subadmin",
+                    title="Subadmin Approval Logged",
+                    message=f"Application #{app.application_number} received approval from {user.full_name} ({user.custom_role_name or 'Subadmin'}). Awaiting 2nd Subadmin approval to complete.",
+                    type="approval",
+                    link_url=f"/cr/applications/{app.id}",
+                    application_id=app.id,
+                )
+
+            elif new_status_enum == ApplicationStatus.PAYMENT_CORRECTION_REQUIRED:
+                msg = f"Payment for application #{app.application_number} requires correction: {data.reason or 'Please review the money receipt and update payment details.'}"
+                InAppNotificationService.notify(
+                    db=self.db,
+                    user_id=app.customer_id,
+                    title="Payment Correction Required",
+                    message=msg,
+                    type="correction_required",
+                    link_url="/customer/dashboard",
+                    application_id=app.id,
+                )
+                if app.sales_agent_id:
+                    InAppNotificationService.notify(
+                        db=self.db,
+                        user_id=app.sales_agent_id,
+                        title="Payment Correction Required",
+                        message=msg,
+                        type="correction_required",
+                        link_url="/sales/dashboard",
+                        application_id=app.id,
+                    )
+                if app.assigned_cr_id:
+                    InAppNotificationService.notify(
+                        db=self.db,
+                        user_id=app.assigned_cr_id,
+                        title="Payment Correction Required",
+                        message=msg,
+                        type="correction_required",
+                        link_url=f"/cr/applications/{app.id}",
+                        application_id=app.id,
+                    )
 
             elif new_status_enum == ApplicationStatus.CORRECTION_REQUIRED:
                 msg = f"Application #{app.application_number} requires correction: {data.reason or 'Please review remarks and update details.'}"
@@ -1450,15 +1540,36 @@ class ApplicationService:
                     )
 
             elif new_status_enum == ApplicationStatus.DOCUMENTS_REQUIRED:
+                doc_msg = f"Additional documents required for application #{app.application_number}: {data.reason or 'Please review requested documents.'}"
                 InAppNotificationService.notify(
                     db=self.db,
                     user_id=app.customer_id,
                     title="Documents Required",
-                    message=f"Additional documents required for application #{app.application_number}: {data.reason or 'Please review requested documents.'}",
+                    message=doc_msg,
                     type="documents_required",
                     link_url=f"/customer/apply?application_id={app.id}",
                     application_id=app.id,
                 )
+                if app.sales_agent_id:
+                    InAppNotificationService.notify(
+                        db=self.db,
+                        user_id=app.sales_agent_id,
+                        title="Client Documents Required",
+                        message=doc_msg,
+                        type="documents_required",
+                        link_url="/sales/dashboard",
+                        application_id=app.id,
+                    )
+                if app.assigned_cr_id:
+                    InAppNotificationService.notify(
+                        db=self.db,
+                        user_id=app.assigned_cr_id,
+                        title="Documents Required",
+                        message=doc_msg,
+                        type="documents_required",
+                        link_url=f"/cr/applications/{app.id}",
+                        application_id=app.id,
+                    )
 
             elif new_status_enum == ApplicationStatus.REJECTED:
                 InAppNotificationService.notify(
@@ -1480,6 +1591,27 @@ class ApplicationService:
                         link_url="/sales/dashboard",
                         application_id=app.id,
                     )
+                if app.assigned_cr_id:
+                    InAppNotificationService.notify(
+                        db=self.db,
+                        user_id=app.assigned_cr_id,
+                        title="Application Rejected",
+                        message=f"Application #{app.application_number} was rejected: {data.reason or ''}",
+                        type="rejection",
+                        link_url=f"/cr/applications/{app.id}",
+                        application_id=app.id,
+                    )
+
+            elif new_status_enum == ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION:
+                InAppNotificationService.notify(
+                    db=self.db,
+                    role="accounts",
+                    title="Payment Verification Required",
+                    message=f"Application #{app.application_number} is awaiting Accounts verification of the money receipt.",
+                    type="payment_verification",
+                    link_url="/accounts/dashboard",
+                    application_id=app.id,
+                )
 
             elif new_status_enum == ApplicationStatus.UNDER_REVIEW:
                 InAppNotificationService.notify(
@@ -1543,6 +1675,51 @@ class ApplicationService:
         )
         self.db.commit()
         self.db.refresh(app)
+
+        # Notify the customer, sales agent and assigned CR about hold/cancel/resume.
+        try:
+            if next_status == ApplicationStatus.ON_HOLD:
+                title = "Application On Hold"
+                ntype = "status_change"
+            elif next_status == ApplicationStatus.CANCELLED:
+                title = "Application Cancelled"
+                ntype = "rejection"
+            else:
+                title = "Application Resumed"
+                ntype = "status_change"
+            msg = f"Application #{app.application_number} status changed to {next_status.value.replace('_', ' ')}. Reason: {note}"
+            InAppNotificationService.notify(
+                db=self.db,
+                user_id=app.customer_id,
+                title=title,
+                message=msg,
+                type=ntype,
+                link_url="/customer/dashboard",
+                application_id=app.id,
+            )
+            if app.sales_agent_id:
+                InAppNotificationService.notify(
+                    db=self.db,
+                    user_id=app.sales_agent_id,
+                    title=title,
+                    message=msg,
+                    type=ntype,
+                    link_url="/sales/dashboard",
+                    application_id=app.id,
+                )
+            if app.assigned_cr_id:
+                InAppNotificationService.notify(
+                    db=self.db,
+                    user_id=app.assigned_cr_id,
+                    title=title,
+                    message=msg,
+                    type=ntype,
+                    link_url=f"/cr/applications/{app.id}",
+                    application_id=app.id,
+                )
+        except Exception as exc:
+            logger.warning("Failed to dispatch hold/cancel/resume notifications: %s", exc)
+
         return app
 
     # -------------------------------------------------------------------------

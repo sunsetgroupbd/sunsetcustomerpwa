@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
-import { Application, Business } from '@/lib/types';
+import { Application, Business, PaymentTransaction } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -14,7 +14,6 @@ import { Modal } from '@/components/ui/Modal';
 import { Textarea } from '@/components/ui/Textarea';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
-import { NotificationBell } from '@/components/layout/NotificationBell';
 import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
 
 type AccountsTab = 'pending' | 'verified' | 'correction_required' | 'all';
@@ -26,6 +25,7 @@ function AccountsDashboardContent() {
   const { user, isLoading: authLoading } = useAuth();
 
   const [applications, setApplications] = useState<Application[]>([]);
+  const [pendingPayments, setPendingPayments] = useState<PaymentTransaction[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -73,20 +73,31 @@ function AccountsDashboardContent() {
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
 
+  const refreshPaymentQueue = async () => {
+    try {
+      const queueRes = await api.applications.getPaymentQueue('pending_verification');
+      setPendingPayments(Array.isArray(queueRes) ? queueRes : ((queueRes as any)?.data || []));
+    } catch (err) {
+      console.error('Failed to refresh payment queue', err);
+    }
+  };
+
   const loadData = async (searchTerm = search, division = selectedDivision) => {
     setIsLoading(true);
     try {
-      const [appRes, bizRes] = await Promise.all([
+      const [appRes, bizRes, queueRes] = await Promise.all([
         api.applications.list({
           search: searchTerm.trim() || undefined,
           business_id: division || undefined,
           limit: 100,
         }),
         api.businesses.list().catch(() => []),
+        api.applications.getPaymentQueue('pending_verification').catch(() => []),
       ]);
       const apps = Array.isArray(appRes) ? appRes : ((appRes as any)?.items || (appRes as any)?.data || []);
       setApplications(apps);
       setBusinesses(bizRes);
+      setPendingPayments(Array.isArray(queueRes) ? queueRes : ((queueRes as any)?.data || []));
     } catch (err) {
       console.error('Failed to load accounts queue', err);
     } finally {
@@ -104,6 +115,14 @@ function AccountsDashboardContent() {
     }
   }, [user, authLoading, router]);
 
+  // Keep the Accounts dashboard in sync with newly recorded payment requests
+  // even while the page stays open.
+  useEffect(() => {
+    if (!user || (user.role !== 'accounts' && user.role !== 'admin')) return;
+    const interval = setInterval(refreshPaymentQueue, 30000);
+    return () => clearInterval(interval);
+  }, [user]);
+
   const handleInspectApp = async (app: Application) => {
     setSelectedApp(app);
     setIsLoadingDocs(true);
@@ -118,6 +137,28 @@ function AccountsDashboardContent() {
     } finally {
       setIsLoadingDocs(false);
     }
+  };
+
+  const handleInspectPayment = async (tx: PaymentTransaction) => {
+    const existing = applications.find((app) => String(app.id) === String(tx.application_id));
+    if (existing) {
+      handleInspectApp(existing);
+      return;
+    }
+    setActionSuccessMsg(null);
+    setActionErrorMsg(null);
+    try {
+      const app = await api.applications.get(String(tx.application_id));
+      handleInspectApp(app);
+    } catch (err: any) {
+      setActionErrorMsg(err.message || 'Failed to load the application for this payment.');
+    }
+  };
+
+  const paymentCategoryLabel = (tx: PaymentTransaction) => {
+    const label = (tx.category || 'payment').replaceAll('_', ' ');
+    const titled = label.charAt(0).toUpperCase() + label.slice(1);
+    return tx.installment_number ? `${titled} #${tx.installment_number}` : titled;
   };
 
   const moneyReceiptDoc = useMemo(() => {
@@ -236,13 +277,33 @@ function AccountsDashboardContent() {
     });
   }, [applications, activeTab]);
 
+  const pendingPaymentTotal = useMemo(
+    () => pendingPayments.reduce((sum, tx) => sum + Number(tx.amount || 0), 0),
+    [pendingPayments]
+  );
+
+  const isRecentPayment = (createdAt?: string | null) => {
+    if (!createdAt) return false;
+    const created = new Date(createdAt).getTime();
+    return Number.isFinite(created) && Date.now() - created < 24 * 60 * 60 * 1000;
+  };
+
+  const initials = (name?: string | null) => {
+    if (!name) return '?';
+    return name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part.charAt(0).toUpperCase())
+      .join('');
+  };
+
   return (
     <DashboardShell
       title="Accounts Department Review"
       subtitle="Verify customer money receipts and approve payment clearances before executive sign-off"
       actions={
         <div className="flex items-center gap-3">
-          <NotificationBell />
           <Button variant="outline" size="sm" onClick={() => loadData()}>
             <Icons.Refresh className="w-4 h-4 mr-1.5" />
             Refresh
@@ -430,6 +491,186 @@ function AccountsDashboardContent() {
             </select>
           </div>
         </div>
+
+        {/* Individual payment requests awaiting Accounts verification */}
+        <Card
+          className="border-amber-200/70"
+          title="Payment Requests Awaiting Verification"
+          subtitle="Every newly recorded payment, including additional booking-money payments on active applications"
+          action={
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="hidden sm:text-right">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Pending value
+                </span>
+                <span className="block text-sm font-bold text-slate-900">
+                  ৳ {pendingPaymentTotal.toLocaleString('en-BD', { maximumFractionDigits: 0 })}
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                {pendingPayments.length} pending
+              </span>
+            </div>
+          }
+        >
+          {pendingPayments.length === 0 ? (
+            <div className="py-12 flex flex-col items-center justify-center text-center">
+              <div className="w-11 h-11 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <Icons.CheckCircle className="w-5 h-5" />
+              </div>
+              <p className="text-xs font-bold text-slate-700 mt-2.5">All payment requests cleared</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                New requests from CR officers will appear here automatically.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Mobile cards */}
+              <div className="md:hidden space-y-3">
+                {pendingPayments.map((tx) => {
+                  const hasReceipt = Boolean(tx.receipt_url || (tx.receipts && tx.receipts.length > 0));
+                  return (
+                    <div
+                      key={tx.id}
+                      className="relative overflow-hidden p-3.5 rounded-xl border border-slate-200 bg-white shadow-xs flex flex-col gap-3"
+                    >
+                      <span className="absolute inset-y-0 left-0 w-1 bg-amber-400" />
+                      <div className="flex items-start justify-between gap-2 pl-1">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center text-[11px] font-bold shrink-0">
+                            {initials(tx.customer_name)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-slate-900 text-xs truncate">
+                                {tx.customer_name || 'Customer'}
+                              </span>
+                              {isRecentPayment(tx.created_at) && (
+                                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide bg-sky-50 text-sky-700 border border-sky-200">
+                                  New
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-slate-500 font-medium block">
+                              #{tx.application_number || tx.application_id} · {paymentCategoryLabel(tx)}
+                            </span>
+                          </div>
+                        </div>
+                        <span className="text-sm font-bold text-slate-900 shrink-0">
+                          ৳ {Number(tx.amount).toLocaleString('en-BD', { maximumFractionDigits: 0 })}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] pl-1">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-600 font-semibold">
+                          <Icons.Clock className="w-3 h-3 text-slate-400" />
+                          {tx.payment_date ? new Date(tx.payment_date).toLocaleDateString() : 'Date not set'}
+                        </span>
+                        {hasReceipt ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
+                            <Icons.Check className="w-3 h-3" />
+                            Receipt attached
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-semibold">
+                            <Icons.X className="w-3 h-3" />
+                            No receipt
+                          </span>
+                        )}
+                      </div>
+
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => handleInspectPayment(tx)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] py-1.5 h-8 font-bold rounded-lg w-full"
+                      >
+                        Inspect &amp; Verify
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-600 border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase font-bold text-[10px] tracking-wider">
+                      <th className="px-3 py-2.5">Application</th>
+                      <th className="px-3 py-2.5">Customer</th>
+                      <th className="px-3 py-2.5">Payment</th>
+                      <th className="px-3 py-2.5">Amount</th>
+                      <th className="px-3 py-2.5">Payment Date</th>
+                      <th className="px-3 py-2.5">Receipt</th>
+                      <th className="px-3 py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {pendingPayments.map((tx) => {
+                      const hasReceipt = Boolean(tx.receipt_url || (tx.receipts && tx.receipts.length > 0));
+                      return (
+                        <tr key={tx.id} className="hover:bg-amber-50/30 transition-colors">
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <span className="font-bold text-slate-900">
+                              #{tx.application_number || tx.application_id}
+                            </span>
+                            {isRecentPayment(tx.created_at) && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wide bg-sky-50 text-sky-700 border border-sky-200">
+                                New
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center text-[10px] font-bold shrink-0">
+                                {initials(tx.customer_name)}
+                              </div>
+                              <span className="font-semibold text-slate-900">{tx.customer_name || '-'}</span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 font-medium text-slate-800 whitespace-nowrap">
+                            {paymentCategoryLabel(tx)}
+                          </td>
+                          <td className="px-3 py-2.5 font-bold text-slate-900 whitespace-nowrap">
+                            ৳ {Number(tx.amount).toLocaleString('en-BD', { maximumFractionDigits: 0 })}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-500 text-[11px] whitespace-nowrap">
+                            {tx.payment_date ? new Date(tx.payment_date).toLocaleDateString() : '-'}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            {hasReceipt ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                <Icons.Check className="w-3 h-3 text-emerald-600" />
+                                Attached
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                                <Icons.X className="w-3 h-3 text-rose-600" />
+                                Missing
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() => handleInspectPayment(tx)}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                            >
+                              Inspect &amp; Verify
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </Card>
 
         {/* Mobile App Cards View (< md) + Desktop Table (>= md) */}
         <Card title={cardTitle} subtitle={cardSubtitle}>

@@ -184,6 +184,8 @@ export interface PaymentDetail {
 export interface PaymentTransaction {
   id: number;
   application_id: number;
+  application_number?: string | null;
+  customer_name?: string | null;
   recorded_by_id?: number | null;
   recorded_by_name?: string | null;
   verified_by_id?: number | null;

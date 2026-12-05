@@ -70,7 +70,10 @@ export const NotificationBell: React.FC = () => {
     }
     setIsOpen(false);
     if (notif.link_url) {
-      router.push(notif.link_url);
+      // Older notifications may point at /admin/applications/... which has no
+      // dedicated route; admins view applications through the CR detail page.
+      const target = notif.link_url.replace(/^\/admin\/applications\//, '/cr/applications/');
+      router.push(target);
     }
   };
 
@@ -119,6 +122,36 @@ export const NotificationBell: React.FC = () => {
         return (
           <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center shrink-0">
             <Icons.Shield className="w-4 h-4" />
+          </div>
+        );
+      case 'payment_verification':
+        return (
+          <div className="w-8 h-8 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center shrink-0">
+            <Icons.CreditCard className="w-4 h-4" />
+          </div>
+        );
+      case 'payment_verified':
+        return (
+          <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+            <Icons.CheckCircle className="w-4 h-4" />
+          </div>
+        );
+      case 'payment_rejected':
+        return (
+          <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+            <Icons.AlertCircle className="w-4 h-4" />
+          </div>
+        );
+      case 'status_change':
+        return (
+          <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+            <Icons.Refresh className="w-4 h-4" />
+          </div>
+        );
+      case 'lead':
+        return (
+          <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+            <Icons.Users className="w-4 h-4" />
           </div>
         );
       default:

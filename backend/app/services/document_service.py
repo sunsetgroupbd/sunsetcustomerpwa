@@ -25,6 +25,7 @@ from app.models.user import User
 from app.schemas.document import DocumentResponse, DocumentVerifyRequest
 from app.services.audit_service import AuditService
 from app.services.file_storage import FileStorageService
+from app.services.in_app_notification_service import InAppNotificationService
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +216,26 @@ class DocumentService:
         )
         self.db.commit()
 
+        # Money receipts must reach the Accounts desk immediately, even when
+        # they are uploaded from the dedicated receipt page without a new
+        # payment transaction being recorded.
+        if doc_type_enum in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
+            try:
+                InAppNotificationService.notify(
+                    db=self.db,
+                    role="accounts",
+                    title="New money receipt uploaded",
+                    message=(
+                        f"{user.full_name} uploaded a money receipt for application "
+                        f"#{app.application_number}. Awaiting Accounts verification."
+                    ),
+                    type="payment_verification",
+                    link_url="/accounts/dashboard",
+                    application_id=app.id,
+                )
+            except Exception as exc:
+                logger.warning("Failed to notify Accounts about uploaded receipt: %s", exc)
+
         logger.info(
             "Document id=%d uploaded for application_id=%d by user_id=%d",
             doc.id,
@@ -381,6 +402,73 @@ class DocumentService:
             metadata={"status": new_status, "rejection_reason": data.rejection_reason},
         )
         self.db.commit()
+
+        # Notify the customer and the internal team about money receipt decisions,
+        # and alert the customer when a required document is rejected.
+        try:
+            target_app = receipt_app
+            if target_app is None and doc.application_id:
+                target_app = (
+                    self.db.query(Application)
+                    .filter(Application.id == doc.application_id)
+                    .first()
+                )
+            if target_app:
+                is_money_receipt = doc_type_val in ("money_receipt", "payment_proof")
+                if is_money_receipt:
+                    title = "Money Receipt Verified" if new_status == "verified" else "Money Receipt Rejected"
+                    ntype = "payment_verified" if new_status == "verified" else "payment_rejected"
+                    if new_status == "verified":
+                        msg = f"The money receipt for application #{target_app.application_number} was verified by Accounts."
+                    else:
+                        msg = (
+                            f"The money receipt for application #{target_app.application_number} was rejected: "
+                            f"{doc.rejection_reason or 'Please upload a corrected receipt.'}"
+                        )
+                    InAppNotificationService.notify(
+                        db=self.db,
+                        user_id=target_app.customer_id,
+                        title=title,
+                        message=msg,
+                        type=ntype,
+                        link_url="/customer/dashboard",
+                        application_id=target_app.id,
+                    )
+                    if target_app.sales_agent_id:
+                        InAppNotificationService.notify(
+                            db=self.db,
+                            user_id=target_app.sales_agent_id,
+                            title=title,
+                            message=msg,
+                            type=ntype,
+                            link_url="/sales/dashboard",
+                            application_id=target_app.id,
+                        )
+                    if target_app.assigned_cr_id:
+                        InAppNotificationService.notify(
+                            db=self.db,
+                            user_id=target_app.assigned_cr_id,
+                            title=title,
+                            message=msg,
+                            type=ntype,
+                            link_url=f"/cr/applications/{target_app.id}",
+                            application_id=target_app.id,
+                        )
+                elif new_status == "rejected":
+                    InAppNotificationService.notify(
+                        db=self.db,
+                        user_id=target_app.customer_id,
+                        title="Document Rejected",
+                        message=(
+                            f"A document for application #{target_app.application_number} was rejected: "
+                            f"{doc.rejection_reason or 'Please upload a corrected file.'}"
+                        ),
+                        type="rejection",
+                        link_url=f"/customer/apply?application_id={target_app.id}",
+                        application_id=target_app.id,
+                    )
+        except Exception as exc:
+            logger.warning("Failed to dispatch document verification notifications: %s", exc)
 
         return doc
 

@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any, List, Optional, Tuple
 from fastapi import UploadFile
 from sqlalchemy import desc
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import ForbiddenException, NotFoundException, ValidationException
 from app.models.application import (
@@ -34,6 +34,7 @@ from app.schemas.payment_transaction import (
 )
 from app.services.audit_service import AuditService
 from app.services.document_service import DocumentService
+from app.services.in_app_notification_service import InAppNotificationService
 
 logger = logging.getLogger(__name__)
 
@@ -122,10 +123,13 @@ class PaymentTransactionService:
 
         rec_name = tx.recorded_by.full_name if tx.recorded_by else None
         ver_name = tx.verified_by.full_name if tx.verified_by else None
+        app = tx.application
 
         return PaymentTransactionResponse(
             id=tx.id,
             application_id=tx.application_id,
+            application_number=app.application_number if app else None,
+            customer_name=app.customer_name if app else None,
             recorded_by_id=tx.recorded_by_id,
             recorded_by_name=rec_name,
             verified_by_id=tx.verified_by_id,
@@ -428,6 +432,29 @@ class PaymentTransactionService:
 
         self.db.commit()
         self.db.refresh(tx)
+
+        # Immediately route every new payment request to the Accounts desk.
+        # Without this, additional payments recorded on already-active
+        # applications never surface in the Accounts dashboard or bell.
+        try:
+            customer_name = app.customer_name or "Customer"
+            inst_text = f" (Installment #{data.installment_number})" if data.installment_number else ""
+            InAppNotificationService.notify(
+                db=self.db,
+                role="accounts",
+                title="New payment awaiting verification",
+                message=(
+                    f"{customer_name} · #{app.application_number} submitted "
+                    f"৳ {float(data.amount):,.2f} for {cat_label}{inst_text} "
+                    f"via {(data.payment_method or 'bank_transfer').upper()}."
+                ),
+                type="payment_verification",
+                link_url="/accounts/dashboard",
+                application_id=app.id,
+            )
+        except Exception as exc:
+            logger.warning("Failed to notify Accounts about recorded payment: %s", exc)
+
         return self._to_response(tx)
 
     def _booking_money_summary(
@@ -660,6 +687,55 @@ class PaymentTransactionService:
 
         self.db.commit()
         self.db.refresh(tx)
+
+        # Notify the people who track this payment about the Accounts decision.
+        try:
+            amount_text = f"৳ {float(tx.amount):,.2f}"
+            cat_text = tx.category.value.replace("_", " ").title() if hasattr(tx.category, "value") else str(tx.category)
+            inst_text = f" #{tx.installment_number}" if tx.installment_number else ""
+            if action_clean == "verify":
+                title = "Payment Verified"
+                ntype = "payment_verified"
+                msg = f"{cat_text}{inst_text} payment of {amount_text} for application #{app.application_number} was verified by Accounts."
+            else:
+                title = "Payment Rejected"
+                ntype = "payment_rejected"
+                msg = (
+                    f"{cat_text}{inst_text} payment of {amount_text} for application #{app.application_number} "
+                    f"was rejected by Accounts: {tx.rejection_reason}"
+                )
+            InAppNotificationService.notify(
+                db=self.db,
+                user_id=app.customer_id,
+                title=title,
+                message=msg,
+                type=ntype,
+                link_url="/customer/dashboard",
+                application_id=app.id,
+            )
+            if app.sales_agent_id:
+                InAppNotificationService.notify(
+                    db=self.db,
+                    user_id=app.sales_agent_id,
+                    title=title,
+                    message=msg,
+                    type=ntype,
+                    link_url="/sales/dashboard",
+                    application_id=app.id,
+                )
+            if app.assigned_cr_id:
+                InAppNotificationService.notify(
+                    db=self.db,
+                    user_id=app.assigned_cr_id,
+                    title=title,
+                    message=msg,
+                    type=ntype,
+                    link_url=f"/cr/applications/{app.id}",
+                    application_id=app.id,
+                )
+        except Exception as exc:
+            logger.warning("Failed to dispatch payment verification notifications: %s", exc)
+
         return self._to_response(tx)
 
     def list_all_transactions(
@@ -673,6 +749,13 @@ class PaymentTransactionService:
         """
         query = (
             self.db.query(PaymentTransaction)
+            .options(
+                joinedload(PaymentTransaction.application).joinedload(Application.applicant_info),
+                joinedload(PaymentTransaction.application).joinedload(Application.customer),
+                joinedload(PaymentTransaction.recorded_by),
+                joinedload(PaymentTransaction.verified_by),
+                joinedload(PaymentTransaction.receipt_document),
+            )
             .order_by(desc(PaymentTransaction.created_at))
         )
         if status:

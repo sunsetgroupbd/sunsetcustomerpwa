@@ -42,6 +42,7 @@ from app.schemas.incoming_lead import (
     IncomingLeadListItem,
 )
 from app.services.notification_service import NotificationService
+from app.services.in_app_notification_service import InAppNotificationService
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +136,24 @@ class IncomingLeadService:
         self.db.add(incoming)
         self.db.commit()
         self.db.refresh(incoming)
+
+        # Alert the CR desk that a new lead is queued for activation.
+        try:
+            InAppNotificationService.notify(
+                db=self.db,
+                role="cr",
+                title="New Lead Received",
+                message=(
+                    f"{incoming.name} ({incoming.phone}) was received"
+                    + (f" from {incoming.source}" if incoming.source else "")
+                    + " and is queued for activation."
+                ),
+                type="lead",
+                link_url="/cr/leads",
+                application_id=None,
+            )
+        except Exception as exc:
+            logger.warning("Failed to notify CR about new lead: %s", exc)
 
         logger.info(
             "New incoming lead registered: ID=%s Name='%s' Phone=%s",
