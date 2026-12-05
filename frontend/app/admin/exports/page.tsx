@@ -206,12 +206,17 @@ export default function AdminExportsPage() {
                 onChange={(e) => setAppStatus(e.target.value)}
                 options={[
                   { value: '', label: 'All Statuses' },
-                  { value: 'approved', label: 'Approved' },
-                  { value: 'under_review', label: 'Under Review' },
-                  { value: 'submitted', label: 'Submitted' },
-                  { value: 'action_required', label: 'Action Required' },
-                  { value: 'rejected', label: 'Rejected' },
                   { value: 'draft', label: 'Draft' },
+                  { value: 'submitted', label: 'Submitted' },
+                  { value: 'pending_accounts_verification', label: 'Pending Accounts Verification' },
+                  { value: 'under_review', label: 'Under Review' },
+                  { value: 'documents_required', label: 'Documents Required' },
+                  { value: 'correction_required', label: 'Correction Required' },
+                  { value: 'payment_correction_required', label: 'Payment Correction Required' },
+                  { value: 'approved', label: 'Approved' },
+                  { value: 'on_hold', label: 'On Hold' },
+                  { value: 'cancelled', label: 'Cancelled' },
+                  { value: 'rejected', label: 'Rejected' },
                 ]}
               />
 
