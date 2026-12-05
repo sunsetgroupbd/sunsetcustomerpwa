@@ -142,7 +142,7 @@ export default function CrLeadsPage() {
       ) : lead.application_id ? (
         <Link href={`/cr/applications/${lead.application_id}`}>
           <Button variant="primary" size="sm" className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold whitespace-nowrap">
-            View App
+            View app.
           </Button>
         </Link>
       ) : (
