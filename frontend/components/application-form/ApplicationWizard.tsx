@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
+import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { Card } from '@/components/ui/Card';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
@@ -3052,17 +3053,16 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     error={idx === 0 ? errors.nominee_1_name : undefined}
                     placeholder="Nominee's full name"
                   />
-                  <Input
+                  <NomineeRelationFields
                     label="Relation with Applicant"
                     required={idx === 0}
                     value={nom.relation}
-                    onChange={(e) => {
+                    onChange={(relation) => {
                       const updated = [...formData.nominees];
-                      updated[idx].relation = e.target.value;
+                      updated[idx].relation = relation;
                       setFormData({ ...formData, nominees: updated });
                     }}
                     error={idx === 0 ? errors.nominee_1_relation : undefined}
-                    placeholder="e.g. Spouse, Son, Mother"
                   />
                   <Input
                     label="Father's / Husband's Name"

@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { Icons } from '@/components/ui/Icons';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { Textarea } from '@/components/ui/Textarea';
 
 const EMPTY_FORM = {
@@ -444,7 +445,11 @@ export function LegacyEntryForm() {
 
       <Section title="Nominee" subtitle="Optional. Additional nominees and their documents can be added after saving.">
         <Input label="Nominee name" value={form.nominee_name} onChange={(e) => update('nominee_name', e.target.value)} />
-        <Input label="Relationship" value={form.nominee_relationship} onChange={(e) => update('nominee_relationship', e.target.value)} />
+        <NomineeRelationFields
+          label="Relationship"
+          value={form.nominee_relationship}
+          onChange={(value) => update('nominee_relationship', value)}
+        />
         <Input label="Father / husband name" value={form.nominee_father_or_husband_name} onChange={(e) => update('nominee_father_or_husband_name', e.target.value)} />
         <Input label="Nominee mobile" value={form.nominee_mobile} onChange={(e) => update('nominee_mobile', e.target.value)} />
         <Input label="Nominee NID" value={form.nominee_nid} onChange={(e) => update('nominee_nid', e.target.value)} />

@@ -6,6 +6,7 @@ import { ApplicantInfo, Application, Nominee, Phase2Status } from '@/lib/types';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { Textarea } from '@/components/ui/Textarea';
 import { Icons } from '@/components/ui/Icons';
 
@@ -679,11 +680,10 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
                       placeholder="Nominee full name"
                       required
                     />
-                    <Input
+                    <NomineeRelationFields
                       label="Relationship"
                       value={nom.relation}
-                      onChange={(e) => setNomineeField(idx, 'relation', e.target.value)}
-                      placeholder="e.g. Spouse, Son, Mother"
+                      onChange={(value) => setNomineeField(idx, 'relation', value)}
                       required
                     />
                     <Input
