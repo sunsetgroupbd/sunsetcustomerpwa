@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { Business, LegacyEntryPayload, LegacyEntryResult } from '@/lib/types';
 import { Alert } from '@/components/ui/Alert';
@@ -103,6 +104,7 @@ function Section({
 }
 
 export function LegacyEntryForm() {
+  const { user } = useAuth();
   const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -269,6 +271,14 @@ export function LegacyEntryForm() {
                     Open application
                   </Button>
                 </Link>
+                {user?.role === 'cr' && (
+                  <Link href="/cr/previous-applications">
+                    <Button size="sm" variant="outline">
+                      <Icons.FileText className="w-4 h-4 mr-1" />
+                      My previous entries
+                    </Button>
+                  </Link>
+                )}
                 <Button
                   size="sm"
                   variant="outline"

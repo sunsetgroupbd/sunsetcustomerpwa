@@ -21,6 +21,7 @@ from app.models.application import (
     ApplicationStatus,
     ApplicationStatusHistory,
     BankDetail,
+    CRAssignment,
     Nominee,
     OwnershipDetail,
     PaymentDetail,
@@ -676,12 +677,18 @@ class LegacyImportService:
         app_date = _parse_date(row.get("application_date")) or date.today()
         app_num = self._next_app_number(biz.id, biz.code)
 
+        # A CR who manually enters a previous application owns that record so
+        # they can find it again after leaving the entry screen.
+        entering_role = user.role.value if hasattr(user.role, "value") else str(user.role)
+        assigned_cr_id = user.id if source == "manual" and entering_role == "cr" else None
+
         app = Application(
             application_number=app_num,
             customer_id=customer.id,
             business_id=biz.id,
             lead_source=lead_source,
             division_name=_clean_str(row.get("division_name")),
+            assigned_cr_id=assigned_cr_id,
             application_date=app_date,
             application_status=app_status,
             payment_status=pay_status,
@@ -694,6 +701,17 @@ class LegacyImportService:
         )
         self.db.add(app)
         self.db.flush()
+
+        if assigned_cr_id:
+            self.db.add(
+                CRAssignment(
+                    application_id=app.id,
+                    cr_user_id=assigned_cr_id,
+                    assigned_by_id=user.id,
+                    is_active=True,
+                )
+            )
+            self.db.flush()
 
         # 4. ApplicantInfo (Phase 1 + Phase 2 fields)
         self.db.add(

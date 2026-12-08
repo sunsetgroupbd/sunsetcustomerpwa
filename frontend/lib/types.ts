@@ -330,6 +330,7 @@ export interface Application {
   assigned_cr_name?: string | null;
   assigned_cr_employee_id?: string | null;
   status: ApplicationStatus;
+  payment_status?: string | null;
   submission_date?: string | null;
   submitted_at?: string | null;
   accounts_verified_by_id?: number | null;

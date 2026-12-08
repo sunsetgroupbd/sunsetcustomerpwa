@@ -186,6 +186,7 @@ async def list_applications(
     business_id: Optional[str] = Query(None),
     payment_status: Optional[str] = Query(None),
     assigned_cr_id: Optional[int] = Query(None),
+    assigned_only: bool = Query(False, description="Limit results to applications assigned to the current CR"),
     archived: bool = Query(False, description="Show archived applications (super admin only)"),
     db: Session = Depends(get_db),
     current_user=Depends(get_current_active_user),
@@ -204,6 +205,7 @@ async def list_applications(
             "business_id": business_id,
             "payment_status": payment_status,
             "assigned_cr_id": assigned_cr_id,
+            "assigned_only": assigned_only,
             "archived": archived,
         }
         result, total = await service.list_applications(

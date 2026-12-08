@@ -248,12 +248,13 @@ export const api = {
 
   // Applications
   applications: {
-    list: (params?: { business_id?: string; status?: string; search?: string; page?: number; limit?: number; archived?: boolean }) => {
+    list: (params?: { business_id?: string; status?: string; search?: string; page?: number; limit?: number; archived?: boolean; assigned_only?: boolean }) => {
       const q = new URLSearchParams();
       if (params?.business_id) q.set('business_id', params.business_id);
       if (params?.status) q.set('status', params.status);
       if (params?.search) q.set('search', params.search);
       if (params?.archived) q.set('archived', 'true');
+      if (params?.assigned_only) q.set('assigned_only', 'true');
       if (params?.page) q.set('page', params.page.toString());
       if (params?.limit) {
         q.set('limit', params.limit.toString());

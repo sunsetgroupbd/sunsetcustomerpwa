@@ -49,6 +49,7 @@ function NavTabs() {
 
   const crNav = [
     { label: 'Onboarded Leads', href: '/cr/dashboard', icon: Icons.Users },
+    { label: 'Previous Entries', href: '/cr/previous-applications', icon: Icons.FileText },
   ];
 
   const accountsNav = [

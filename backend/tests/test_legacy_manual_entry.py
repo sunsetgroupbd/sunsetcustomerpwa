@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.v1.endpoints.legacy_entry import create_manual_legacy_entry
 from app.core.exceptions import ForbiddenException
 from app.db.base import Base
-from app.models.application import Application, ApplicationStatus, ApplicationStatusHistory, Nominee
+from app.models.application import Application, ApplicationStatus, ApplicationStatusHistory, CRAssignment, Nominee
 from app.models.audit import AuditLog
 from app.models.business import Business
 from app.models.payment_transaction import PaymentCategory, PaymentTransactionStatus
@@ -21,6 +21,7 @@ from app.services.app_settings_service import (
     AppSettingsService,
 )
 from app.services.legacy_import_service import LegacyImportService
+from app.services.application_service import ApplicationService
 
 
 def manual_payload(**overrides) -> LegacyManualEntryRequest:
@@ -131,6 +132,50 @@ class LegacyManualEntryTest(unittest.TestCase):
         audit = self.db.query(AuditLog).one()
         self.assertEqual(audit.action, "legacy_entry.manual_created")
         self.assertEqual(audit.entity_id, str(app.id))
+
+    def test_manual_entry_by_cr_assigns_record_to_that_cr(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload().model_dump(), self.cr
+        )
+        self.assertEqual(app.assigned_cr_id, self.cr.id)
+        assignment = self.db.query(CRAssignment).filter(CRAssignment.application_id == app.id).one()
+        self.assertEqual(assignment.cr_user_id, self.cr.id)
+        self.assertTrue(assignment.is_active)
+
+    def test_manual_entry_by_admin_is_not_auto_assigned(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload().model_dump(), self.admin
+        )
+        self.assertIsNone(app.assigned_cr_id)
+        self.assertEqual(self.db.query(CRAssignment).count(), 0)
+
+    def test_cr_assigned_only_list_shows_only_their_entries(self):
+        other_cr = User(full_name="Other CR", role=UserRole.cr, mobile="1003")
+        self.db.add(other_cr)
+        self.db.commit()
+
+        mine = LegacyImportService(self.db).create_manual_entry(
+            manual_payload(mobile="01755550001").model_dump(), self.cr
+        )
+        theirs = LegacyImportService(self.db).create_manual_entry(
+            manual_payload(mobile="01755550002").model_dump(), other_cr
+        )
+
+        items, total = asyncio.run(
+            ApplicationService(self.db).list_applications(
+                self.cr, {"assigned_only": True}, page=1, per_page=20
+            )
+        )
+        self.assertEqual(total, 1)
+        self.assertEqual([app.id for app in items], [mine.id])
+
+        all_items, all_total = asyncio.run(
+            ApplicationService(self.db).list_applications(
+                self.cr, {}, page=1, per_page=20
+            )
+        )
+        self.assertIn(theirs.id, [app.id for app in all_items])
+        self.assertEqual(all_total, 2)
 
     def test_manual_entry_rejects_missing_mobile(self):
         with self.assertRaises(ValueError):
