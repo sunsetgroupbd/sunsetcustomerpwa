@@ -85,6 +85,9 @@ class LegacyManualEntryRequest(BaseModel):
     nominee_nid: Optional[str] = None
     nominee_date_of_birth: Optional[date] = None
 
+    # Set by the UI after the user reviews manually-entered warnings.
+    confirm_warnings: bool = False
+
 
 class LegacyEntrySettingsUpdate(BaseModel):
     cr_enabled: Optional[bool] = None

@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.legacy_entry import create_manual_legacy_entry
-from app.core.exceptions import ForbiddenException
+from app.core.exceptions import ForbiddenException, ManualEntryWarningsException
 from app.db.base import Base
 from app.models.application import Application, ApplicationStatus, ApplicationStatusHistory, CRAssignment, Nominee
 from app.models.audit import AuditLog
@@ -169,10 +169,10 @@ class LegacyManualEntryTest(unittest.TestCase):
         self.db.commit()
 
         mine = LegacyImportService(self.db).create_manual_entry(
-            manual_payload(mobile="01755550001").model_dump(), self.cr
+            manual_payload(customer_id_number=None, mobile="01755550001").model_dump(), self.cr
         )
         theirs = LegacyImportService(self.db).create_manual_entry(
-            manual_payload(mobile="01755550002").model_dump(), other_cr
+            manual_payload(customer_id_number=None, mobile="01755550002").model_dump(), other_cr
         )
 
         items, total = asyncio.run(
@@ -190,6 +190,65 @@ class LegacyManualEntryTest(unittest.TestCase):
         )
         self.assertIn(theirs.id, [app.id for app in all_items])
         self.assertEqual(all_total, 2)
+
+    def test_manual_entry_warns_when_phone_has_a_different_name(self):
+        existing = User(
+            full_name="Existing Person",
+            role=UserRole.customer,
+            mobile="01755556666",
+        )
+        self.db.add(existing)
+        self.db.commit()
+
+        with self.assertRaises(ManualEntryWarningsException) as ctx:
+            LegacyImportService(self.db).create_manual_entry(
+                manual_payload(full_name="Different Person").model_dump(), self.cr
+            )
+
+        warnings = ctx.exception.detail["warnings"]
+        self.assertTrue(any("already belongs to" in w for w in warnings))
+        self.assertEqual(self.db.query(Application).count(), 0)
+
+    def test_manual_entry_warns_when_customer_id_belongs_to_another_customer(self):
+        other = User(
+            full_name="Other Owner",
+            role=UserRole.customer,
+            mobile="01999999999",
+            customer_id_number="SG-CUST-2020-0099",
+        )
+        self.db.add(other)
+        self.db.commit()
+
+        with self.assertRaises(ManualEntryWarningsException) as ctx:
+            LegacyImportService(self.db).create_manual_entry(
+                manual_payload().model_dump(), self.cr
+            )
+
+        warnings = ctx.exception.detail["warnings"]
+        self.assertTrue(any("already belongs to another customer" in w for w in warnings))
+        self.assertEqual(self.db.query(Application).count(), 0)
+
+    def test_manual_entry_warns_on_similar_application_and_allows_confirmation(self):
+        service = LegacyImportService(self.db)
+        first = service.create_manual_entry(
+            manual_payload(customer_id_number=None).model_dump(), self.cr
+        )
+
+        with self.assertRaises(ManualEntryWarningsException) as ctx:
+            service.create_manual_entry(
+                manual_payload(customer_id_number=None).model_dump(), self.cr
+            )
+        warnings = ctx.exception.detail["warnings"]
+        self.assertTrue(any("similar application already exists" in w for w in warnings))
+
+        second = service.create_manual_entry(
+            manual_payload(
+                customer_id_number=None, confirm_warnings=True
+            ).model_dump(),
+            self.cr,
+        )
+        self.assertNotEqual(first.id, second.id)
+        self.assertEqual(self.db.query(Application).count(), 2)
 
     def test_manual_entry_rejects_missing_mobile(self):
         with self.assertRaises(ValueError):

@@ -675,6 +675,7 @@ export interface LegacyEntryPayload {
   nominee_mobile?: string | null;
   nominee_nid?: string | null;
   nominee_date_of_birth?: string | null;
+  confirm_warnings?: boolean;
 }
 
 export interface LegacyEntryResult {

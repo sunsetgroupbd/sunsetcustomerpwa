@@ -12,7 +12,7 @@ class AppException(HTTPException):
         self,
         status_code: int,
         error_code: str,
-        detail: str,
+        detail: Any,
         headers: Optional[dict] = None,
     ) -> None:
         super().__init__(status_code=status_code, detail=detail, headers=headers)
@@ -157,6 +157,17 @@ class DuplicateEntryException(AppException):
             status_code=status.HTTP_409_CONFLICT,
             error_code="DUPLICATE_ENTRY",
             detail=detail or f"A record with this {field} already exists",
+        )
+
+
+class ManualEntryWarningsException(AppException):
+    """Returned when a manual legacy entry needs explicit confirmation."""
+
+    def __init__(self, warnings: list[str]) -> None:
+        super().__init__(
+            status_code=status.HTTP_409_CONFLICT,
+            error_code="MANUAL_ENTRY_WARNINGS",
+            detail={"code": "manual_entry_warnings", "warnings": warnings},
         )
 
 

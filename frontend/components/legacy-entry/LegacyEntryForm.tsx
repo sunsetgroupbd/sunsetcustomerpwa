@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Icons } from '@/components/ui/Icons';
 import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { Textarea } from '@/components/ui/Textarea';
@@ -113,6 +114,10 @@ export function LegacyEntryForm() {
   const [result, setResult] = useState<LegacyEntryResult | null>(null);
   const [showSuccess, setShowSuccess] = useState(false);
   const [successNote, setSuccessNote] = useState<string | null>(null);
+  const [pendingWarnings, setPendingWarnings] = useState<{
+    warnings: string[];
+    addAnother: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -221,10 +226,11 @@ export function LegacyEntryForm() {
     };
   };
 
-  const handleSubmit = async (addAnother: boolean) => {
+  const handleSubmit = async (addAnother: boolean, confirmWarnings = false) => {
     if (isSaving) return;
     const payload = buildPayload();
     if (!payload) return;
+    if (confirmWarnings) payload.confirm_warnings = true;
 
     setIsSaving(true);
     setError(null);
@@ -241,6 +247,15 @@ export function LegacyEntryForm() {
         setShowSuccess(true);
       }
     } catch (err: any) {
+      const detail = err?.data?.detail;
+      if (
+        err?.status === 409 &&
+        detail?.code === 'manual_entry_warnings' &&
+        Array.isArray(detail.warnings)
+      ) {
+        setPendingWarnings({ warnings: detail.warnings, addAnother });
+        return;
+      }
       setError(err?.message || 'Could not save the previous application.');
     } finally {
       setIsSaving(false);
@@ -310,6 +325,49 @@ export function LegacyEntryForm() {
         void handleSubmit(false);
       }}
     >
+      <Modal
+        isOpen={pendingWarnings !== null}
+        onClose={() => setPendingWarnings(null)}
+        title="Please confirm"
+        description="Review this warning before saving the previous application."
+        maxWidth="sm"
+      >
+        <div className="space-y-4">
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-2">
+            {pendingWarnings?.warnings.map((warning, index) => (
+              <p key={index} className="flex items-start gap-2 text-sm text-amber-900">
+                <Icons.AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
+                <span>{warning}</span>
+              </p>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPendingWarnings(null)}
+              disabled={isSaving}
+            >
+              Go back
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              className="bg-[#008751] hover:bg-[#007043]"
+              isLoading={isSaving}
+              disabled={isSaving}
+              onClick={() => {
+                const pending = pendingWarnings;
+                setPendingWarnings(null);
+                if (pending) void handleSubmit(pending.addAnother, true);
+              }}
+            >
+              Continue anyway
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       {successNote && <Alert type="success">{successNote}</Alert>}
       {error && <Alert type="error">{error}</Alert>}
 

@@ -15,6 +15,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.security import get_password_hash
+from app.core.exceptions import ManualEntryWarningsException
 from app.models.application import (
     ApplicantInfo,
     Application,
@@ -530,12 +531,95 @@ class LegacyImportService:
             "errors": errors[:30],
         }
 
+    def _manual_entry_warnings(self, data: dict[str, Any]) -> list[str]:
+        """Short, human-readable warnings shown before a manual entry is saved.
+
+        These are soft warnings: the user can confirm and continue. They catch the
+        common mistakes without blocking legitimate repeat applications.
+        """
+        warnings: list[str] = []
+        mobile = _normalize_phone(data.get("mobile"))
+        if not mobile:
+            return warnings
+
+        full_name = (_clean_str(data.get("full_name")) or "").strip()
+        customer = self.db.query(User).filter(User.mobile == mobile).first()
+
+        # 1. Same phone but a different applicant name.
+        if customer and full_name:
+            existing_name = (customer.full_name or "").strip()
+            if existing_name and existing_name.casefold() != full_name.casefold():
+                warnings.append(
+                    f'This phone number already belongs to "{existing_name}", '
+                    f'but you entered "{full_name}". Continue only if this is the same person.'
+                )
+
+        # 2. Customer ID already used by somebody else.
+        customer_id_number = _clean_str(data.get("customer_id_number"))
+        if customer_id_number:
+            owner = (
+                self.db.query(User)
+                .filter(
+                    User.customer_id_number == customer_id_number,
+                    User.mobile != mobile,
+                )
+                .first()
+            )
+            if owner:
+                owner_label = f' ({owner.full_name})' if owner.full_name else ""
+                warnings.append(
+                    f'Customer ID "{customer_id_number}" already belongs to another '
+                    f'customer{owner_label}. It will be ignored for this entry.'
+                )
+
+        # 3. Same customer, project, package, price and date already on file.
+        business_code = (_clean_str(data.get("business_code")) or "").upper()
+        business = (
+            self.db.query(Business)
+            .filter(func.upper(Business.code) == business_code)
+            .first()
+            if business_code
+            else None
+        )
+        package = _clean_str(data.get("package_type"))
+        total_price = _parse_decimal(data.get("total_price"), Decimal("0"))
+        application_date = _parse_date(data.get("application_date"))
+
+        if customer and business:
+            query = (
+                self.db.query(Application)
+                .join(OwnershipDetail, OwnershipDetail.application_id == Application.id)
+                .filter(
+                    Application.customer_id == customer.id,
+                    Application.business_id == business.id,
+                    Application.is_archived.is_(False),
+                )
+            )
+            if package:
+                query = query.filter(func.lower(OwnershipDetail.package) == package.lower())
+            if total_price:
+                query = query.filter(OwnershipDetail.total_price == total_price)
+            if application_date:
+                query = query.filter(Application.application_date == application_date)
+
+            existing = query.first()
+            if existing:
+                warnings.append(
+                    f'A similar application already exists ({existing.application_number}). '
+                    "Continue only if this is a different application."
+                )
+
+        return warnings
+
     def create_manual_entry(self, data: dict[str, Any], user: User) -> Application:
         """Create one previous application from the manual entry form.
 
         Uses the same row importer as Excel/CSV so schedules, already-paid
         allocation, Phase 2 fields and audit history stay identical.
         """
+        warnings = self._manual_entry_warnings(data)
+        if warnings and not data.get("confirm_warnings"):
+            raise ManualEntryWarningsException(warnings)
         try:
             app = self.import_row(dict(data), user, source="manual")
             AuditService(self.db).log(
