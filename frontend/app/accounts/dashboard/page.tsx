@@ -696,7 +696,7 @@ function AccountsDashboardContent() {
                           {app.application_number || app.reference_number}
                         </span>
                         <span className="text-[11px] text-slate-500 font-medium block">
-                          {app.business?.name || app.business?.code || 'Sunset Group'}
+                          {app.division_display || app.business_name || app.business?.name || app.business_code || app.business?.code || 'Sunset Group'}
                         </span>
                       </div>
                       <Badge status={app.status} className="shrink-0 text-[10px]" />
@@ -706,9 +706,9 @@ function AccountsDashboardContent() {
                       <div>
                         <span className="text-[10px] text-slate-400 font-bold uppercase block">Customer</span>
                         <span className="text-xs font-bold text-slate-900 block truncate max-w-[170px]">
-                          {app.customer?.full_name || '-'}
+                          {app.customer_name || app.applicant_info?.full_name_en || app.customer?.full_name || '-'}
                         </span>
-                        <span className="text-[11px] text-slate-500">{app.customer?.mobile || '-'}</span>
+                        <span className="text-[11px] text-slate-500">{app.customer_phone || app.applicant_info?.mobile_number || app.customer?.mobile || '-'}</span>
                       </div>
 
                       <div className="text-right">
@@ -771,11 +771,11 @@ function AccountsDashboardContent() {
                           {app.application_number || app.reference_number}
                         </td>
                         <td className="p-3">
-                          <div className="font-semibold text-slate-900">{app.customer?.full_name || '-'}</div>
-                          <div className="text-[11px] text-slate-500">{app.customer?.mobile || '-'}</div>
+                          <div className="font-semibold text-slate-900">{app.customer_name || app.applicant_info?.full_name_en || app.customer?.full_name || '-'}</div>
+                          <div className="text-[11px] text-slate-500">{app.customer_phone || app.applicant_info?.mobile_number || app.customer?.mobile || '-'}</div>
                         </td>
                         <td className="p-3 font-medium text-slate-800">
-                          {app.business?.name || app.business?.code || '-'}
+                          {app.division_display || app.business_name || app.business?.name || app.business_code || app.business?.code || '-'}
                         </td>
                         <td className="p-3">
                           <Badge status={app.status} />
