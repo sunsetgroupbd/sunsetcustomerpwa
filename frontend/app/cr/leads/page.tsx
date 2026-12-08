@@ -5,16 +5,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
-import { IncomingLeadItem, Business, LegacyEntryAccess } from '@/lib/types';
+import { IncomingLeadItem, Business, CustomerProjectSummary, LegacyEntryAccess } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { Icons } from '@/components/ui/Icons';
 import { openSmsWithCredentials } from '@/lib/sms';
+import { getDivisionPackages } from '@/lib/packages';
 
 type PurchaseAction = 'on_hold' | 'resume' | 'cancelled';
 const purchaseActionLabels = {
@@ -140,11 +142,25 @@ export default function CrLeadsPage() {
           Activate
         </Button>
       ) : lead.application_id ? (
-        <Link href={`/cr/applications/${lead.application_id}`}>
-          <Button variant="primary" size="sm" className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold whitespace-nowrap">
-            View app.
-          </Button>
-        </Link>
+        <>
+          <Link href={`/cr/applications/${lead.application_id}`}>
+            <Button variant="primary" size="sm" className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold whitespace-nowrap">
+              View app.
+            </Button>
+          </Link>
+          {lead.customer_user_id && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleOpenAddProject(lead)}
+              className="border-[#008751]/40 text-[#006B3E] hover:bg-emerald-50 whitespace-nowrap hidden lg:inline-flex"
+            >
+              <Icons.Plus className="w-3.5 h-3.5 mr-1" />
+              Add project
+            </Button>
+          )}
+        </>
       ) : (
         <Button type="button" variant="outline" size="sm" onClick={() => setSelectedLead(lead)} className="whitespace-nowrap">
           Details
@@ -186,6 +202,15 @@ export default function CrLeadsPage() {
     referenceNumber: string;
     smsSent: boolean;
   } | null>(null);
+
+  // Add another project for an existing (activated) customer
+  const [addProjectLead, setAddProjectLead] = useState<IncomingLeadItem | null>(null);
+  const [addProjectBusinessId, setAddProjectBusinessId] = useState('');
+  const [addProjectPackage, setAddProjectPackage] = useState('');
+  const [addProjectExisting, setAddProjectExisting] = useState<CustomerProjectSummary[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [isAddingProject, setIsAddingProject] = useState(false);
+  const [addProjectError, setAddProjectError] = useState<string | null>(null);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -290,6 +315,67 @@ export default function CrLeadsPage() {
       setStatusMsg({ type: 'error', text: err.message || 'Failed to activate lead.' });
     } finally {
       setIsActivating(false);
+    }
+  };
+
+  const handleOpenAddProject = async (lead: IncomingLeadItem) => {
+    setAddProjectLead(lead);
+    setAddProjectError(null);
+    setAddProjectExisting([]);
+    const defaultBusinessId = selectedBusinessId || (businesses[0] ? String(businesses[0].id) : '');
+    setAddProjectBusinessId(defaultBusinessId);
+    const defaultCode = businesses.find((b) => String(b.id) === defaultBusinessId)?.code;
+    const packages = getDivisionPackages(defaultCode);
+    setAddProjectPackage(packages[0]?.name || '');
+
+    if (!lead.customer_user_id) return;
+
+    setIsLoadingProjects(true);
+    try {
+      const projects = await api.applications.listCustomerProjects(lead.customer_user_id);
+      setAddProjectExisting(projects || []);
+    } catch (err: any) {
+      console.error('Failed to load customer projects', err);
+      setAddProjectError(err.message || 'Could not load existing projects for this customer.');
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  };
+
+  const handleAddProjectBusinessChange = (value: string) => {
+    setAddProjectBusinessId(value);
+    const code = businesses.find((b) => String(b.id) === value)?.code;
+    const packages = getDivisionPackages(code);
+    setAddProjectPackage(packages[0]?.name || '');
+  };
+
+  const handleConfirmAddProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addProjectLead?.customer_user_id) return;
+
+    setIsAddingProject(true);
+    setAddProjectError(null);
+    try {
+      const res = await api.applications.createForCustomer(addProjectLead.customer_user_id, {
+        business_id: Number(addProjectBusinessId),
+        package_type: addProjectPackage || undefined,
+      });
+      const appId = res.application?.id;
+      setStatusMsg({
+        type: 'success',
+        text: res.resumed
+          ? `Existing draft for ${addProjectLead.name} resumed. Continue the application to submit it.`
+          : `New project draft created for ${addProjectLead.name}. Customer ID is unchanged.`,
+      });
+      setAddProjectLead(null);
+      loadData();
+      if (appId) {
+        router.push(`/cr/applications/${appId}`);
+      }
+    } catch (err: any) {
+      setAddProjectError(err.message || 'Failed to add a new project for this customer.');
+    } finally {
+      setIsAddingProject(false);
     }
   };
 
@@ -814,6 +900,18 @@ export default function CrLeadsPage() {
                     href={`/cr/applications/${actionsLead.application_id}`}
                     onClick={() => setActionsLead(null)}
                   />
+                  {actionsLead.customer_user_id && (
+                    <LeadActionItem
+                      icon={<Icons.PlusCircle className="w-4 h-4" />}
+                      label="Add another project"
+                      hint="Create a new draft under the same customer ID"
+                      onClick={() => {
+                        const lead = actionsLead;
+                        setActionsLead(null);
+                        handleOpenAddProject(lead);
+                      }}
+                    />
+                  )}
                   {!isPurchaseInactive(actionsLead) && (
                     <>
                       <LeadActionItem
@@ -1051,6 +1149,125 @@ export default function CrLeadsPage() {
               </div>
             </form>
           )
+        )}
+      </Modal>
+
+      {/* Modal: Add Another Project for an Existing Customer */}
+      <Modal
+        isOpen={!!addProjectLead}
+        onClose={() => {
+          if (!isAddingProject) {
+            setAddProjectLead(null);
+            setAddProjectError(null);
+          }
+        }}
+        title="Add another project"
+        description="Create a new application for this customer without issuing a new customer ID."
+      >
+        {addProjectLead && (
+          <form onSubmit={handleConfirmAddProject} className="space-y-4 text-xs">
+            {addProjectError && <Alert type="error">{addProjectError}</Alert>}
+
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-1">
+              <div>Customer: <strong>{addProjectLead.name}</strong></div>
+              <div>Mobile: <strong className="font-mono text-[#008751]">{addProjectLead.phone}</strong></div>
+              <div>
+                Customer ID:{' '}
+                <strong className="font-mono text-slate-800">
+                  {addProjectLead.customer_id_number || 'Assigned'}
+                </strong>
+              </div>
+            </div>
+
+            <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
+              The existing customer record and customer ID are reused. The new application follows the
+              normal flow: submit → Accounts payment verification → Subadmin/Admin approval.
+            </p>
+
+            <Select
+              label="Business Project"
+              required
+              value={addProjectBusinessId}
+              onChange={(e) => handleAddProjectBusinessChange(e.target.value)}
+              options={businesses.map((b) => ({
+                value: String(b.id),
+                label: `${b.name} (${b.code})`,
+              }))}
+            />
+
+            <Select
+              label="Package"
+              value={addProjectPackage}
+              onChange={(e) => setAddProjectPackage(e.target.value)}
+              options={getDivisionPackages(
+                businesses.find((b) => String(b.id) === addProjectBusinessId)?.code
+              ).map((pkg) => ({
+                value: pkg.name,
+                label: `${pkg.name} — BDT ${pkg.price.toLocaleString()}`,
+              }))}
+              helperText="Package can be adjusted later in the application wizard."
+            />
+
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Existing projects
+              </p>
+              {isLoadingProjects ? (
+                <p className="flex items-center gap-2 text-slate-500">
+                  <Icons.Spinner className="w-4 h-4 text-[#008751]" /> Loading projects...
+                </p>
+              ) : addProjectExisting.length === 0 ? (
+                <p className="text-slate-500">No existing projects found for this customer.</p>
+              ) : (
+                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                  {addProjectExisting.map((project) => (
+                    <li key={project.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+                      <span className="font-mono font-semibold text-slate-800">
+                        {project.application_number}
+                      </span>
+                      <span className="text-slate-600">
+                        {project.business_name || project.business_code || 'Project'}
+                      </span>
+                      {project.package && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700">
+                          {project.package}
+                        </span>
+                      )}
+                      <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold capitalize text-slate-700">
+                        {project.status.replace(/_/g, ' ')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <p className="text-[11px] text-slate-500">
+              If a draft for the selected project already exists, it will be resumed instead of creating a duplicate.
+            </p>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setAddProjectLead(null)}
+                disabled={isAddingProject}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                size="sm"
+                isLoading={isAddingProject}
+                disabled={!addProjectBusinessId}
+                className="bg-[#008751] hover:bg-[#006B3E] text-white font-bold"
+              >
+                Create project draft
+              </Button>
+            </div>
+          </form>
         )}
       </Modal>
 

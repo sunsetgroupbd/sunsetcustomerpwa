@@ -508,6 +508,13 @@ class ApplicationOnBehalfCreate(BaseModel):
         return v
 
 
+class NewProjectApplicationCreate(BaseModel):
+    """Create a follow-up draft for an existing customer."""
+
+    business_id: int
+    package_type: str | None = None
+
+
 class EditRequestCreate(BaseModel):
     reason: str
     requested_changes: str | None = None

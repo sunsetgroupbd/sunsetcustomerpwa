@@ -1634,6 +1634,10 @@
     margin-block-end: calc(calc(var(--spacing) * 6) * calc(1 - var(--tw-space-y-reverse)));
   }
 
+  .gap-x-2 {
+    column-gap: calc(var(--spacing) * 2);
+  }
+
   .gap-x-3 {
     column-gap: calc(var(--spacing) * 3);
   }
@@ -1803,6 +1807,10 @@
 
   .border-\[\#008751\]\/30 {
     border-color: oklab(54.8585% -.120258 .0510874 / .3);
+  }
+
+  .border-\[\#008751\]\/40 {
+    border-color: oklab(54.8585% -.120258 .0510874 / .4);
   }
 
   .border-amber-100 {
@@ -5394,6 +5402,10 @@
 
     .lg\:col-span-7 {
       grid-column: span 7 / span 7;
+    }
+
+    .lg\:inline-flex {
+      display: inline-flex;
     }
 
     .lg\:grid-cols-3 {

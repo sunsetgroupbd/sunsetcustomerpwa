@@ -39,9 +39,13 @@ from app.models.business import Business
 from app.models.document import Document
 from app.models.user import User, UserRole
 from app.schemas.application import (
+    ApplicantInfoCreate,
     ApplicationCreate,
     ApplicationOnBehalfCreate,
     ApplicationUpdate,
+    BankDetailCreate,
+    NomineeCreate,
+    OwnershipDetailCreate,
     Phase2ReviewRequest,
     Phase2Update,
     StatusUpdateRequest,
@@ -248,6 +252,231 @@ class ApplicationService:
         self.db.commit()
         self.db.refresh(application)
         return application
+
+    # -------------------------------------------------------------------------
+    # Follow-up application for an existing customer
+    # -------------------------------------------------------------------------
+    async def list_customer_projects(
+        self, customer_id: int, user: User
+    ) -> list[dict[str, Any]]:
+        """Return a customer's non-archived applications for the CR picker."""
+        role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if role_str not in ("cr", "admin"):
+            raise AuthorizationError(
+                "Only CR officers and administrators can view a customer's projects."
+            )
+
+        customer = (
+            self.db.query(User)
+            .filter(User.id == customer_id, User.role == UserRole.customer)
+            .first()
+        )
+        if not customer:
+            raise NotFoundError("Customer not found.")
+
+        applications = (
+            self.db.query(Application)
+            .options(
+                joinedload(Application.business),
+                joinedload(Application.ownership_detail),
+            )
+            .filter(
+                Application.customer_id == customer_id,
+                Application.is_archived.is_(False),
+            )
+            .order_by(Application.id.desc())
+            .all()
+        )
+
+        return [
+            {
+                "id": app.id,
+                "application_number": app.application_number,
+                "business_code": app.business.code if app.business else None,
+                "business_name": app.business.name if app.business else None,
+                "package": app.ownership_detail.package if app.ownership_detail else None,
+                "status": (
+                    app.application_status.value
+                    if hasattr(app.application_status, "value")
+                    else str(app.application_status)
+                ),
+                "application_date": app.application_date,
+            }
+            for app in applications
+        ]
+
+    async def create_followup_application(
+        self,
+        customer_id: int,
+        business_id: int,
+        package_type: str | None,
+        user: User,
+    ) -> Tuple[Application, bool]:
+        """Create (or resume) a new project application for an existing customer.
+
+        The customer record and customer ID are reused; only a new application
+        is created. Identity, bank and nominee details are copied from the
+        customer's latest application, while project/package accept new values.
+        """
+        role_str = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if role_str not in ("cr", "admin"):
+            raise AuthorizationError(
+                "Only CR officers and administrators can add a project for a customer."
+            )
+
+        customer = (
+            self.db.query(User)
+            .filter(User.id == customer_id, User.role == UserRole.customer)
+            .first()
+        )
+        if not customer:
+            raise NotFoundError("Customer not found.")
+
+        business = self.db.query(Business).filter(Business.id == business_id).first()
+        if not business:
+            raise NotFoundError("Business division not found.")
+        if not business.is_active:
+            raise ValidationError("Selected business division is currently inactive.")
+
+        # Resume an existing draft instead of creating a duplicate.
+        existing_draft = (
+            self.db.query(Application)
+            .filter(
+                Application.customer_id == customer_id,
+                Application.business_id == business_id,
+                Application.application_status == ApplicationStatus.DRAFT,
+                Application.is_archived.is_(False),
+            )
+            .order_by(Application.id.desc())
+            .first()
+        )
+        if existing_draft:
+            if role_str == "cr" and not existing_draft.assigned_cr_id:
+                existing_draft.assigned_cr_id = user.id
+                self.db.add(
+                    CRAssignment(
+                        application_id=existing_draft.id,
+                        cr_user_id=user.id,
+                        assigned_by_id=user.id,
+                    )
+                )
+                self.db.commit()
+                self.db.refresh(existing_draft)
+            return existing_draft, True
+
+        # Prefill identity/bank/nominee data from the latest application.
+        previous_apps = (
+            self.db.query(Application)
+            .options(
+                joinedload(Application.applicant_info),
+                joinedload(Application.bank_detail),
+                joinedload(Application.nominees),
+            )
+            .filter(
+                Application.customer_id == customer_id,
+                Application.is_archived.is_(False),
+            )
+            .order_by(Application.id.desc())
+            .all()
+        )
+        source = next((app for app in previous_apps if app.applicant_info), None)
+        if source is None and previous_apps:
+            source = previous_apps[0]
+
+        data = ApplicationCreate(business_id=business_id)
+
+        if source and source.applicant_info:
+            info = source.applicant_info
+            info_fields = [
+                "full_name_en",
+                "full_name_bn",
+                "father_name",
+                "mother_name",
+                "spouse_name",
+                "present_address",
+                "permanent_address",
+                "mobile_number",
+                "phone_number",
+                "date_of_birth",
+                "nationality",
+                "religion",
+                "nid_number",
+                "nid_or_passport",
+                "passport_number",
+                "tin_number",
+                "personal_email",
+                "company_name",
+                "office_address",
+                "designation",
+                "profession",
+                "occupation",
+                "cell_number",
+                "office_phone",
+            ]
+            data.applicant_info = ApplicantInfoCreate(
+                **{
+                    field: getattr(info, field)
+                    for field in info_fields
+                    if getattr(info, field, None) is not None
+                }
+            )
+
+        if source and source.bank_detail:
+            bank = source.bank_detail
+            data.bank_detail = BankDetailCreate(
+                account_name=bank.account_name,
+                account_number=bank.account_number,
+                bank_name=bank.bank_name,
+                branch=bank.branch,
+            )
+
+        if source and source.nominees:
+            data.nominees = [
+                NomineeCreate(
+                    nominee_number=nominee.nominee_number,
+                    name=nominee.name,
+                    father_or_husband_name=nominee.father_or_husband_name,
+                    nid_or_passport=nominee.nid_or_passport,
+                    cell_number=nominee.cell_number,
+                    relationship=nominee.relationship,
+                    date_of_birth=nominee.date_of_birth,
+                )
+                for nominee in source.nominees
+            ]
+
+        if package_type:
+            data.ownership_detail = OwnershipDetailCreate(package_type=package_type)
+
+        application = await self.create_application(
+            customer_id=customer_id,
+            business_id=business_id,
+            data=data,
+        )
+
+        if role_str == "cr":
+            application.assigned_cr_id = user.id
+            self.db.add(
+                CRAssignment(
+                    application_id=application.id,
+                    cr_user_id=user.id,
+                    assigned_by_id=user.id,
+                )
+            )
+
+        self._audit.log(
+            user_id=user.id,
+            action="application.followup_created",
+            entity_type="application",
+            entity_id=str(application.id),
+            metadata={
+                "customer_id": customer_id,
+                "business_id": business_id,
+                "package_type": package_type,
+            },
+        )
+        self.db.commit()
+        self.db.refresh(application)
+        return application, False
 
     # -------------------------------------------------------------------------
     # -------------------------------------------------------------------------

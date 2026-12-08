@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.deps import get_current_active_user, get_db, require_roles
 from app.core.responses import paginated_response, success_response
 from app.models.application import Application
+from app.models.user import User
 from app.schemas.application import (
     ApplicationCreate,
     ApplicationArchiveRequest,
@@ -36,6 +37,7 @@ from app.schemas.application import (
     ApplicationUpdate,
     AssignCRRequest,
     EditRequestCreate,
+    NewProjectApplicationCreate,
     NomineeCreate,
     NomineeUpdate,
     PaymentDetailCreate,
@@ -249,6 +251,82 @@ async def get_application(
         raise
     except Exception as exc:
         logger.error("Failed to retrieve application %s: %s", application_id, exc, exc_info=True)
+        raise
+
+
+@router.get(
+    "/customer/{customer_id}/projects",
+    status_code=status.HTTP_200_OK,
+    summary="List a customer's existing projects (CR/admin)",
+)
+async def list_customer_projects(
+    customer_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["cr", "admin"])),
+):
+    """Return non-archived applications so CR can pick a new project safely."""
+    try:
+        service = ApplicationService(db)
+        projects = await service.list_customer_projects(customer_id, current_user)
+        return success_response(
+            data=projects,
+            message="Customer projects retrieved successfully.",
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(
+            "Failed to list projects for customer %s: %s", customer_id, exc, exc_info=True
+        )
+        raise
+
+
+@router.post(
+    "/customer/{customer_id}/new-project",
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new project application for an existing customer (CR/admin)",
+)
+async def create_customer_new_project(
+    customer_id: int,
+    payload: NewProjectApplicationCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["cr", "admin"])),
+):
+    """Create a draft for a new project while reusing the same customer record.
+
+    The new application follows the normal lifecycle: submission, Accounts
+    payment verification, then Subadmin/Admin approval.
+    """
+    try:
+        service = ApplicationService(db)
+        application, resumed = await service.create_followup_application(
+            customer_id=customer_id,
+            business_id=payload.business_id,
+            package_type=payload.package_type,
+            user=current_user,
+        )
+        app = await service.get_application(application.id, current_user)
+        return success_response(
+            data={
+                "application": ApplicationDetail.model_validate(app),
+                "resumed": resumed,
+            },
+            message=(
+                "Existing draft resumed."
+                if resumed
+                else "New project application created."
+            ),
+            status_code=status.HTTP_201_CREATED,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(
+            "Failed to create follow-up application for customer %s: %s",
+            customer_id,
+            exc,
+            exc_info=True,
+        )
         raise
 
 

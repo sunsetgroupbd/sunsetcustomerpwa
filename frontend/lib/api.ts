@@ -7,11 +7,13 @@ import {
   ApplicationTrackStatus,
   Business,
   CustomerProfileData,
+  CustomerProjectSummary,
   DashboardStats,
   InAppNotification,
   LegacyEntryAccess,
   LegacyEntryPayload,
   LegacyEntryResult,
+  NewProjectApplicationResult,
   NotificationListResponse,
   PackagePricing,
   PaymentAuditRecord,
@@ -285,6 +287,18 @@ export const api = {
       request<Application>(`/applications/${id}/submit`, {
         method: 'POST',
         body: JSON.stringify({ declaration_accepted: declarationAccepted }),
+      }),
+
+    listCustomerProjects: (customerId: number | string) =>
+      request<CustomerProjectSummary[]>(`/applications/customer/${customerId}/projects`),
+
+    createForCustomer: (
+      customerId: number | string,
+      data: { business_id: number | string; package_type?: string }
+    ) =>
+      request<NewProjectApplicationResult>(`/applications/customer/${customerId}/new-project`, {
+        method: 'POST',
+        body: JSON.stringify(data),
       }),
 
     // Phase 2: Profession/Occupation, Nominees, Documents (completed at Deed of Agreement)

@@ -685,3 +685,18 @@ export interface LegacyEntryResult {
   customer_name: string | null;
 }
 
+export interface CustomerProjectSummary {
+  id: number;
+  application_number: string;
+  business_code?: string | null;
+  business_name?: string | null;
+  package?: string | null;
+  status: ApplicationStatus;
+  application_date?: string | null;
+}
+
+export interface NewProjectApplicationResult {
+  application: Application;
+  resumed: boolean;
+}
+
