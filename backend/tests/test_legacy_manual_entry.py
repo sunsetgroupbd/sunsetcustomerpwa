@@ -149,6 +149,20 @@ class LegacyManualEntryTest(unittest.TestCase):
         self.assertIsNone(app.assigned_cr_id)
         self.assertEqual(self.db.query(CRAssignment).count(), 0)
 
+    def test_manual_entry_uses_project_month_package_application_number(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload(
+                customer_id_number=None,
+                business_code="SCH",
+                package_type="Silver",
+                application_date="2025-10-01",
+                date_of_birth="1990-08-15",
+            ).model_dump(),
+            self.cr,
+        )
+        self.assertEqual(app.application_number, "SCH-1025-S-00001")
+        self.assertEqual(app.customer.customer_id_number, "SCH-6666-1508-0001")
+
     def test_cr_assigned_only_list_shows_only_their_entries(self):
         other_cr = User(full_name="Other CR", role=UserRole.cr, mobile="1003")
         self.db.add(other_cr)

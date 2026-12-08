@@ -157,8 +157,16 @@ class Application(Base):
             return self.customer.customer_id_number
         status_val = self.application_status.value if hasattr(self.application_status, "value") else str(self.application_status)
         if status_val == "approved" and self.customer_id:
-            year = self.created_at.year if self.created_at else 2026
-            return f"SG-CUST-{year}-{self.customer_id:04d}"
+            code = self.business.code if self.business else "SG"
+            mobile = (
+                (self.applicant_info.mobile_number if self.applicant_info else None)
+                or (self.customer.mobile if self.customer else None)
+            )
+            digits = "".join(ch for ch in str(mobile or "") if ch.isdigit())
+            last4 = digits[-4:] or "0000"
+            dob = self.applicant_info.date_of_birth if self.applicant_info else None
+            day_month = f"{dob.day:02d}{dob.month:02d}" if dob else "0000"
+            return f"{code}-{last4}-{day_month}-{self.customer_id:04d}"
         return None
 
     @property

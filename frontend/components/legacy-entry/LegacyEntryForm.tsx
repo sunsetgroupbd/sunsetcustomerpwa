@@ -319,7 +319,7 @@ export function LegacyEntryForm() {
         <Input label="Full name" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
         <Input label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
         <Input label="Email" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} />
-        <Input label="Customer ID" value={form.customer_id_number} onChange={(e) => update('customer_id_number', e.target.value)} placeholder="SG-CUST-2020-0001" />
+        <Input label="Customer ID" value={form.customer_id_number} onChange={(e) => update('customer_id_number', e.target.value)} placeholder="SCH-0872-1508-0001" />
         {businessOptions.length > 0 ? (
           <Select
             label="Project / business"

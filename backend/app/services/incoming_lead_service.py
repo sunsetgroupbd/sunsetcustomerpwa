@@ -43,6 +43,7 @@ from app.schemas.incoming_lead import (
 )
 from app.services.notification_service import NotificationService
 from app.services.in_app_notification_service import InAppNotificationService
+from app.services.identifier_service import next_application_number
 
 logger = logging.getLogger(__name__)
 
@@ -319,13 +320,8 @@ class IncomingLeadService:
             self.db.add(biz)
             self.db.flush()
 
-        # Generate a unique reference number (count alone can collide after deletions)
-        count = self.db.query(Application).count() + 1
-        month_prefix = f"{biz.code}-{datetime.now().strftime('%Y%m')}-"
-        ref_num = f"{month_prefix}{count:04d}"
-        while self.db.query(Application).filter(Application.application_number == ref_num).first():
-            count += 1
-            ref_num = f"{month_prefix}{count:04d}"
+        # Generate a unique reference number for the draft application.
+        ref_num = next_application_number(self.db, biz.code, None)
 
         # 3. Create Application (in UNDER_REVIEW state ready for review & sign-off)
         sales_rep_name = None
@@ -596,12 +592,10 @@ class IncomingLeadService:
         if not biz:
             raise NotFoundException(detail="Business project not found.")
 
-        count = self.db.query(Application).count() + 1
-        month_prefix = f"{biz.code}-{datetime.now().strftime('%Y%m')}-"
-        ref_num = f"{month_prefix}{count:04d}"
-        while self.db.query(Application).filter(Application.application_number == ref_num).first():
-            count += 1
-            ref_num = f"{month_prefix}{count:04d}"
+        package = (req.ownership_detail or {}).get("package_type") or (
+            req.ownership_detail or {}
+        ).get("package")
+        ref_num = next_application_number(self.db, biz.code, package)
 
         # Resolve Sales Agent from lead owner
         sales_agent_id = None

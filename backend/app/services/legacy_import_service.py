@@ -36,6 +36,10 @@ from app.models.payment_transaction import (
 )
 from app.models.user import User, UserRole
 from app.services.audit_service import AuditService
+from app.services.identifier_service import (
+    next_application_number,
+    next_customer_id_number,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +108,7 @@ SAMPLE_DATA: dict[str, Any] = {
     "full_name": "Md. Karim Ahmed",
     "mobile": "01711223344",
     "email": "karim@example.com",
-    "customer_id_number": "SG-CUST-2025-0001",
+    "customer_id_number": "SCH-3344-2005-0001",
     "business_code": "SCH",
     "division_name": "SED",
     "package_type": "Bronze",
@@ -398,23 +402,15 @@ class LegacyImportService:
     def __init__(self, db: Session):
         self.db = db
 
-    def _next_app_number(self, business_id: int, code: str) -> str:
-        year = datetime.now(timezone.utc).year
-        prefix = f"{code}-{year}-"
-        existing = (
-            self.db.query(Application.application_number)
-            .filter(Application.application_number.like(f"{prefix}%"))
-            .all()
+    def _next_app_number(
+        self,
+        business_code: str,
+        package: str | None = None,
+        application_date: date | None = None,
+    ) -> str:
+        return next_application_number(
+            self.db, business_code, package, application_date
         )
-        max_seq = 0
-        for (num,) in existing:
-            try:
-                seq_part = int(num.split("-")[-1])
-                if seq_part > max_seq:
-                    max_seq = seq_part
-            except Exception:
-                continue
-        return f"{prefix}{max_seq + 1:05d}"
 
     def _record_paid_balance(
         self,
@@ -650,6 +646,19 @@ class LegacyImportService:
         )
         phase2_status = _parse_phase2_status(row.get("phase2_status"))
 
+        # Assign a permanent customer ID for approved legacy records when the
+        # spreadsheet did not provide one.
+        if app_status == ApplicationStatus.APPROVED and not customer.customer_id_number:
+            generated_customer_id = next_customer_id_number(
+                self.db,
+                biz.code,
+                mobile,
+                _parse_date(row.get("date_of_birth")),
+            )
+            customer.customer_id_number = generated_customer_id
+            if profile and not profile.customer_id_number:
+                profile.customer_id_number = generated_customer_id
+
         total_price = _normalize_money(_parse_decimal(row.get("total_price"), 0))
         token_money = _normalize_money(_parse_decimal(row.get("token_money"), 0))
         booking_money = _normalize_money(_parse_decimal(row.get("booking_money"), 0))
@@ -675,7 +684,7 @@ class LegacyImportService:
             pay_status = PaymentStatus.PARTIAL
 
         app_date = _parse_date(row.get("application_date")) or date.today()
-        app_num = self._next_app_number(biz.id, biz.code)
+        app_num = self._next_app_number(biz.code, row.get("package_type"), app_date)
 
         # A CR who manually enters a previous application owns that record so
         # they can find it again after leaving the entry screen.

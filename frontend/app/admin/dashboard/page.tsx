@@ -321,7 +321,7 @@ function AdminDashboardContent() {
                     {app.status === 'approved' || app.customer_id_number ? (
                       <div className="inline-flex items-center gap-1.5 mt-1 bg-emerald-50 border border-emerald-300 text-[#006B3E] px-2 py-0.5 rounded font-mono text-[11px] font-bold shadow-2xs">
                         <Icons.Shield className="w-3.5 h-3.5 text-[#006B3E]" />
-                        <span>Cust ID: {app.customer_id_number || (app.customer_id ? `SG-CUST-2026-${String(app.customer_id).padStart(4, '0')}` : 'Approved Investor')}</span>
+                        <span>Cust ID: {app.customer_id_number || 'Approved Investor'}</span>
                       </div>
                     ) : (
                       <div className="text-[11px] text-slate-500 font-mono mt-0.5">
@@ -485,7 +485,7 @@ function AdminDashboardContent() {
                       {app.status === 'approved' || app.customer_id_number ? (
                         <div className="inline-flex items-center gap-1 mt-1 bg-emerald-50 border border-emerald-300 text-[#006B3E] px-2 py-0.5 rounded font-mono text-[11px] font-extrabold shadow-2xs">
                           <Icons.Shield className="w-3 h-3 text-[#006B3E]" />
-                          <span>Cust ID: {app.customer_id_number || (app.customer_id ? `SG-CUST-2026-${String(app.customer_id).padStart(4, '0')}` : 'Approved Investor')}</span>
+                          <span>Cust ID: {app.customer_id_number || 'Approved Investor'}</span>
                         </div>
                       ) : null}
                     </td>

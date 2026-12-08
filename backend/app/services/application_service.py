@@ -48,6 +48,11 @@ from app.schemas.application import (
     parse_optional_date,
 )
 from app.services.audit_service import AuditService
+from app.services.identifier_service import (
+    next_application_number,
+    next_customer_id_number,
+    package_code,
+)
 from app.services.in_app_notification_service import InAppNotificationService
 
 logger = logging.getLogger(__name__)
@@ -145,17 +150,23 @@ class ApplicationService:
         if not business.is_active:
             raise ValidationError("Selected business division is currently inactive.")
 
-        # 2. Generate unique application number (e.g. SKH-2024-00001)
-        seq = await self._get_next_sequence(business_id)
-        year = datetime.now(timezone.utc).year
-        app_number = f"{business.code}-{year}-{seq:05d}"
+        # 2. Generate unique application number (PROJECT-MMYY-PKG-00001)
+        package = None
+        if data.ownership_detail:
+            package = getattr(data.ownership_detail, "package_type", None) or getattr(
+                data.ownership_detail, "package", None
+            )
+        application_date = datetime.now(timezone.utc).date()
+        app_number = next_application_number(
+            self.db, business.code, package, application_date
+        )
 
         # 3. Create Application record
         application = Application(
             application_number=app_number,
             customer_id=customer_id,
             business_id=business_id,
-            application_date=datetime.now(timezone.utc).date(),
+            application_date=application_date,
             application_status=ApplicationStatus.DRAFT,
             payment_status=PaymentStatus.PENDING,
             division_name=getattr(data, "division_name", None),
@@ -420,19 +431,15 @@ class ApplicationService:
         for app in items:
             status_val = app.application_status.value if hasattr(app.application_status, "value") else str(app.application_status)
             if status_val == "approved" and app.customer and not app.customer.customer_id_number:
-                year = app.created_at.year if app.created_at else datetime.now(timezone.utc).year
-                prefix = f"SG-CUST-{year}-"
-                count = (
-                    self.db.query(func.count(User.id))
-                    .filter(User.customer_id_number.like(f"{prefix}%"))
-                    .scalar()
-                    or 0
+                business_code = app.business.code if app.business else None
+                mobile = (
+                    (app.applicant_info.mobile_number if app.applicant_info else None)
+                    or app.customer.mobile
                 )
-                seq = count + 1
-                cust_id = f"{prefix}{seq:04d}"
-                while self.db.query(User).filter(User.customer_id_number == cust_id).first():
-                    seq += 1
-                    cust_id = f"{prefix}{seq:04d}"
+                dob = app.applicant_info.date_of_birth if app.applicant_info else None
+                cust_id = next_customer_id_number(
+                    self.db, business_code, mobile, dob
+                )
                 app.customer.customer_id_number = cust_id
                 if app.customer.customer_profile:
                     app.customer.customer_profile.customer_id_number = cust_id
@@ -513,6 +520,39 @@ class ApplicationService:
                 self.db.add(own)
             for k, v in _sanitize_ownership_detail(data.ownership_detail).items():
                 setattr(own, k, v)
+
+        # Finalize the application number once the project and package are known.
+        # Drafts created before the package step starts get the placeholder 'X'
+        # and are renumbered here, before the application is submitted.
+        if app.application_status == ApplicationStatus.DRAFT:
+            package_for_number = None
+            if data.ownership_detail:
+                package_for_number = getattr(
+                    data.ownership_detail, "package_type", None
+                ) or getattr(data.ownership_detail, "package", None)
+            if not package_for_number and app.ownership_detail:
+                package_for_number = app.ownership_detail.package
+
+            project_part = ""
+            business_for_number = (
+                self.db.query(Business).filter(Business.id == app.business_id).first()
+                if app.business_id
+                else None
+            )
+            if business_for_number:
+                project_part = business_for_number.code.upper()
+            number_parts = (app.application_number or "").split("-")
+            current_project = number_parts[0] if number_parts else ""
+            current_package = number_parts[2] if len(number_parts) >= 4 else ""
+            expected_package = package_code(package_for_number)
+
+            needs_new_number = bool(project_part and current_project != project_part)
+            if package_for_number and current_package != expected_package:
+                needs_new_number = True
+            if needs_new_number:
+                app.application_number = next_application_number(
+                    self.db, project_part, package_for_number, app.application_date
+                )
 
         # Update PaymentDetail
         if data.payment_detail:
@@ -1376,19 +1416,15 @@ class ApplicationService:
         if new_status_enum == ApplicationStatus.APPROVED:
             customer = self.db.query(User).filter(User.id == app.customer_id).first()
             if customer and not customer.customer_id_number:
-                year = datetime.now(timezone.utc).year
-                prefix = f"SG-CUST-{year}-"
-                count = (
-                    self.db.query(func.count(User.id))
-                    .filter(User.customer_id_number.like(f"{prefix}%"))
-                    .scalar()
-                    or 0
+                business_code = app.business.code if app.business else None
+                mobile = (
+                    (app.applicant_info.mobile_number if app.applicant_info else None)
+                    or customer.mobile
                 )
-                seq = count + 1
-                cust_id = f"{prefix}{seq:04d}"
-                while self.db.query(User).filter(User.customer_id_number == cust_id).first():
-                    seq += 1
-                    cust_id = f"{prefix}{seq:04d}"
+                dob = app.applicant_info.date_of_birth if app.applicant_info else None
+                cust_id = next_customer_id_number(
+                    self.db, business_code, mobile, dob
+                )
 
                 customer.customer_id_number = cust_id
                 if customer.customer_profile:
@@ -2001,10 +2037,6 @@ class ApplicationService:
     # -------------------------------------------------------------------------
     # Internal Helpers
     # -------------------------------------------------------------------------
-    async def _get_next_sequence(self, business_id: int) -> int:
-        count = self.db.query(Application).filter(Application.business_id == business_id).count()
-        return count + 1
-
     def _record_history(
         self,
         application_id: int,
