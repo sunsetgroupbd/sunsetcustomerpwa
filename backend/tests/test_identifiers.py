@@ -20,6 +20,7 @@ from app.services.application_service import ApplicationService
 from app.services.identifier_service import (
     build_application_number,
     build_customer_id_number,
+    build_legacy_customer_id_number,
     next_application_number,
     next_customer_id_number,
     package_code,
@@ -82,28 +83,38 @@ class IdentifierPatternTest(unittest.TestCase):
 
     def test_customer_number_format_and_sequence(self):
         first = next_customer_id_number(
-            self.db, "SCH", "01798760872", date(1990, 8, 15)
+            self.db, "01798760872", date(1990, 8, 15)
         )
-        self.assertEqual(first, "SCH-0872-1508-0001")
+        self.assertEqual(first, "SG-0872-1508-0001")
 
         self.customer.customer_id_number = first
         self.db.commit()
 
         second = next_customer_id_number(
-            self.db, "SCH", "01798760872", date(1990, 8, 15)
+            self.db, "01798760872", date(1990, 8, 15)
         )
-        self.assertEqual(second, "SCH-0872-1508-0002")
+        self.assertEqual(second, "SG-0872-1508-0002")
 
-        no_dob = next_customer_id_number(self.db, "SCH", "01798760872", None)
-        self.assertEqual(no_dob, "SCH-0872-0000-0001")
+        no_dob = next_customer_id_number(self.db, "01798760872", None)
+        self.assertEqual(no_dob, "SG-0872-0000-0001")
 
-        no_phone = next_customer_id_number(self.db, "SCH", None, date(1990, 8, 15))
-        self.assertEqual(no_phone, "SCH-0000-1508-0001")
+        no_phone = next_customer_id_number(self.db, None, date(1990, 8, 15))
+        self.assertEqual(no_phone, "SG-0000-1508-0001")
 
     def test_build_customer_number_is_pure(self):
         self.assertEqual(
-            build_customer_id_number("SKH", "01712345678", date(1995, 12, 3), 4),
-            "SKH-5678-0312-0004",
+            build_customer_id_number("01712345678", date(1995, 12, 3), 4),
+            "SG-5678-0312-0004",
+        )
+
+    def test_previous_customer_number_uses_reference_id(self):
+        self.assertEqual(
+            build_legacy_customer_id_number("01798760872", date(1990, 8, 15), "0042"),
+            "SG-0872-1508-0042",
+        )
+        self.assertEqual(
+            build_legacy_customer_id_number("01798760872", None, " ref 9 "),
+            "SG-0872-0000-REF9",
         )
 
     def test_draft_renumbered_when_package_becomes_known(self):

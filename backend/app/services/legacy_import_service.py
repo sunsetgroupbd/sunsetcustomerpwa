@@ -15,7 +15,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.security import get_password_hash
-from app.core.exceptions import ManualEntryWarningsException
+from app.core.exceptions import ManualEntryWarningsException, ValidationError
 from app.models.application import (
     ApplicantInfo,
     Application,
@@ -38,6 +38,7 @@ from app.models.payment_transaction import (
 from app.models.user import User, UserRole
 from app.services.audit_service import AuditService
 from app.services.identifier_service import (
+    build_legacy_customer_id_number,
     next_application_number,
     next_customer_id_number,
 )
@@ -52,6 +53,7 @@ TEMPLATE_COLUMNS: list[str] = [
     "mobile",
     "email",
     "customer_id_number",
+    "ref_id",
     "business_code",
     "division_name",
     "package_type",
@@ -109,7 +111,8 @@ SAMPLE_DATA: dict[str, Any] = {
     "full_name": "Md. Karim Ahmed",
     "mobile": "01711223344",
     "email": "karim@example.com",
-    "customer_id_number": "SCH-3344-2005-0001",
+    "customer_id_number": "",
+    "ref_id": "0042",
     "business_code": "SCH",
     "division_name": "SED",
     "package_type": "Bronze",
@@ -617,6 +620,17 @@ class LegacyImportService:
         Uses the same row importer as Excel/CSV so schedules, already-paid
         allocation, Phase 2 fields and audit history stay identical.
         """
+        full_name = _clean_str(data.get("full_name"))
+        mobile = _normalize_phone(data.get("mobile"))
+        if not full_name or not mobile:
+            raise ValueError("Missing required 'full_name' or 'mobile'.")
+        if not _parse_date(data.get("application_date")):
+            raise ValidationError(
+                "Application date is required for a previous application."
+            )
+        if not _clean_str(data.get("package_type")):
+            raise ValidationError("Package is required to generate the previous application ID.")
+
         warnings = self._manual_entry_warnings(data)
         if warnings and not data.get("confirm_warnings"):
             raise ManualEntryWarningsException(warnings)
@@ -701,17 +715,16 @@ class LegacyImportService:
             "Legacy Manual Entry" if source == "manual" else "Legacy Import"
         )
         if not profile:
-            self.db.add(
-                CustomerProfile(
-                    user_id=customer.id,
-                    customer_id_number=customer_id_number or customer.customer_id_number,
-                    lead_source=lead_source,
-                )
+            profile = CustomerProfile(
+                user_id=customer.id,
+                customer_id_number=customer.customer_id_number,
+                lead_source=lead_source,
             )
+            self.db.add(profile)
             self.db.flush()
         else:
-            if customer_id_number and not profile.customer_id_number:
-                profile.customer_id_number = customer_id_number
+            if customer.customer_id_number and not profile.customer_id_number:
+                profile.customer_id_number = customer.customer_id_number
             if not profile.lead_source:
                 profile.lead_source = lead_source
 
@@ -720,6 +733,8 @@ class LegacyImportService:
         biz_by_code = {b.code.upper(): b for b in businesses}
         default_biz = businesses[0] if businesses else None
         b_code = (_clean_str(row.get("business_code")) or "").upper()
+        if source == "manual" and b_code not in biz_by_code:
+            raise ValidationError("Select a valid project to generate the previous application ID.")
         biz = biz_by_code.get(b_code) or default_biz
         if not biz:
             raise ValueError("No business division configured in database.")
@@ -730,18 +745,45 @@ class LegacyImportService:
         )
         phase2_status = _parse_phase2_status(row.get("phase2_status"))
 
-        # Assign a permanent customer ID for approved legacy records when the
-        # spreadsheet did not provide one.
-        if app_status == ApplicationStatus.APPROVED and not customer.customer_id_number:
-            generated_customer_id = next_customer_id_number(
-                self.db,
-                biz.code,
-                mobile,
-                _parse_date(row.get("date_of_birth")),
-            )
-            customer.customer_id_number = generated_customer_id
-            if profile and not profile.customer_id_number:
-                profile.customer_id_number = generated_customer_id
+        # Assign the permanent customer ID. Previous applications use the
+        # CR-entered reference as the final segment; bulk imports fall back to
+        # the auto serial when no reference is supplied.
+        if not customer.customer_id_number:
+            dob = _parse_date(row.get("date_of_birth"))
+            ref_id = _clean_str(row.get("ref_id"))
+            if source == "manual" or ref_id:
+                if source == "manual" and not dob:
+                    raise ValidationError("Date of birth is required to generate the customer ID.")
+                try:
+                    generated_customer_id = build_legacy_customer_id_number(mobile, dob, ref_id)
+                except ValueError as exc:
+                    if source == "manual":
+                        raise ValidationError(str(exc)) from exc
+                    raise
+                existing_owner = (
+                    self.db.query(User.id)
+                    .filter(
+                        User.customer_id_number == generated_customer_id,
+                        User.id != customer.id,
+                    )
+                    .first()
+                )
+                if existing_owner:
+                    raise ValidationError(
+                        f'Customer ID "{generated_customer_id}" already belongs to another customer.'
+                    )
+                customer.customer_id_number = generated_customer_id
+                if profile and not profile.customer_id_number:
+                    profile.customer_id_number = generated_customer_id
+            elif app_status == ApplicationStatus.APPROVED:
+                generated_customer_id = next_customer_id_number(
+                    self.db,
+                    mobile,
+                    dob,
+                )
+                customer.customer_id_number = generated_customer_id
+                if profile and not profile.customer_id_number:
+                    profile.customer_id_number = generated_customer_id
 
         total_price = _normalize_money(_parse_decimal(row.get("total_price"), 0))
         token_money = _normalize_money(_parse_decimal(row.get("token_money"), 0))

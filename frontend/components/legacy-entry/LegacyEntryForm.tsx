@@ -20,6 +20,7 @@ const EMPTY_FORM = {
   mobile: '',
   email: '',
   customer_id_number: '',
+  ref_id: '',
   business_code: '',
   division_name: '',
   package_type: 'Bronze',
@@ -144,6 +145,17 @@ export function LegacyEntryForm() {
     [businesses]
   );
 
+  const customerIdPreview = useMemo(() => {
+    const manual = form.customer_id_number.trim();
+    if (manual) return manual;
+    const phone = form.mobile.replace(/\D/g, '').slice(-4) || '0000';
+    const dob = form.date_of_birth
+      ? `${form.date_of_birth.slice(8, 10)}${form.date_of_birth.slice(5, 7)}`
+      : '0000';
+    const ref = form.ref_id.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    return `SG-${phone}-${dob}-${ref || '<Ref ID>'}`;
+  }, [form.customer_id_number, form.mobile, form.date_of_birth, form.ref_id]);
+
   const update = (field: keyof FormState, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
     setError(null);
@@ -162,6 +174,28 @@ export function LegacyEntryForm() {
       setError('Mobile number is required.');
       return null;
     }
+    if (!form.application_date.trim()) {
+      setError('Application date is required for a previous application.');
+      return null;
+    }
+    if (!form.package_type.trim()) {
+      setError('Package is required to create the application ID.');
+      return null;
+    }
+    if (!form.business_code.trim()) {
+      setError('Project is required to create the application ID.');
+      return null;
+    }
+    if (!form.customer_id_number.trim()) {
+      if (!form.date_of_birth.trim()) {
+        setError('Date of birth is required to create the customer ID.');
+        return null;
+      }
+      if (!/[A-Za-z0-9]/.test(form.ref_id)) {
+        setError('Reference ID is required to create the customer ID.');
+        return null;
+      }
+    }
     if (totalPrice === null || totalPrice <= 0) {
       setError('Total price must be greater than zero.');
       return null;
@@ -172,6 +206,7 @@ export function LegacyEntryForm() {
       mobile,
       email: text(form.email),
       customer_id_number: text(form.customer_id_number),
+      ref_id: text(form.ref_id),
       business_code: text(form.business_code),
       division_name: text(form.division_name),
       package_type: text(form.package_type),
@@ -373,26 +408,46 @@ export function LegacyEntryForm() {
 
       <Section
         title="Customer & Application"
-        subtitle="Required fields are customer name, mobile and total price. Existing customers are matched by mobile."
+        subtitle="Required: customer name, mobile, total price, project, package and previous application date. Leave Customer ID blank to generate it from mobile + date of birth + Reference ID."
       >
         <Input label="Full name" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
         <Input label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
         <Input label="Email" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} />
-        <Input label="Customer ID" value={form.customer_id_number} onChange={(e) => update('customer_id_number', e.target.value)} placeholder="SCH-0872-1508-0001" />
+        <Input
+          label="Customer ID (existing, optional)"
+          value={form.customer_id_number}
+          onChange={(e) => update('customer_id_number', e.target.value)}
+          placeholder="SG-0872-1508-0001"
+          helperText="Leave blank to auto-generate a new SG customer ID."
+        />
+        <Input
+          label="Reference ID (previous)"
+          required={!form.customer_id_number.trim()}
+          maxLength={37}
+          value={form.ref_id}
+          onChange={(e) => update('ref_id', e.target.value)}
+          placeholder="0042"
+          helperText={
+            form.customer_id_number.trim()
+              ? 'Ignored because an existing Customer ID was entered.'
+              : `If the customer has no ID yet: ${customerIdPreview}`
+          }
+        />
         {businessOptions.length > 0 ? (
           <Select
             label="Project / business"
+            required
             options={businessOptions}
             value={form.business_code}
             onChange={(e) => update('business_code', e.target.value)}
           />
         ) : (
-          <Input label="Business code" value={form.business_code} onChange={(e) => update('business_code', e.target.value)} placeholder="SCH" />
+          <Input label="Business code" required value={form.business_code} onChange={(e) => update('business_code', e.target.value)} placeholder="SCH" />
         )}
         <Input label="Division name" value={form.division_name} onChange={(e) => update('division_name', e.target.value)} />
-        <Input label="Package" value={form.package_type} onChange={(e) => update('package_type', e.target.value)} />
+        <Input label="Package" required value={form.package_type} onChange={(e) => update('package_type', e.target.value)} />
         <Input label="Lead source" value={form.lead_source} onChange={(e) => update('lead_source', e.target.value)} />
-        <Input label="Application date" type="date" value={form.application_date} onChange={(e) => update('application_date', e.target.value)} />
+        <Input label="Application date" required type="date" value={form.application_date} onChange={(e) => update('application_date', e.target.value)} helperText="Used in the application ID (previous date, not today)." />
         <Select
           label="Application status"
           options={[
@@ -475,7 +530,7 @@ export function LegacyEntryForm() {
         <Input label="NID number" value={form.nid_number} onChange={(e) => update('nid_number', e.target.value)} />
         <Input label="Passport number" value={form.passport_number} onChange={(e) => update('passport_number', e.target.value)} />
         <Input label="TIN number" value={form.tin_number} onChange={(e) => update('tin_number', e.target.value)} />
-        <Input label="Date of birth" type="date" value={form.date_of_birth} onChange={(e) => update('date_of_birth', e.target.value)} />
+        <Input label="Date of birth" required={!form.customer_id_number.trim()} type="date" value={form.date_of_birth} onChange={(e) => update('date_of_birth', e.target.value)} />
         <Input label="Nationality" value={form.nationality} onChange={(e) => update('nationality', e.target.value)} />
         <Input label="Religion" value={form.religion} onChange={(e) => update('religion', e.target.value)} />
         <Input label="Father name" value={form.father_name} onChange={(e) => update('father_name', e.target.value)} />

@@ -21,6 +21,7 @@ class LegacyManualEntryRequest(BaseModel):
     mobile: str = Field(min_length=6, max_length=20)
     email: Optional[str] = None
     customer_id_number: Optional[str] = None
+    ref_id: Optional[str] = Field(default=None, max_length=37)
     business_code: Optional[str] = None
     division_name: Optional[str] = None
     package_type: Optional[str] = None

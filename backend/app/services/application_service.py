@@ -660,15 +660,12 @@ class ApplicationService:
         for app in items:
             status_val = app.application_status.value if hasattr(app.application_status, "value") else str(app.application_status)
             if status_val == "approved" and app.customer and not app.customer.customer_id_number:
-                business_code = app.business.code if app.business else None
                 mobile = (
                     (app.applicant_info.mobile_number if app.applicant_info else None)
                     or app.customer.mobile
                 )
                 dob = app.applicant_info.date_of_birth if app.applicant_info else None
-                cust_id = next_customer_id_number(
-                    self.db, business_code, mobile, dob
-                )
+                cust_id = next_customer_id_number(self.db, mobile, dob)
                 app.customer.customer_id_number = cust_id
                 if app.customer.customer_profile:
                     app.customer.customer_profile.customer_id_number = cust_id
@@ -1645,15 +1642,12 @@ class ApplicationService:
         if new_status_enum == ApplicationStatus.APPROVED:
             customer = self.db.query(User).filter(User.id == app.customer_id).first()
             if customer and not customer.customer_id_number:
-                business_code = app.business.code if app.business else None
                 mobile = (
                     (app.applicant_info.mobile_number if app.applicant_info else None)
                     or customer.mobile
                 )
                 dob = app.applicant_info.date_of_birth if app.applicant_info else None
-                cust_id = next_customer_id_number(
-                    self.db, business_code, mobile, dob
-                )
+                cust_id = next_customer_id_number(self.db, mobile, dob)
 
                 customer.customer_id_number = cust_id
                 if customer.customer_profile:

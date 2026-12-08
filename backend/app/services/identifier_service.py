@@ -4,9 +4,13 @@ Application ID: ``PROJECT-MMYY-PKG-00001``
     e.g. ``SCH-0826-S-00001`` = Sun Care, August 2026, Silver, first Silver
     application for that project/month.
 
-Customer ID: ``PROJECT-LAST4PHONE-DDMM-0001``
-    e.g. ``SCH-0872-1508-0001`` = Sun Care, mobile ending 0872, born on the
-    15th of August.
+Customer ID: ``SG-LAST4PHONE-DDMM-0001``
+    e.g. ``SG-0872-1508-0001`` = mobile ending 0872, born on the 15th of
+    August. The prefix is always ``SG`` because one customer may hold several
+    projects.
+
+Previous-application customer ID: ``SG-LAST4PHONE-DDMM-REF``
+    e.g. ``SG-0872-1508-0042`` where ``0042`` is the CR-entered reference ID.
 
 Both serials are computed per prefix and then checked for uniqueness, so the
 same prefix always produces the next free number.
@@ -24,6 +28,7 @@ from app.models.user import User
 
 UNKNOWN_PACKAGE_CODE = "X"
 DEFAULT_PROJECT_CODE = "SG"
+CUSTOMER_ID_PREFIX = "SG"
 
 PACKAGE_CODES: dict[str, str] = {
     "bronze": "B",
@@ -122,32 +127,31 @@ def next_application_number(
     return candidate
 
 
+def _customer_id_prefix(mobile: Any, date_of_birth: date | datetime | None) -> str:
+    """Customer IDs are person-level, so they never carry a project code."""
+    return (
+        f"{CUSTOMER_ID_PREFIX}-"
+        f"{_digits(mobile)[-4:] or '0000'}-"
+        f"{_birth_day_month(date_of_birth)}-"
+    )
+
+
 def build_customer_id_number(
-    business_code: str | None,
     mobile: Any,
     date_of_birth: date | datetime | None,
     serial: int,
 ) -> str:
-    prefix = (
-        f"{_project_code(business_code)}-"
-        f"{_digits(mobile)[-4:] or '0000'}-"
-        f"{_birth_day_month(date_of_birth)}-"
-    )
+    prefix = _customer_id_prefix(mobile, date_of_birth)
     return f"{prefix}{max(serial, 0):04d}"
 
 
 def next_customer_id_number(
     db: Session,
-    business_code: str | None,
     mobile: Any,
     date_of_birth: date | datetime | None = None,
 ) -> str:
-    """Return the next free customer ID for the project/phone/birthday prefix."""
-    prefix = (
-        f"{_project_code(business_code)}-"
-        f"{_digits(mobile)[-4:] or '0000'}-"
-        f"{_birth_day_month(date_of_birth)}-"
-    )
+    """Return the next free auto customer ID for the phone/birthday prefix."""
+    prefix = _customer_id_prefix(mobile, date_of_birth)
     existing = (
         db.query(User.customer_id_number)
         .filter(User.customer_id_number.like(f"{prefix}%"))
@@ -156,7 +160,7 @@ def next_customer_id_number(
     max_seq = 0
     for (number,) in existing:
         try:
-            seq = int(str(number).rsplit("-", 1)[-1])
+            seq = int(str(number).removeprefix(prefix))
         except (TypeError, ValueError):
             continue
         if seq > max_seq:
@@ -168,3 +172,26 @@ def next_customer_id_number(
         seq += 1
         candidate = f"{prefix}{seq:04d}"
     return candidate
+
+
+def clean_customer_ref(ref_id: Any) -> str:
+    """Normalise the reference used as the last segment of a previous customer ID."""
+    return "".join(
+        ch for ch in str(ref_id or "").strip().upper()
+        if ch.isascii() and (ch.isalnum() or ch in "-_")
+    )
+
+
+def build_legacy_customer_id_number(
+    mobile: Any,
+    date_of_birth: date | datetime | None,
+    ref_id: Any,
+) -> str:
+    """Build a previous-application customer ID: ``SG-PHONE4-DDMM-REF``."""
+    ref = clean_customer_ref(ref_id)
+    if not any(ch.isalnum() for ch in ref):
+        raise ValueError("A reference ID is required for a previous customer ID.")
+    prefix = _customer_id_prefix(mobile, date_of_birth)
+    if len(prefix) + len(ref) > 50:
+        raise ValueError("Reference ID must be 37 characters or fewer.")
+    return f"{prefix}{ref}"

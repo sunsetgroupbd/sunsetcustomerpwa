@@ -8,7 +8,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.legacy_entry import create_manual_legacy_entry
-from app.core.exceptions import ForbiddenException, ManualEntryWarningsException
+from app.core.exceptions import ForbiddenException, ManualEntryWarningsException, ValidationError
 from app.db.base import Base
 from app.models.application import Application, ApplicationStatus, ApplicationStatusHistory, CRAssignment, Nominee
 from app.models.audit import AuditLog
@@ -30,11 +30,13 @@ def manual_payload(**overrides) -> LegacyManualEntryRequest:
         mobile="01755556666",
         email="manual@example.com",
         customer_id_number="SG-CUST-2020-0099",
+        ref_id="0001",
         business_code="SCH",
         package_type="Silver",
         number_of_ownership=1,
         total_price=Decimal("350000"),
         application_date="2025-10-01",
+        date_of_birth="1990-08-15",
         application_status="active",
         phase2_status="complete",
         lead_source="Field visit",
@@ -161,7 +163,67 @@ class LegacyManualEntryTest(unittest.TestCase):
             self.cr,
         )
         self.assertEqual(app.application_number, "SCH-1025-S-00001")
-        self.assertEqual(app.customer.customer_id_number, "SCH-6666-1508-0001")
+        self.assertEqual(app.customer.customer_id_number, "SG-6666-1508-0001")
+
+    def test_previous_customer_id_uses_the_ref_id_as_last_segment(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload(
+                customer_id_number=None,
+                ref_id="REF-77",
+                date_of_birth="1990-08-15",
+            ).model_dump(),
+            self.cr,
+        )
+        self.assertEqual(app.customer.customer_id_number, "SG-6666-1508-REF-77")
+
+    def test_previous_entry_requires_ref_id_and_application_date(self):
+        service = LegacyImportService(self.db)
+        with self.assertRaises(ValidationError):
+            service.create_manual_entry(
+                manual_payload(
+                    customer_id_number=None,
+                    ref_id=None,
+                    date_of_birth="1990-08-15",
+                ).model_dump(),
+                self.cr,
+            )
+        with self.assertRaises(ValidationError):
+            service.create_manual_entry(
+                manual_payload(
+                    customer_id_number=None,
+                    ref_id="0001",
+                    application_date=None,
+                ).model_dump(),
+                self.cr,
+            )
+        self.assertEqual(self.db.query(Application).count(), 0)
+
+    def test_existing_customer_keeps_id_when_entering_another_project(self):
+        service = LegacyImportService(self.db)
+        original = service.create_manual_entry(manual_payload().model_dump(), self.cr)
+        self.db.add(Business(name="The Deck", code="DECK"))
+        self.db.commit()
+
+        followup = service.create_manual_entry(
+            manual_payload(customer_id_number=None, ref_id="NEW-0042", business_code="DECK").model_dump(),
+            self.cr,
+        )
+
+        self.assertEqual(followup.customer_id, original.customer_id)
+        self.assertEqual(followup.customer_id_number, "SG-CUST-2020-0099")
+        self.assertEqual(followup.application_number, "DECK-1025-S-00001")
+
+    def test_previous_customer_id_collision_does_not_generate_a_serial(self):
+        service = LegacyImportService(self.db)
+        service.create_manual_entry(manual_payload(customer_id_number=None).model_dump(), self.cr)
+
+        with self.assertRaises(ValidationError):
+            service.create_manual_entry(
+                manual_payload(customer_id_number=None, mobile="01999996666", confirm_warnings=True).model_dump(),
+                self.cr,
+            )
+
+        self.assertEqual(self.db.query(Application).count(), 1)
 
     def test_cr_assigned_only_list_shows_only_their_entries(self):
         other_cr = User(full_name="Other CR", role=UserRole.cr, mobile="1003")

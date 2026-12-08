@@ -624,6 +624,7 @@ export interface LegacyEntryPayload {
   mobile: string;
   email?: string | null;
   customer_id_number?: string | null;
+  ref_id?: string | null;
   business_code?: string | null;
   division_name?: string | null;
   package_type?: string | null;
