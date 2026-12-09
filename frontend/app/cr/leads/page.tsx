@@ -130,7 +130,7 @@ export default function CrLeadsPage() {
   };
 
   const renderLeadActions = (lead: IncomingLeadItem) => (
-    <div className="flex shrink-0 items-center justify-end gap-1.5">
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
       {lead.activation_status === 'pending' ? (
         <Button
           type="button"
@@ -149,16 +149,20 @@ export default function CrLeadsPage() {
             </Button>
           </Link>
           {lead.customer_user_id && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => handleOpenAddProject(lead)}
-              className="border-[#008751]/40 text-[#006B3E] hover:bg-emerald-50 whitespace-nowrap hidden lg:inline-flex"
-            >
-              <Icons.Plus className="w-3.5 h-3.5 mr-1" />
-              Add project
-            </Button>
+            // Wrapper owns the visibility: Button's base `inline-flex` would override `hidden`.
+            // On mobile, "Add another project" lives in the Actions menu instead.
+            <span className="hidden lg:inline-flex">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => handleOpenAddProject(lead)}
+                className="border-[#008751]/40 text-[#006B3E] hover:bg-emerald-50 whitespace-nowrap"
+              >
+                <Icons.Plus className="w-3.5 h-3.5 mr-1" />
+                Add project
+              </Button>
+            </span>
           )}
         </>
       ) : (
