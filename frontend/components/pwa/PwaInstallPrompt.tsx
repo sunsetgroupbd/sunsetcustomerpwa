@@ -8,11 +8,22 @@ export const PwaInstallPrompt: React.FC = () => {
   const [isDismissed, setIsDismissed] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [showGuideModal, setShowGuideModal] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+
+    // The install banner is phone-only. Desktop browsers already expose their
+    // own install option, so do not show a floating prompt on PC. Touch devices
+    // (including phones in landscape) still qualify.
+    const mobileQuery = window.matchMedia(
+      '(max-width: 767px), (hover: none) and (pointer: coarse)'
+    );
+    const syncMobileViewport = () => setIsMobileViewport(mobileQuery.matches);
+    syncMobileViewport();
+    mobileQuery.addEventListener('change', syncMobileViewport);
 
     // 1. Register Service Worker so browser recognizes PWA installation
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
@@ -53,6 +64,7 @@ export const PwaInstallPrompt: React.FC = () => {
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      mobileQuery.removeEventListener('change', syncMobileViewport);
     };
   }, []);
 
@@ -78,9 +90,9 @@ export const PwaInstallPrompt: React.FC = () => {
     setIsDismissed(true);
   };
 
-  // Only render on client after mount.
+  // Only render on client after mount, and only on phone-sized screens.
   // Stays permanently visible until the user explicitly clicks the cross (X) or opens the standalone app.
-  if (!mounted || isStandalone || isDismissed) {
+  if (!mounted || !isMobileViewport || isStandalone || isDismissed) {
     return null;
   }
 
