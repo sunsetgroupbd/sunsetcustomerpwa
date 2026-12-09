@@ -583,8 +583,15 @@ export const api = {
         actual_payments?: Array<{ date: string | null; amount: number; category: string; status: string }>;
         created_at: string | null;
       }>>('/admin/payment-audit-logs'),
-    getPaymentAuditRecords: (offset = 0) =>
-      request<PaymentAuditRecord[]>(`/admin/payment-audit-records?offset=${offset}`),
+    getPaymentAuditRecords: ({ limit = 50, beforeId, search, status }: {
+      limit?: number; beforeId?: number; search?: string; status?: string;
+    } = {}, signal?: AbortSignal) => {
+      const query = new URLSearchParams({ limit: String(limit) });
+      if (beforeId != null) query.set('before_id', String(beforeId));
+      if (search?.trim()) query.set('search', search.trim());
+      if (status) query.set('status', status);
+      return request<PaymentAuditRecord[]>(`/admin/payment-audit-records?${query}`, { signal });
+    },
     reviewEditRequest: (requestId: number | string, action: 'approve' | 'reject', adminNotes?: string) =>
       request<{ status: string; application_id: number }>(`/admin/edit-requests/${requestId}/review`, {
         method: 'POST',

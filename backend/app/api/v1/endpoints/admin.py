@@ -3,12 +3,12 @@ Admin endpoints – dashboard analytics, user management, and audit log inspecti
 """
 
 import logging
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, status
 from fastapi.responses import Response
 from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
 from app.core.deps import get_db, require_roles
@@ -858,18 +858,53 @@ async def list_payment_audit_logs(
     summary="List every recorded payment with planned / paid / carried / due amounts",
 )
 async def list_payment_audit_records(
-    limit: int = Query(200, ge=1, le=1000),
+    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     db: Session = Depends(get_db),
     offset: int = 0,
+    search: Annotated[str | None, Query(max_length=100)] = None,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+    before_id: Annotated[int | None, Query(gt=0)] = None,
 ):
     """Return one audit row per recorded payment, including the agreed planned
     amount, the amount actually paid, the shortfall carried in from earlier
-    installments, and the outstanding balance after the payment."""
-    from app.models.payment_transaction import PaymentTransaction
+    installments, and the outstanding balance after the payment.
 
+    ``search`` matches application number, customer name / mobile / customer ID
+    and transaction reference; ``status`` filters by verification status.
+    ``before_id`` loads older records without shifting when new payments arrive.
+    """
+    from app.models.payment_transaction import PaymentTransaction, PaymentTransactionStatus
+
+    query = db.query(PaymentTransaction)
+    if before_id is not None:
+        query = query.filter(PaymentTransaction.id < before_id)
+    if status_filter:
+        try:
+            query = query.filter(
+                PaymentTransaction.verification_status == PaymentTransactionStatus(status_filter)
+            )
+        except ValueError:
+            raise HTTPException(status_code=422, detail=f"Unknown payment status '{status_filter}'.")
+    term = (search or "").strip()
+    if term:
+        query = (
+            query.join(Application, Application.id == PaymentTransaction.application_id)
+            .join(User, User.id == Application.customer_id)
+            .outerjoin(ApplicantInfo, ApplicantInfo.application_id == Application.id)
+            .filter(
+                or_(
+                    Application.application_number.icontains(term, autoescape=True),
+                    ApplicantInfo.full_name_en.icontains(term, autoescape=True),
+                    ApplicantInfo.mobile_number.icontains(term, autoescape=True),
+                    User.full_name.icontains(term, autoescape=True),
+                    User.mobile.icontains(term, autoescape=True),
+                    User.customer_id_number.icontains(term, autoescape=True),
+                    PaymentTransaction.transaction_reference.icontains(term, autoescape=True),
+                )
+            )
+        )
     txs = (
-        db.query(PaymentTransaction)
-        .order_by(PaymentTransaction.id.desc())
+        query.order_by(PaymentTransaction.id.desc())
         .offset(max(0, offset))
         .limit(limit)
         .all()
@@ -877,7 +912,15 @@ async def list_payment_audit_records(
 
     app_ids = {tx.application_id for tx in txs}
     apps = (
-        {a.id: a for a in db.query(Application).filter(Application.id.in_(app_ids)).all()}
+        {
+            app.id: app
+            for app in db.query(Application).options(
+                joinedload(Application.customer),
+                joinedload(Application.applicant_info),
+                joinedload(Application.business),
+                joinedload(Application.payment_detail),
+            ).filter(Application.id.in_(app_ids)).all()
+        }
         if app_ids
         else {}
     )
@@ -973,6 +1016,20 @@ async def list_payment_audit_records(
             "recorded_by_name": recorded_by.full_name if recorded_by else None,
             "verified_by_name": verified_by.full_name if verified_by else None,
             "created_at": tx.created_at.isoformat() if tx.created_at else None,
+            # Customer and payment details for the audit view.
+            "customer_name": app.customer_name if app else None,
+            "customer_phone": app.customer_phone if app else None,
+            "customer_id_number": app.customer_id_number if app else None,
+            "business_code": app.business_code if app else None,
+            "business_name": app.business_name if app else None,
+            "transaction_reference": tx.transaction_reference,
+            "bank_name": tx.bank_name,
+            "branch_name": tx.branch_name,
+            "company_bank_account": tx.company_bank_account,
+            "notes": tx.notes,
+            "rejection_reason": tx.rejection_reason,
+            "reviewed_at": tx.accounts_verified_at.isoformat() if tx.accounts_verified_at else None,
+            "receipt_count": len(tx.receipt_documents or []) or (1 if tx.receipt_document_id else 0),
         })
     return success_response(data=out)
 
@@ -1019,4 +1076,3 @@ async def import_legacy_applications(
         data=res,
         message=f"Import completed: {res['created']} created, {res['skipped']} skipped.",
     )
-

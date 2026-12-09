@@ -253,6 +253,11 @@ export interface PaymentAuditRecord {
   id: number;
   application_id: number;
   application_number: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_id_number: string | null;
+  business_code: string | null;
+  business_name: string | null;
   category: string;
   schedule_type: 'booking_money' | 'installment' | null;
   row_type?: ScheduleRowType | null;
@@ -268,6 +273,14 @@ export interface PaymentAuditRecord {
   recorded_by_name: string | null;
   verified_by_name: string | null;
   created_at: string | null;
+  reviewed_at: string | null;
+  transaction_reference: string | null;
+  bank_name: string | null;
+  branch_name: string | null;
+  company_bank_account: string | null;
+  notes: string | null;
+  rejection_reason: string | null;
+  receipt_count: number;
 }
 
 export interface ApplicationDocument {

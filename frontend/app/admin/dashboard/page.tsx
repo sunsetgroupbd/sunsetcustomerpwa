@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { Application, ApplicationEditRequest, PaymentAuditRecord, Business, DashboardStats, User } from '@/lib/types';
+import { Application, ApplicationEditRequest, Business, DashboardStats, User } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -19,6 +19,7 @@ import { openSmsWithCredentials } from '@/lib/sms';
 import { NotificationBell } from '@/components/layout/NotificationBell';
 import { SuperComboAllocationModal } from '@/components/admin/SuperComboAllocationModal';
 import { ShareInventoryTracker } from '@/components/admin/ShareInventoryTracker';
+import { PaymentAuditPanel } from '@/components/admin/PaymentAuditPanel';
 
 function AdminDashboardContent() {
   const router = useRouter();
@@ -52,8 +53,6 @@ function AdminDashboardContent() {
 
   // Edit Requests State
   const [editReqStatusFilter, setEditReqStatusFilter] = useState('');
-  const [paymentAuditLogs, setPaymentAuditLogs] = useState<PaymentAuditRecord[]>([]);
-  const [auditHasMore, setAuditHasMore] = useState(false);
   const [leadIntegrationConfig, setLeadIntegrationConfig] = useState<{ api_key: string } | null>(null);
   const [reviewingReq, setReviewingReq] = useState<ApplicationEditRequest | null>(null);
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
@@ -97,10 +96,6 @@ function AdminDashboardContent() {
       if (isLeadIntegrationsTab) {
         const config = await api.admin.getLeadIntegrationConfig();
         setLeadIntegrationConfig(config);
-      } else if (isPaymentAuditTab) {
-        const logs = await api.admin.getPaymentAuditRecords();
-        setPaymentAuditLogs(logs);
-        setAuditHasMore(logs.length === 200);
       } else if (isEditRequestsTab) {
         const reqs = await api.admin.listEditRequests(editReqStatusFilter || undefined).catch(() => []);
         setEditRequests(Array.isArray(reqs) ? reqs : (reqs as any)?.data || []);
@@ -165,7 +160,7 @@ function AdminDashboardContent() {
       router.replace('/admin/dashboard');
       return;
     }
-    if (user) {
+    if (user && !isPaymentAuditTab) {
       loadData();
     }
   }, [user, authLoading, isLeadIntegrationsRequested, isApplicationsTab, isArchivedTab, isEditRequestsTab, isLeadIntegrationsTab, isPaymentAuditTab, editReqStatusFilter, statusFilter, businessFilter, router]);
@@ -689,38 +684,7 @@ function AdminDashboardContent() {
 
         {/* ---------------- PAYMENT AUDIT LOGS TAB VIEW ---------------- */}
         {isPaymentAuditTab ? (
-          <Card
-            title="Payment Audit"
-            subtitle="One entry per payment. Only verified payments reduce the balance."
-          >
-            {isLoading ? 'Loading payments…' : !paymentAuditLogs.length ? 'No payments recorded.' : (
-              <div className="overflow-x-auto"><table className="w-full text-left text-xs">
-                <thead><tr>{['Application / payment', 'Installment', 'Planned', 'Earlier unpaid¹', 'Received', 'Due after clearance¹', 'Payment date', 'Status', 'Recorded / reviewed by'].map(col => <th className="p-2" key={col}>{col}</th>)}</tr></thead>
-                <tbody>{paymentAuditLogs.map(tx => {
-                  const money = (n: number | null) => n == null ? '—' : `৳ ${Number(n).toLocaleString('en-IN')}`;
-                  return <tr key={tx.id} className="border-t">
-                    <td className="p-2"><Link href={`/cr/applications/${tx.application_id}`}>{tx.application_number}</Link> · #{tx.id}</td>
-                    <td>
-                      {tx.category.replaceAll('_', ' ')}{' '}
-                      {tx.is_rest_due || tx.row_type === 'rest_due'
-                        ? '· Rest Due'
-                        : tx.installment_number != null
-                        ? `#${tx.installment_number}`
-                        : ''}
-                    </td>
-                    <td>{money(tx.scheduled_amount)}</td><td>{money(tx.carried_due)}</td><td>{money(tx.paid_amount)}</td><td>{money(tx.outstanding_after)}</td>
-                    <td>{tx.payment_date}</td><td>{tx.status.replaceAll('_', ' ')}</td><td>{tx.recorded_by_name || '—'} / {tx.verified_by_name || '—'}</td>
-                  </tr>;
-                })}</tbody></table><p className="p-2 text-xs">¹ Balance through the selected installment. A dash means no snapshot is available.</p>
-                {auditHasMore && <Button variant="outline" size="sm" onClick={async () => {
-                  try {
-                    const more = await api.admin.getPaymentAuditRecords(paymentAuditLogs.length);
-                    setPaymentAuditLogs(prev => [...prev, ...more.filter(item => !prev.some(old => old.id === item.id))]);
-                    setAuditHasMore(more.length === 200);
-                  } catch { setStatusMsg({type: 'error', text: 'Could not load older payments.'}); }
-                }}>Load older payments</Button>}</div>
-            )}
-          </Card>
+          !authLoading && (user?.role === 'admin' || user?.role === 'subadmin') && <PaymentAuditPanel />
         ) : isLeadIntegrationsTab ? (
           !leadIntegrationConfig ? (
             <Card>
