@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Icons } from '@/components/ui/Icons';
 import { LegacyEntryForm } from './LegacyEntryForm';
-import { LegacyEntryDrafts } from './LegacyEntryDrafts';
 
 interface Props {
   audience: 'admin' | 'cr';
@@ -162,10 +161,6 @@ export function LegacyEntryScreen({ audience }: Props) {
           </div>
         </Card>
       )}
-
-      <LegacyEntryDrafts
-        basePath={audience === 'admin' ? '/admin/legacy-entry' : '/cr/legacy-entry'}
-      />
 
       <Suspense
         fallback={

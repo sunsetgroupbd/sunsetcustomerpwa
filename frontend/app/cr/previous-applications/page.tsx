@@ -13,7 +13,6 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
-import { LegacyEntryDrafts } from '@/components/legacy-entry/LegacyEntryDrafts';
 
 function formatDate(value?: string | null) {
   if (!value) return '-';
@@ -109,8 +108,6 @@ export default function CrPreviousApplicationsPage() {
         </Card>
 
         {error && <Alert type="error">{error}</Alert>}
-
-        <LegacyEntryDrafts basePath="/cr/legacy-entry" />
 
         <Card
           title="My Previous Entries"

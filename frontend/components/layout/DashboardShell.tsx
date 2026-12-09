@@ -37,7 +37,10 @@ function NavTabs() {
       ? [{ label: 'Archived', href: '/admin/dashboard?tab=archived', icon: Icons.Archive }]
       : []),
     ...(isFullAdmin
-      ? [{ label: 'Legacy Entry', href: '/admin/legacy-entry', icon: Icons.FileSpreadsheet }]
+      ? [
+          { label: 'Legacy Entry', href: '/admin/legacy-entry', icon: Icons.FileSpreadsheet },
+          { label: 'Legacy Drafts', href: '/admin/legacy-entry/drafts', icon: Icons.Edit },
+        ]
       : []),
     { label: 'Edit Requests', href: '/admin/dashboard?tab=edit-requests', icon: Icons.Shield },
     { label: 'Users & Permissions', href: '/admin/users', icon: Icons.Users },
@@ -50,6 +53,7 @@ function NavTabs() {
   const crNav = [
     { label: 'Onboarded Leads', href: '/cr/dashboard', icon: Icons.Users },
     { label: 'Previous Entries', href: '/cr/previous-applications', icon: Icons.FileText },
+    { label: 'Saved Drafts', href: '/cr/legacy-entry/drafts', icon: Icons.Edit },
   ];
 
   const accountsNav = [
