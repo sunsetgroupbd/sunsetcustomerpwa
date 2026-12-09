@@ -21,6 +21,68 @@ import { ApplicationReceiptModal } from '@/components/application-form/Applicati
 import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
 import { Phase2Panel } from '@/components/application-form/Phase2Panel';
 
+// ---- Display helpers (the API sends money as text, e.g. "350000.00") ----
+const toNumber = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
+const formatMoney = (value: unknown): string | null => {
+  const amount = toNumber(value);
+  return amount === null ? null : `৳ ${amount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+};
+
+const formatDate = (value?: string | null): string | null => {
+  if (!value) return null;
+  // Plain dates (YYYY-MM-DD) are read as local dates so they never shift a day.
+  const parsed = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const humanize = (value?: string | null): string | null =>
+  value ? value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : null;
+
+const isEmpty = (value: React.ReactNode) =>
+  value === null || value === undefined || value === false || (typeof value === 'string' && !value.trim());
+
+/** Label + value. Optional items are hidden when empty instead of showing a dash. */
+function InfoItem({
+  label,
+  value,
+  optional = false,
+  wide = false,
+  emphasis = false,
+}: {
+  label: string;
+  value: React.ReactNode;
+  optional?: boolean;
+  wide?: boolean;
+  emphasis?: boolean;
+}) {
+  if (optional && isEmpty(value)) return null;
+  return (
+    <div className={wide ? 'sm:col-span-2 lg:col-span-3' : undefined}>
+      <span className="block text-[11px] text-slate-500">{label}</span>
+      <span className={`block mt-0.5 ${emphasis ? 'font-bold text-slate-900 text-sm' : 'font-medium text-slate-800'}`}>
+        {isEmpty(value) ? <span className="text-slate-400">—</span> : value}
+      </span>
+    </div>
+  );
+}
+
+/** One label/value line in the payment terms list. */
+function TermRow({ label, value, strong = false }: { label: string; value: React.ReactNode; strong?: boolean }) {
+  if (isEmpty(value)) return null;
+  return (
+    <div className={`flex justify-between gap-3 py-1.5 border-b ${strong ? 'border-slate-200' : 'border-slate-100'}`}>
+      <span className={strong ? 'font-bold text-slate-900' : 'text-slate-500'}>{label}</span>
+      <span className={`text-right ${strong ? 'font-bold text-base text-[#006B3E]' : 'font-semibold text-slate-900'}`}>{value}</span>
+    </div>
+  );
+}
+
 interface PreviewDocState {
   id: string | number;
   title: string;
@@ -344,14 +406,8 @@ export default function CrApplicationDetailPage({
   return (
     <DashboardShell
       title={`Inspect Application: ${application.reference_number || application.application_number || `APP-${application.id}`}`}
-      subtitle={`${application.business?.name || 'Sunset Division'} • Submitted: ${
-        application.submission_date || application.application_date
-          ? new Date(application.submission_date || application.application_date || '').toLocaleDateString('en-GB', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric',
-            })
-          : 'Draft'
+      subtitle={`${application.business_name || application.business?.name || 'Sunset Group'} • Application date: ${
+        formatDate(application.application_date || application.submitted_at || application.submission_date) || 'Not submitted'
       }`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -465,6 +521,43 @@ export default function CrApplicationDetailPage({
           </Alert>
         )}
 
+        {/* At-a-glance summary */}
+        {(() => {
+          const own = application.ownership_detail;
+          const units = toNumber(own?.number_of_ownership);
+          const packageLabel = own?.package_type || own?.package;
+          const officer =
+            application.dealing_officer_name ||
+            (application.sales_agent_name
+              ? `${application.sales_agent_name}${application.sales_agent_employee_id ? ` (${application.sales_agent_employee_id})` : ''}`
+              : null);
+          const tiles: Array<{ label: string; value: string | null }> = [
+            {
+              label: 'Project',
+              value: application.business_name
+                ? `${application.business_name}${application.business_code ? ` · ${application.business_code}` : ''}`
+                : application.business_code || null,
+            },
+            { label: 'Package', value: packageLabel ? `${packageLabel}${units ? ` × ${units}` : ''}` : null },
+            { label: 'Total price', value: formatMoney(own?.total_price) },
+            { label: 'Application date', value: formatDate(application.application_date || application.submitted_at) },
+            { label: 'Dealing officer', value: officer },
+            { label: 'Lead source', value: application.lead_source || null },
+          ];
+          return (
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
+              {tiles.map((tile) => (
+                <div key={tile.label} className="bg-white px-3.5 py-2.5 min-w-0">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">{tile.label}</span>
+                  <span className="block truncate text-sm font-semibold text-slate-900" title={tile.value || undefined}>
+                    {tile.value || <span className="text-slate-300">—</span>}
+                  </span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+
         {/* Status & Review Header */}
         <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
           <div>
@@ -555,93 +648,91 @@ export default function CrApplicationDetailPage({
           <div className="lg:col-span-2 space-y-6">
             {/* 1. Applicant Full Particulars */}
             <Card
-              title="Applicant Personal Particulars"
-              subtitle="Comprehensive profile details verified against identity documents."
+              title="Applicant Details"
+              subtitle="Identity, contact and address as recorded on the application."
             >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-500 block">Division / Form Type</span>
-                  <span className="font-bold text-slate-900 text-sm">
-                    {application.division_display ||
-                      (application.division_name === 'Others'
-                        ? application.division_name_custom || 'Others'
-                        : application.division_name) ||
-                      '-'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Full Name (English)</span>
-                  <span className="font-bold text-slate-900 text-sm">{application.applicant_info?.full_name_en || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Full Name (Bangla)</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.full_name_bn || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Father&apos;s Name</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.father_name || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Mother&apos;s Name</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.mother_name || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Spouse Name</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.spouse_name || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Mobile Number</span>
-                  <span className="font-bold text-[#008751]">{application.applicant_info?.mobile_number || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Emergency / Phone</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.phone_number || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Personal Email</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.personal_email || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Date of Birth</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.date_of_birth || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Nationality</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.nationality || 'Bangladeshi'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Religion</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.religion || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">NID / Passport Number</span>
-                  <span className="font-bold text-slate-900">{application.applicant_info?.nid_or_passport || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">TIN Number</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.tin_number || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Company Name</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.company_name || '-'}</span>
-                </div>
-                <div>
-                  <span className="text-slate-500 block">Designation / Profession</span>
-                  <span className="font-semibold text-slate-900">{application.applicant_info?.designation || '-'}</span>
-                </div>
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <span className="text-slate-500 block">Present Address</span>
-                  <span className="font-medium text-slate-800 bg-slate-50 p-2 rounded block mt-0.5 border border-slate-100">
-                    {application.applicant_info?.present_address || '-'}
-                  </span>
-                </div>
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <span className="text-slate-500 block">Permanent Address</span>
-                  <span className="font-medium text-slate-800 bg-slate-50 p-2 rounded block mt-0.5 border border-slate-100">
-                    {application.applicant_info?.permanent_address || '-'}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const info = application.applicant_info;
+                const division =
+                  application.division_display ||
+                  (application.division_name === 'Others'
+                    ? application.division_name_custom || 'Others'
+                    : application.division_name);
+                const groups: Array<{ title: string; items: React.ReactNode }> = [
+                  {
+                    title: 'Identity',
+                    items: (
+                      <>
+                        <InfoItem label="Full name (English)" value={info?.full_name_en} emphasis />
+                        <InfoItem label="Full name (Bangla)" value={info?.full_name_bn} emphasis />
+                        <InfoItem label="Division / form type" value={division} />
+                        <InfoItem label="Father's name" value={info?.father_name} />
+                        <InfoItem label="Mother's name" value={info?.mother_name} />
+                        <InfoItem label="Spouse name" value={info?.spouse_name} optional />
+                        <InfoItem label="Date of birth" value={formatDate(info?.date_of_birth)} />
+                        <InfoItem label="NID / Passport no." value={info?.nid_or_passport || info?.nid_number || info?.passport_number} emphasis />
+                        <InfoItem label="Nationality" value={info?.nationality} />
+                        <InfoItem label="Religion" value={info?.religion} />
+                        <InfoItem label="TIN no." value={info?.tin_number} optional />
+                      </>
+                    ),
+                  },
+                  {
+                    title: 'Contact',
+                    items: (
+                      <>
+                        <InfoItem
+                          label="Mobile"
+                          value={info?.mobile_number ? <span className="font-bold text-[#008751]">{info.mobile_number}</span> : null}
+                        />
+                        <InfoItem
+                          label="Cell no."
+                          value={info?.cell_number && info.cell_number !== info?.mobile_number ? info.cell_number : null}
+                          optional
+                        />
+                        <InfoItem label="Emergency / phone" value={info?.phone_number} optional />
+                        <InfoItem label="Email" value={info?.personal_email} optional />
+                      </>
+                    ),
+                  },
+                  {
+                    title: 'Work',
+                    items: (
+                      <>
+                        <InfoItem label="Profession" value={info?.profession} optional />
+                        <InfoItem label="Occupation" value={info?.occupation} optional />
+                        <InfoItem label="Designation" value={info?.designation} optional />
+                        <InfoItem label="Company" value={info?.company_name} optional />
+                        <InfoItem label="Office address" value={info?.office_address} optional wide />
+                      </>
+                    ),
+                  },
+                  {
+                    title: 'Address',
+                    items: (
+                      <>
+                        <InfoItem label="Present address" value={info?.present_address} wide />
+                        <InfoItem label="Permanent address" value={info?.permanent_address} wide />
+                      </>
+                    ),
+                  },
+                ];
+                const hasWork = Boolean(
+                  info?.profession || info?.occupation || info?.designation || info?.company_name || info?.office_address
+                );
+                return (
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {groups
+                      .filter((group) => group.title !== 'Work' || hasWork)
+                      .map((group) => (
+                        <section key={group.title} className="py-3 first:pt-0 last:pb-0">
+                          <h4 className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{group.title}</h4>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3">{group.items}</div>
+                        </section>
+                      ))}
+                  </div>
+                );
+              })()}
             </Card>
 
             {/* Phase 2 — Deed of Agreement Details */}
@@ -979,55 +1070,58 @@ export default function CrApplicationDetailPage({
               }
             >
               <div className="space-y-3 text-xs">
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-500">Package Type</span>
-                  <span className="font-semibold text-slate-900">
-                    {application.ownership_detail?.package_type || application.ownership_detail?.package || '-'}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-500">Ownership Shares</span>
-                  <span className="font-semibold text-slate-900">{application.ownership_detail?.number_of_ownership || '-'}</span>
-                </div>
-                <div className="flex justify-between py-2 border-b border-slate-200">
-                  <span className="font-bold text-slate-900">Total Agreed Price</span>
-                  <span className="font-bold text-base text-[#006B3E]">
-                    ৳ {application.ownership_detail?.total_price ? application.ownership_detail.total_price.toLocaleString('en-IN') : '0'}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-500">Booking / Down Payment</span>
-                  <span className="font-semibold text-slate-900">
-                    ৳ {application.payment_detail?.booking_money ? application.payment_detail.booking_money.toLocaleString('en-IN') : '0'}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-500">Payment Mode</span>
-                  <span className="font-semibold text-slate-900 uppercase">
-                    {application.payment_detail?.payment_type || application.payment_detail?.payment_mode || 'Cash'}
-                  </span>
-                </div>
-                {application.payment_detail?.cheque_number && (
-                  <div className="flex justify-between py-1 border-b border-slate-100">
-                    <span className="text-slate-500">Cheque / PO / DD No</span>
-                    <span className="font-semibold text-slate-900">{application.payment_detail.cheque_number}</span>
-                  </div>
-                )}
-                {application.payment_detail?.bank_name && (
-                  <div className="flex justify-between py-1 border-b border-slate-100">
-                    <span className="text-slate-500">Issuing Bank</span>
-                    <span className="font-semibold text-slate-900">{application.payment_detail.bank_name}</span>
-                  </div>
-                )}
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-500">Installments Plan</span>
-                  <span className="font-semibold text-slate-900">
-                    {application.payment_detail?.number_of_installments || 0} x ৳{' '}
-                    {application.payment_detail?.installment_amount
-                      ? application.payment_detail.installment_amount.toLocaleString('en-IN')
-                      : '0'}
-                  </span>
-                </div>
+                {(() => {
+                  const own = application.ownership_detail;
+                  const pay = application.payment_detail as (typeof application.payment_detail & Record<string, unknown>) | undefined;
+                  const discount = toNumber(own?.discount_amount);
+                  const installments = toNumber(pay?.number_of_installments) || 0;
+                  const bookingCount = toNumber(pay?.booking_installment_count) || 0;
+                  const dues = toNumber(pay?.dues_amount);
+                  return (
+                    <div>
+                      <TermRow label="Package" value={own?.package_type || own?.package || null} />
+                      <TermRow label="Number of ownership" value={own?.number_of_ownership ? String(own.number_of_ownership) : null} />
+                      <TermRow label="Price per ownership" value={formatMoney(own?.price_per_ownership)} />
+                      <TermRow label="Discount" value={discount ? formatMoney(discount) : null} />
+                      <TermRow label="Total agreed price" value={formatMoney(own?.total_price) || '৳ 0'} strong />
+                      {own?.amount_in_words && (
+                        <p className="py-1.5 text-[11px] italic text-slate-500 border-b border-slate-100">{own.amount_in_words}</p>
+                      )}
+                      <TermRow label="Token money" value={toNumber(pay?.token_money) ? formatMoney(pay?.token_money) : null} />
+                      <TermRow label="Booking money" value={formatMoney(pay?.booking_money) || '৳ 0'} />
+                      <TermRow
+                        label="Booking date"
+                        value={formatDate((pay?.booking_date as string | undefined) || (pay?.booking_money_date as string | undefined))}
+                      />
+                      <TermRow
+                        label="Booking installments"
+                        value={bookingCount > 1 ? `${bookingCount} × ${formatMoney(pay?.booking_installment_amount) || '—'}` : null}
+                      />
+                      <TermRow
+                        label="Installment plan"
+                        value={
+                          installments > 0
+                            ? `${installments} × ${formatMoney(pay?.installment_amount) || '—'}${
+                                pay?.installment_type ? ` · ${humanize(String(pay.installment_type))}` : ''
+                              }`
+                            : 'One-time payment'
+                        }
+                      />
+                      <TermRow
+                        label="First installment"
+                        value={
+                          installments > 0
+                            ? formatDate(
+                                (pay?.installment_start_date as string | undefined) ||
+                                  (pay?.installment_starting_date as string | undefined)
+                              )
+                            : null
+                        }
+                      />
+                      <TermRow label="Dues at entry" value={dues ? formatMoney(dues) : null} />
+                    </div>
+                  );
+                })()}
 
                 {/* Booking EMI Schedule Preview */}
                 {Array.isArray((application.payment_detail as any)?.booking_schedule) &&
@@ -1042,7 +1136,7 @@ export default function CrApplicationDetailPage({
                           return (
                             <div key={idx} className={`flex justify-between items-center px-2.5 py-1.5 rounded-lg border text-[11px] ${isRestDue ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-100'}`}>
                               <span className={`font-mono ${isRestDue ? 'text-amber-900 font-semibold' : 'text-slate-600'}`}>
-                                {isRestDue ? 'Rest Due · ' : `#${item.installment_no || idx + 1} · `}{item.date || 'No date'}
+                                {isRestDue ? 'Rest Due · ' : `#${item.installment_no || idx + 1} · `}{formatDate(item.date) || 'No date'}
                               </span>
                               <span className={`font-bold ${isRestDue ? 'text-amber-900' : 'text-slate-800'}`}>৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
                             </div>
@@ -1065,7 +1159,7 @@ export default function CrApplicationDetailPage({
                           return (
                             <div key={idx} className={`flex justify-between items-center px-2.5 py-1.5 rounded-lg border text-[11px] ${isRestDue ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-100'}`}>
                               <span className={`font-mono ${isRestDue ? 'text-amber-900 font-semibold' : 'text-slate-600'}`}>
-                                {isRestDue ? 'Rest Due · ' : `#${item.installment_no || idx + 1} · `}{item.date || 'No date'}
+                                {isRestDue ? 'Rest Due · ' : `#${item.installment_no || idx + 1} · `}{formatDate(item.date) || 'No date'}
                               </span>
                               <span className={`font-bold ${isRestDue ? 'text-amber-900' : 'text-slate-800'}`}>৳ {(Number(item.amount) || 0).toLocaleString('en-IN')}</span>
                             </div>
@@ -1132,7 +1226,7 @@ export default function CrApplicationDetailPage({
                       )}
                       {n.date_of_birth && (
                         <span className="text-slate-600 block text-[11px]">
-                          DoB: {n.date_of_birth}
+                          DoB: {formatDate(n.date_of_birth)}
                         </span>
                       )}
                       <span className="text-slate-600 block text-[11px]">

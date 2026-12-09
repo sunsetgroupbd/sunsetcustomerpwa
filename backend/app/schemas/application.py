@@ -321,6 +321,8 @@ class ApplicationListItem(BaseModel):
     phase2_rejection_reason: str | None = None
     declaration_accepted: bool
     submitted_at: datetime | None = None
+    # Original application date (previous entries keep their paper date).
+    application_date: date | None = None
     accounts_verified_by_id: int | None = None
     accounts_verified_by_name: str | None = None
     accounts_verified_at: datetime | None = None
