@@ -167,7 +167,7 @@ const missingRequiredFields = (form: FormState): Array<{ field: keyof FormState;
     [filled('installment_type'), 'installment_type', 'Installment type'],
     [!hasInstallments || positive('installment_amount'), 'installment_amount', 'Amount per installment'],
     [!hasInstallments || filled('installment_start_date'), 'installment_start_date', 'First installment date'],
-    [filled('nid_number') || filled('passport_number'), 'nid_number', 'NID or passport number'],
+    [filled('nid_number'), 'nid_number', 'NID / Passport no.'],
     [filled('date_of_birth'), 'date_of_birth', 'Date of birth'],
     [filled('nationality'), 'nationality', 'Nationality'],
     [filled('religion'), 'religion', 'Religion'],
@@ -179,7 +179,7 @@ const missingRequiredFields = (form: FormState): Array<{ field: keyof FormState;
     [filled('nominee_relationship'), 'nominee_relationship', 'Nominee relationship'],
     [filled('nominee_father_or_husband_name'), 'nominee_father_or_husband_name', 'Nominee father/husband name'],
     [filled('nominee_mobile'), 'nominee_mobile', 'Nominee mobile'],
-    [filled('nominee_nid'), 'nominee_nid', 'Nominee NID'],
+    [filled('nominee_nid'), 'nominee_nid', 'Nominee NID / Passport no.'],
     [filled('nominee_date_of_birth'), 'nominee_date_of_birth', 'Nominee date of birth'],
     [filled('remarks'), 'remarks', 'Remarks'],
   ];
@@ -284,6 +284,11 @@ export function LegacyEntryForm() {
           const value = draft.data?.[key as string];
           if (typeof value === 'string') merged[key] = value;
         });
+        // Drafts saved before NID / Passport became one field may only hold a passport.
+        if (!merged.nid_number.trim() && merged.passport_number.trim()) {
+          merged.nid_number = merged.passport_number;
+        }
+        merged.passport_number = '';
         setForm(merged);
         setDraftId(draft.id);
         loadedDraftRef.current = draft.id;
@@ -333,8 +338,9 @@ export function LegacyEntryForm() {
           date_of_birth: dateInputValue(info?.date_of_birth),
           nationality: info?.nationality || 'Bangladeshi',
           religion: info?.religion || '',
-          nid_number: info?.nid_number || '',
-          passport_number: info?.passport_number || '',
+          // Single NID / Passport field, like the application wizard.
+          nid_number: info?.nid_number || info?.passport_number || '',
+          passport_number: '',
           tin_number: info?.tin_number || '',
           present_address: info?.present_address || '',
           permanent_address: info?.permanent_address || '',
@@ -975,13 +981,12 @@ export function LegacyEntryForm() {
       <Section title="Applicant Details" subtitle="Identity and profile details of the applicant. Everything for this previous entry is entered on this one page.">
         <Input
           id={fieldId('nid_number')}
-          label="NID number"
-          required={!form.passport_number.trim()}
+          label="NID / Passport no."
+          required
           value={form.nid_number}
           onChange={(e) => update('nid_number', e.target.value)}
-          helperText="NID or passport — at least one is required."
+          placeholder="NID or passport number"
         />
-        <Input label="Passport number" required={!form.nid_number.trim()} value={form.passport_number} onChange={(e) => update('passport_number', e.target.value)} />
         <Input label="TIN number" value={form.tin_number} onChange={(e) => update('tin_number', e.target.value)} />
         <Input id={fieldId('date_of_birth')} label="Date of birth" required type="date" value={form.date_of_birth} onChange={(e) => update('date_of_birth', e.target.value)} />
         <Input id={fieldId('nationality')} label="Nationality" required value={form.nationality} onChange={(e) => update('nationality', e.target.value)} />
@@ -1019,7 +1024,7 @@ export function LegacyEntryForm() {
         />
         <Input id={fieldId('nominee_father_or_husband_name')} label="Father / husband name" required value={form.nominee_father_or_husband_name} onChange={(e) => update('nominee_father_or_husband_name', e.target.value)} />
         <Input id={fieldId('nominee_mobile')} label="Nominee mobile" required value={form.nominee_mobile} onChange={(e) => update('nominee_mobile', e.target.value)} />
-        <Input id={fieldId('nominee_nid')} label="Nominee NID" required value={form.nominee_nid} onChange={(e) => update('nominee_nid', e.target.value)} />
+        <Input id={fieldId('nominee_nid')} label="Nominee NID / Passport no." required value={form.nominee_nid} onChange={(e) => update('nominee_nid', e.target.value)} />
         <Input id={fieldId('nominee_date_of_birth')} label="Nominee date of birth" required type="date" value={form.nominee_date_of_birth} onChange={(e) => update('nominee_date_of_birth', e.target.value)} />
       </Section>
 
