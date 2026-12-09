@@ -9,15 +9,40 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db, require_roles
-from app.core.exceptions import ForbiddenException
+from app.core.exceptions import ForbiddenException, NotFoundException
 from app.core.responses import success_response
-from app.models.user import User
-from app.schemas.legacy_entry import LegacyEntrySettingsUpdate, LegacyManualEntryRequest
+from app.models.application import Application
+from app.models.legacy_draft import LegacyEntryDraft
+from app.models.user import User, UserRole
+from app.schemas.legacy_entry import (
+    LegacyEntryDraftPayload,
+    LegacyEntryDraftResponse,
+    LegacyEntrySettingsUpdate,
+    LegacyManualEntryRequest,
+)
 from app.services.app_settings_service import LEGACY_ENTRY_CR_KEY, AppSettingsService
 from app.services.audit_service import AuditService
 from app.services.legacy_import_service import LegacyImportService
 
 router = APIRouter()
+
+
+def _role_value(user: User) -> str:
+    return user.role.value if hasattr(user.role, "value") else str(user.role)
+
+
+def _require_draft_access(draft_id: int, db: Session, user: User) -> LegacyEntryDraft:
+    """Return a draft only if the user owns it, or is a full admin."""
+    draft = db.query(LegacyEntryDraft).filter(LegacyEntryDraft.id == draft_id).first()
+    if not draft:
+        raise NotFoundException(detail="Draft not found.")
+    if _role_value(user) != "admin" and draft.owner_id != user.id:
+        raise ForbiddenException(detail="You can only manage your own drafts.")
+    return draft
+
+
+def _draft_response(draft: LegacyEntryDraft) -> dict:
+    return LegacyEntryDraftResponse.model_validate(draft).model_dump(mode="json")
 
 
 @router.get(
@@ -71,6 +96,147 @@ async def create_manual_legacy_entry(
         },
         message=f"Previous application {app.application_number} created.",
     )
+
+
+@router.get(
+    "/dealing-officers",
+    status_code=status.HTTP_200_OK,
+    summary="Suggest dealing officer (sales) names",
+)
+async def list_dealing_officers(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["admin", "cr"])),
+):
+    """Return sales staff names plus names already used on applications.
+
+    Free-text entry is allowed so legacy records can name former employees,
+    but the datalist is seeded with current sales users and prior values.
+    """
+    sales_names = [
+        row[0]
+        for row in db.query(User.full_name).filter(
+            User.role == UserRole.sales, User.is_active.is_(True)
+        ).all()
+        if row[0]
+    ]
+    existing_names = [
+        row[0]
+        for row in db.query(Application.dealing_officer_name)
+        .filter(Application.dealing_officer_name.isnot(None))
+        .distinct()
+        .all()
+        if row[0]
+    ]
+    names = sorted(
+        {name.strip() for name in (*sales_names, *existing_names) if name and name.strip()},
+        key=str.lower,
+    )
+    return success_response(data=names, message="Dealing officer suggestions retrieved.")
+
+
+@router.get(
+    "/drafts",
+    status_code=status.HTTP_200_OK,
+    summary="List saved manual-entry drafts",
+)
+async def list_legacy_entry_drafts(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["admin", "cr"])),
+):
+    query = db.query(LegacyEntryDraft)
+    if _role_value(current_user) != "admin":
+        query = query.filter(LegacyEntryDraft.owner_id == current_user.id)
+    drafts = (
+        query.order_by(LegacyEntryDraft.updated_at.desc(), LegacyEntryDraft.id.desc()).all()
+    )
+    return success_response(
+        data=[_draft_response(draft) for draft in drafts],
+        message="Drafts retrieved.",
+    )
+
+
+@router.post(
+    "/drafts",
+    status_code=status.HTTP_201_CREATED,
+    summary="Save a manual previous-application draft",
+)
+async def create_legacy_entry_draft(
+    payload: LegacyEntryDraftPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["admin", "cr"])),
+):
+    if not AppSettingsService(db).can_use_legacy_entry(current_user):
+        raise ForbiddenException(
+            detail=(
+                "Manual entry for previous applications is disabled. "
+                "Ask an administrator to enable it from the admin panel."
+            )
+        )
+    draft = LegacyEntryDraft(owner_id=current_user.id, data=payload.data)
+    db.add(draft)
+    db.commit()
+    db.refresh(draft)
+    return success_response(data=_draft_response(draft), message="Draft saved.")
+
+
+@router.get(
+    "/drafts/{draft_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Read one saved manual-entry draft",
+)
+async def get_legacy_entry_draft(
+    draft_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["admin", "cr"])),
+):
+    draft = _require_draft_access(draft_id, db, current_user)
+    return success_response(data=_draft_response(draft), message="Draft retrieved.")
+
+
+@router.put(
+    "/drafts/{draft_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Update a saved manual-entry draft",
+)
+@router.patch(
+    "/drafts/{draft_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Update a saved manual-entry draft - PATCH",
+)
+async def update_legacy_entry_draft(
+    draft_id: int,
+    payload: LegacyEntryDraftPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["admin", "cr"])),
+):
+    if not AppSettingsService(db).can_use_legacy_entry(current_user):
+        raise ForbiddenException(
+            detail=(
+                "Manual entry for previous applications is disabled. "
+                "Ask an administrator to enable it from the admin panel."
+            )
+        )
+    draft = _require_draft_access(draft_id, db, current_user)
+    draft.data = payload.data
+    db.commit()
+    db.refresh(draft)
+    return success_response(data=_draft_response(draft), message="Draft updated.")
+
+
+@router.delete(
+    "/drafts/{draft_id}",
+    status_code=status.HTTP_200_OK,
+    summary="Delete a saved manual-entry draft",
+)
+async def delete_legacy_entry_draft(
+    draft_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(["admin", "cr"])),
+):
+    draft = _require_draft_access(draft_id, db, current_user)
+    db.delete(draft)
+    db.commit()
+    return success_response(data={"id": draft_id}, message="Draft deleted.")
 
 
 @router.get(

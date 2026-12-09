@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Icons } from '@/components/ui/Icons';
 import { LegacyEntryForm } from './LegacyEntryForm';
+import { LegacyEntryDrafts } from './LegacyEntryDrafts';
 
 interface Props {
   audience: 'admin' | 'cr';
@@ -162,7 +163,22 @@ export function LegacyEntryScreen({ audience }: Props) {
         </Card>
       )}
 
-      <LegacyEntryForm />
+      <LegacyEntryDrafts
+        basePath={audience === 'admin' ? '/admin/legacy-entry' : '/cr/legacy-entry'}
+      />
+
+      <Suspense
+        fallback={
+          <Card>
+            <div className="flex items-center gap-2 text-sm text-slate-500">
+              <Icons.Spinner className="w-4 h-4 animate-spin" />
+              Loading the entry form…
+            </div>
+          </Card>
+        }
+      >
+        <LegacyEntryForm />
+      </Suspense>
     </div>
   );
 }

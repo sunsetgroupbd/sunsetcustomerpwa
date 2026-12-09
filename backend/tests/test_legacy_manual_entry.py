@@ -7,15 +7,23 @@ from decimal import Decimal
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.api.v1.endpoints.legacy_entry import create_manual_legacy_entry
+from app.api.v1.endpoints.legacy_entry import (
+    create_legacy_entry_draft,
+    create_manual_legacy_entry,
+    delete_legacy_entry_draft,
+    get_legacy_entry_draft,
+    list_legacy_entry_drafts,
+    update_legacy_entry_draft,
+)
 from app.core.exceptions import ForbiddenException, ManualEntryWarningsException, ValidationError
 from app.db.base import Base
 from app.models.application import Application, ApplicationStatus, ApplicationStatusHistory, CRAssignment, Nominee
 from app.models.audit import AuditLog
 from app.models.business import Business
+from app.models.legacy_draft import LegacyEntryDraft
 from app.models.payment_transaction import PaymentCategory, PaymentTransactionStatus
 from app.models.user import User, UserRole
-from app.schemas.legacy_entry import LegacyManualEntryRequest
+from app.schemas.legacy_entry import LegacyEntryDraftPayload, LegacyManualEntryRequest
 from app.services.app_settings_service import (
     LEGACY_ENTRY_CR_KEY,
     AppSettingsService,
@@ -318,6 +326,107 @@ class LegacyManualEntryTest(unittest.TestCase):
                 {"full_name": "No Mobile", "mobile": "", "total_price": 1000},
                 self.cr,
             )
+
+    def test_manual_entry_stores_dealing_officer_name(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload(dealing_officer_name="Md. Rakib Hasan").model_dump(),
+            self.cr,
+        )
+        self.assertEqual(app.dealing_officer_name, "Md. Rakib Hasan")
+
+    def test_drafts_can_be_saved_resumed_updated_and_deleted(self):
+        created = asyncio.run(
+            create_legacy_entry_draft(
+                LegacyEntryDraftPayload(
+                    data={
+                        "full_name": "Draft Customer",
+                        "mobile": "01700000000",
+                        "dealing_officer_name": "Sales One",
+                    }
+                ),
+                self.db,
+                self.cr,
+            )
+        )
+        draft_id = created["data"]["id"]
+        self.assertEqual(created["data"]["data"]["full_name"], "Draft Customer")
+        self.assertEqual(created["data"]["owner_id"], self.cr.id)
+
+        listed = asyncio.run(list_legacy_entry_drafts(self.db, self.cr))
+        self.assertEqual([item["id"] for item in listed["data"]], [draft_id])
+
+        updated = asyncio.run(
+            update_legacy_entry_draft(
+                draft_id,
+                LegacyEntryDraftPayload(
+                    data={"full_name": "Draft Customer Updated", "mobile": "01700000000"}
+                ),
+                self.db,
+                self.cr,
+            )
+        )
+        self.assertEqual(updated["data"]["data"]["full_name"], "Draft Customer Updated")
+
+        fetched = asyncio.run(get_legacy_entry_draft(draft_id, self.db, self.cr))
+        self.assertEqual(fetched["data"]["data"]["full_name"], "Draft Customer Updated")
+
+        deleted = asyncio.run(delete_legacy_entry_draft(draft_id, self.db, self.cr))
+        self.assertEqual(deleted["data"]["id"], draft_id)
+        self.assertEqual(self.db.query(LegacyEntryDraft).count(), 0)
+
+    def test_drafts_are_scoped_to_their_owner(self):
+        other_cr = User(full_name="Other CR", role=UserRole.cr, mobile="1003")
+        self.db.add(other_cr)
+        self.db.commit()
+
+        created = asyncio.run(
+            create_legacy_entry_draft(
+                LegacyEntryDraftPayload(data={"full_name": "Mine", "mobile": "01700000001"}),
+                self.db,
+                self.cr,
+            )
+        )
+        draft_id = created["data"]["id"]
+
+        other_list = asyncio.run(list_legacy_entry_drafts(self.db, other_cr))
+        self.assertEqual(other_list["data"], [])
+        with self.assertRaises(ForbiddenException):
+            asyncio.run(get_legacy_entry_draft(draft_id, self.db, other_cr))
+        with self.assertRaises(ForbiddenException):
+            asyncio.run(delete_legacy_entry_draft(draft_id, self.db, other_cr))
+
+        # Full admins can see and manage every draft.
+        admin_list = asyncio.run(list_legacy_entry_drafts(self.db, self.admin))
+        self.assertEqual([item["id"] for item in admin_list["data"]], [draft_id])
+
+    def test_creating_a_draft_is_blocked_when_entry_is_disabled(self):
+        AppSettingsService(self.db).set_bool(LEGACY_ENTRY_CR_KEY, False, self.admin)
+        self.db.commit()
+
+        with self.assertRaises(ForbiddenException):
+            asyncio.run(
+                create_legacy_entry_draft(
+                    LegacyEntryDraftPayload(data={"full_name": "Blocked", "mobile": "01700000002"}),
+                    self.db,
+                    self.cr,
+                )
+            )
+        self.assertEqual(self.db.query(LegacyEntryDraft).count(), 0)
+
+    def test_dealing_officer_suggestions_include_sales_and_existing_names(self):
+        from app.api.v1.endpoints.legacy_entry import list_dealing_officers
+
+        sales_user = User(full_name="Sales Officer", role=UserRole.sales, mobile="1004")
+        self.db.add(sales_user)
+        self.db.commit()
+        LegacyImportService(self.db).create_manual_entry(
+            manual_payload(customer_id_number=None, dealing_officer_name="Legacy Officer").model_dump(),
+            self.cr,
+        )
+
+        response = asyncio.run(list_dealing_officers(self.db, self.cr))
+        self.assertIn("Sales Officer", response["data"])
+        self.assertIn("Legacy Officer", response["data"])
 
     def test_endpoint_blocks_cr_when_admin_disables_entry(self):
         AppSettingsService(self.db).set_bool(LEGACY_ENTRY_CR_KEY, False, self.admin)

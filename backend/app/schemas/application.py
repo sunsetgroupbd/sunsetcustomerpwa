@@ -309,6 +309,7 @@ class ApplicationListItem(BaseModel):
     business_name: str | None = None
     is_edit_unlocked: bool = False
     lead_source: str | None = None
+    dealing_officer_name: str | None = None
     division_name: str | None = None
     division_name_custom: str | None = None
     division_display: str | None = None

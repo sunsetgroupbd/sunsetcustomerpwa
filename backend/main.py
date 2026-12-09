@@ -211,6 +211,9 @@ def create_app() -> FastAPI:
                 if "lead_source" not in app_cols:
                     conn.execute(text("ALTER TABLE applications ADD COLUMN lead_source VARCHAR(100)"))
                     conn.commit()
+                if "dealing_officer_name" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN dealing_officer_name VARCHAR(255)"))
+                    conn.commit()
                 if "is_edit_unlocked" not in app_cols:
                     conn.execute(text("ALTER TABLE applications ADD COLUMN is_edit_unlocked BOOLEAN DEFAULT FALSE"))
                     conn.commit()

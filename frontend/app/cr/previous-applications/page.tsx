@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
+import { LegacyEntryDrafts } from '@/components/legacy-entry/LegacyEntryDrafts';
 
 function formatDate(value?: string | null) {
   if (!value) return '-';
@@ -109,6 +110,8 @@ export default function CrPreviousApplicationsPage() {
 
         {error && <Alert type="error">{error}</Alert>}
 
+        <LegacyEntryDrafts basePath="/cr/legacy-entry" />
+
         <Card
           title="My Previous Entries"
           subtitle={
@@ -157,6 +160,11 @@ export default function CrPreviousApplicationsPage() {
                       <span className="text-[11px] text-slate-500">
                         {app.customer_phone || app.applicant_info?.mobile_number || '-'}
                       </span>
+                      {app.dealing_officer_name && (
+                        <span className="text-[11px] text-slate-500 block">
+                          Dealing officer: {app.dealing_officer_name}
+                        </span>
+                      )}
                     </div>
 
                     <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500">
@@ -175,6 +183,7 @@ export default function CrPreviousApplicationsPage() {
                       <th className="p-3">Application #</th>
                       <th className="p-3">Customer</th>
                       <th className="p-3">Division</th>
+                      <th className="p-3">Dealing Officer</th>
                       <th className="p-3">Status</th>
                       <th className="p-3">Payment</th>
                       <th className="p-3">Submitted</th>
@@ -197,6 +206,9 @@ export default function CrPreviousApplicationsPage() {
                         </td>
                         <td className="p-3 font-medium text-slate-800">
                           {app.division_display || app.business_name || app.business_code || '-'}
+                        </td>
+                        <td className="p-3 text-slate-600">
+                          {app.dealing_officer_name || '-'}
                         </td>
                         <td className="p-3">
                           <Badge status={app.status} />

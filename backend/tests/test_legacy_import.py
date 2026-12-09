@@ -80,6 +80,7 @@ class LegacyImportTest(unittest.TestCase):
         self.assertEqual(app.phase2_status, "draft")
         self.assertEqual(app.customer_id_number, "SG-CUST-2020-0042")
         self.assertIsNotNone(app.accounts_verified_at)
+        self.assertEqual(app.dealing_officer_name, SAMPLE_DATA["dealing_officer_name"])
 
         booking_rows = app.payment_detail.booking_schedule
         self.assertEqual([row["amount"] for row in booking_rows], [45000, 45000])

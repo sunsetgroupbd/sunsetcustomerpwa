@@ -361,6 +361,7 @@ export interface Application {
   sales_agent_name?: string | null;
   sales_agent_employee_id?: string | null;
   lead_source?: string | null;
+  dealing_officer_name?: string | null;
   customer_name?: string | null;
   customer_phone?: string | null;
   business_code?: string | null;
@@ -635,6 +636,7 @@ export interface LegacyEntryPayload {
   application_status?: string | null;
   phase2_status?: string | null;
   lead_source?: string | null;
+  dealing_officer_name?: string | null;
   father_name?: string | null;
   mother_name?: string | null;
   spouse_name?: string | null;
@@ -684,6 +686,15 @@ export interface LegacyEntryResult {
   application_number: string;
   status: string;
   customer_name: string | null;
+}
+
+export interface LegacyEntryDraft {
+  id: number;
+  owner_id: number;
+  owner_name?: string | null;
+  data: Partial<Record<string, string>>;
+  created_at: string;
+  updated_at?: string | null;
 }
 
 export interface CustomerProjectSummary {

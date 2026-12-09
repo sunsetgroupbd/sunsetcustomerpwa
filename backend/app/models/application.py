@@ -79,6 +79,11 @@ class Application(Base):
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     lead_source: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    # Free-text name of the dealing/sales officer who sourced or handled the lead.
+    # Kept as text (not a user FK) because legacy records may name former staff.
+    dealing_officer_name: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, index=True
+    )
     # Phase 1: Division Name / Form Type (Corporate, SED, CST, Founder, SSD, Directorial, Others)
     division_name: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     division_name_custom: Mapped[str | None] = mapped_column(String(150), nullable=True)

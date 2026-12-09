@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class LegacyManualEntryRequest(BaseModel):
@@ -32,6 +32,7 @@ class LegacyManualEntryRequest(BaseModel):
     application_status: Optional[str] = None
     phase2_status: Optional[str] = None
     lead_source: Optional[str] = None
+    dealing_officer_name: Optional[str] = Field(default=None, max_length=255)
 
     # Applicant details (Phase 1 + Phase 2)
     father_name: Optional[str] = None
@@ -92,3 +93,26 @@ class LegacyManualEntryRequest(BaseModel):
 
 class LegacyEntrySettingsUpdate(BaseModel):
     cr_enabled: Optional[bool] = None
+
+
+class LegacyEntryDraftPayload(BaseModel):
+    """In-progress manual entry. Only the text field values are stored.
+
+    Files cannot be kept in JSON, so attachments are chosen when the CR
+    finally saves the real application.
+    """
+
+    data: dict[str, Any] = Field(default_factory=dict)
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class LegacyEntryDraftResponse(BaseModel):
+    id: int
+    owner_id: int
+    owner_name: Optional[str] = None
+    data: dict[str, Any]
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)

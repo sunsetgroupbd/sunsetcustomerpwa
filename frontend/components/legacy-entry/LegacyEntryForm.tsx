@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { Business, LegacyEntryPayload, LegacyEntryResult } from '@/lib/types';
@@ -31,6 +32,7 @@ const EMPTY_FORM = {
   application_status: 'approved',
   phase2_status: 'draft',
   lead_source: 'Legacy Manual Entry',
+  dealing_officer_name: '',
   father_name: '',
   mother_name: '',
   spouse_name: '',
@@ -149,6 +151,9 @@ function Section({
 
 export function LegacyEntryForm() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const draftParam = searchParams?.get('draft') || null;
+  const loadedDraftRef = useRef<number | null>(null);
   const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -164,6 +169,10 @@ export function LegacyEntryForm() {
   const [fileResetKey, setFileResetKey] = useState(0);
   const [uploadIssues, setUploadIssues] = useState<string[]>([]);
   const [attachedCount, setAttachedCount] = useState(0);
+  const [dealingOfficers, setDealingOfficers] = useState<string[]>([]);
+  const [draftId, setDraftId] = useState<number | null>(null);
+  const [isSavingDraft, setIsSavingDraft] = useState(false);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -172,18 +181,58 @@ export function LegacyEntryForm() {
       .then((list) => {
         if (cancelled) return;
         setBusinesses(list);
-        if (list.length && !form.business_code) {
-          setForm((current) => ({ ...current, business_code: list[0].code }));
+        if (list.length) {
+          setForm((current) =>
+            current.business_code ? current : { ...current, business_code: list[0].code }
+          );
         }
       })
       .catch(() => {
         // The backend still accepts a business code typed manually.
       });
+    api.legacyEntry
+      .dealingOfficers()
+      .then((names) => {
+        if (!cancelled && Array.isArray(names)) setDealingOfficers(names);
+      })
+      .catch(() => {
+        // Suggestions are optional; free-text entry still works.
+      });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Resume a draft opened from the drafts list: /cr/legacy-entry?draft=<id>
+  // Reacts to query changes too, so clicking another draft on this same page works.
+  useEffect(() => {
+    if (!draftParam) return;
+    const id = Number(draftParam);
+    if (!Number.isInteger(id) || id <= 0) return;
+    if (loadedDraftRef.current === id) return;
+
+    let cancelled = false;
+    api.legacyEntry
+      .getDraft(id)
+      .then((draft) => {
+        if (cancelled) return;
+        const merged: FormState = { ...EMPTY_FORM };
+        (Object.keys(EMPTY_FORM) as Array<keyof FormState>).forEach((key) => {
+          const value = draft.data?.[key as string];
+          if (typeof value === 'string') merged[key] = value;
+        });
+        setForm(merged);
+        setDraftId(draft.id);
+        loadedDraftRef.current = draft.id;
+        setDraftNote(`Editing saved draft #${draft.id}. Save it again or finish the application.`);
+      })
+      .catch((err: any) => {
+        if (!cancelled) setError(err?.message || 'Could not load the saved draft.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [draftParam]);
 
   const businessOptions = useMemo(
     () => businesses.map((business) => ({ value: business.code, label: `${business.code} — ${business.name}` })),
@@ -219,6 +268,50 @@ export function LegacyEntryForm() {
     setFileResetKey((key) => key + 1);
     setUploadIssues([]);
     setAttachedCount(0);
+  };
+
+  const clearDraftReference = () => {
+    loadedDraftRef.current = null;
+    setDraftId(null);
+    setDraftNote(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('draft')) {
+        url.searchParams.delete('draft');
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
+  };
+
+  const handleSaveDraft = async () => {
+    if (isSaving || isSavingDraft) return;
+    if (!form.full_name.trim() && !form.mobile.trim()) {
+      setError('Enter at least a customer name or mobile number before saving a draft.');
+      return;
+    }
+    setIsSavingDraft(true);
+    setError(null);
+    setDraftNote(null);
+    try {
+      const saved = draftId
+        ? await api.legacyEntry.updateDraft(draftId, { ...form })
+        : await api.legacyEntry.createDraft({ ...form });
+      setDraftId(saved.id);
+      loadedDraftRef.current = saved.id;
+      setDraftNote(
+        `Draft saved. You can leave this page and continue draft #${saved.id} any time from the drafts list.`
+      );
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('legacy-entry-drafts-changed'));
+        const url = new URL(window.location.href);
+        url.searchParams.set('draft', String(saved.id));
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch (err: any) {
+      setError(err?.message || 'Could not save the draft.');
+    } finally {
+      setIsSavingDraft(false);
+    }
   };
 
   const buildPayload = (): LegacyEntryPayload | null => {
@@ -277,6 +370,7 @@ export function LegacyEntryForm() {
       application_status: text(form.application_status),
       phase2_status: text(form.phase2_status),
       lead_source: text(form.lead_source),
+      dealing_officer_name: text(form.dealing_officer_name),
       father_name: text(form.father_name),
       mother_name: text(form.mother_name),
       spouse_name: text(form.spouse_name),
@@ -353,6 +447,19 @@ export function LegacyEntryForm() {
       }
       setUploadIssues(issues);
       setAttachedCount(attached);
+
+      // The real application now exists, so the saved draft is no longer needed.
+      if (draftId) {
+        try {
+          await api.legacyEntry.deleteDraft(draftId);
+        } catch {
+          // A leftover draft is harmless; the application was already created.
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('legacy-entry-drafts-changed'));
+        }
+        clearDraftReference();
+      }
 
       if (addAnother) {
         const keepBusiness = form.business_code;
@@ -442,6 +549,7 @@ export function LegacyEntryForm() {
                     setSuccessNote(null);
                     setForm({ ...EMPTY_FORM, business_code: form.business_code });
                     resetDocuments();
+                    clearDraftReference();
                   }}
                 >
                   <Icons.Plus className="w-4 h-4 mr-1" />
@@ -508,6 +616,7 @@ export function LegacyEntryForm() {
       </Modal>
 
       {successNote && <Alert type="success">{successNote}</Alert>}
+      {draftNote && <Alert type="info">{draftNote}</Alert>}
       {error && <Alert type="error">{error}</Alert>}
 
       <Section
@@ -551,6 +660,19 @@ export function LegacyEntryForm() {
         <Input label="Division name" value={form.division_name} onChange={(e) => update('division_name', e.target.value)} />
         <Input label="Package" required value={form.package_type} onChange={(e) => update('package_type', e.target.value)} />
         <Input label="Lead source" value={form.lead_source} onChange={(e) => update('lead_source', e.target.value)} />
+        <Input
+          label="Dealing Officer (Sales)"
+          value={form.dealing_officer_name}
+          onChange={(e) => update('dealing_officer_name', e.target.value)}
+          list="dealing-officer-options"
+          placeholder="Who sourced or handled this lead"
+          helperText="Free text — type any name or pick a current sales officer."
+        />
+        <datalist id="dealing-officer-options">
+          {dealingOfficers.map((name) => (
+            <option key={name} value={name} />
+          ))}
+        </datalist>
         <Input label="Application date" required type="date" value={form.application_date} onChange={(e) => update('application_date', e.target.value)} helperText="Used in the application ID (previous date, not today)." />
         <Select
           label="Application status"
@@ -725,8 +847,18 @@ export function LegacyEntryForm() {
       </Section>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-end pt-1">
-        <Button type="button" variant="outline" onClick={() => { setForm({ ...EMPTY_FORM, business_code: form.business_code }); setSuccessNote(null); setError(null); resetDocuments(); }} disabled={isSaving}>
+        <Button type="button" variant="outline" onClick={() => { setForm({ ...EMPTY_FORM, business_code: form.business_code }); setSuccessNote(null); setDraftNote(null); setError(null); resetDocuments(); clearDraftReference(); }} disabled={isSaving}>
           Reset form
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void handleSaveDraft()}
+          isLoading={isSavingDraft}
+          disabled={isSaving || isSavingDraft}
+        >
+          <Icons.FileText className="w-4 h-4 mr-1" />
+          {draftId ? 'Update draft' : 'Save draft'}
         </Button>
         <Button type="button" variant="outline" onClick={() => void handleSubmit(true)} isLoading={isSaving} disabled={isSaving}>
           Save &amp; add another

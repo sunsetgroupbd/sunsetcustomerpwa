@@ -11,6 +11,7 @@ import {
   DashboardStats,
   InAppNotification,
   LegacyEntryAccess,
+  LegacyEntryDraft,
   LegacyEntryPayload,
   LegacyEntryResult,
   NewProjectApplicationResult,
@@ -460,6 +461,24 @@ export const api = {
       request<{ cr_enabled: boolean }>('/legacy-entry/admin/settings', {
         method: 'PATCH',
         body: JSON.stringify(data),
+      }),
+    dealingOfficers: () => request<string[]>('/legacy-entry/dealing-officers'),
+    listDrafts: () => request<LegacyEntryDraft[]>('/legacy-entry/drafts'),
+    getDraft: (draftId: number) =>
+      request<LegacyEntryDraft>(`/legacy-entry/drafts/${draftId}`),
+    createDraft: (data: Record<string, string>) =>
+      request<LegacyEntryDraft>('/legacy-entry/drafts', {
+        method: 'POST',
+        body: JSON.stringify({ data }),
+      }),
+    updateDraft: (draftId: number, data: Record<string, string>) =>
+      request<LegacyEntryDraft>(`/legacy-entry/drafts/${draftId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ data }),
+      }),
+    deleteDraft: (draftId: number) =>
+      request<{ id: number }>(`/legacy-entry/drafts/${draftId}`, {
+        method: 'DELETE',
       }),
   },
 
