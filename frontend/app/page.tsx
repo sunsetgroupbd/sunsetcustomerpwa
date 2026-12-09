@@ -348,7 +348,7 @@ export default function HomePage() {
             return (
               <Card
                 key={biz.id}
-                className="relative overflow-hidden flex flex-col justify-between border-slate-200/90 rounded-2xl hover:border-[#008751]/40 hover:shadow-md transition-all p-5"
+                className="relative overflow-hidden border-slate-200/90 rounded-2xl hover:border-[#008751]/40 hover:shadow-md transition-all p-5"
               >
                 {/* Subtle SVG Corner Accent Shape */}
                 <div className="absolute top-0 right-0 w-24 h-24 overflow-hidden pointer-events-none rounded-tr-2xl">
@@ -386,7 +386,7 @@ export default function HomePage() {
                     {biz.description || 'Premier commercial development offering secure shared ownership.'}
                   </p>
 
-                  <div className="space-y-1.5 mb-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500">
+                  <div className="space-y-1.5 pt-3 border-t border-slate-100 text-[11px] text-slate-500">
                     <div className="flex items-center justify-between">
                       <span>Ownership Deed:</span>
                       <span className="font-semibold text-slate-700">Sub-Kabala</span>
@@ -396,13 +396,6 @@ export default function HomePage() {
                       <span className="font-semibold text-emerald-600">Quarterly Yield</span>
                     </div>
                   </div>
-                </div>
-
-                <div className="relative z-10 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-[11px] text-slate-500 font-medium">Registration:</span>
-                  <span className="font-bold text-[#008751] bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded text-[11px]">
-                    Sales Desk Managed
-                  </span>
                 </div>
               </Card>
             );
