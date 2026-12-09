@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Icons } from '@/components/ui/Icons';
 import { Modal } from '@/components/ui/Modal';
 import { ApplicationReceiptModal } from './ApplicationReceiptModal';
+import { DIVISION_FORM_TYPES } from '@/lib/division-form-types';
 
 export const getDivisionLogo = (code?: string): string => {
   const c = (code || '').toUpperCase().trim();
@@ -31,16 +32,8 @@ export const getDivisionLogo = (code?: string): string => {
   return '/sunsetlogo.png';
 };
 
-// Division Name / Form Type options for Phase 1
-export const DIVISION_FORM_TYPES = [
-  'Corporate',
-  'SED',
-  'CST',
-  'Founder',
-  'SSD',
-  'Directorial',
-  'Others',
-] as const;
+// Division Name / Form Type options for Phase 1 (shared with the legacy entry form).
+export { DIVISION_FORM_TYPES };
 
 // Phase 1 only collects steps 1, 4, 5, 6, 8, 9.
 // Profession (2), Nominees (3) and Documents (7) moved to Phase 2.

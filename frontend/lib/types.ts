@@ -625,12 +625,14 @@ export interface LegacyEntryAccess {
 
 export interface LegacyEntryPayload {
   full_name: string;
+  full_name_bn?: string | null;
   mobile: string;
   email?: string | null;
   customer_id_number?: string | null;
   ref_id?: string | null;
   business_code?: string | null;
   division_name?: string | null;
+  division_name_custom?: string | null;
   package_type?: string | null;
   number_of_ownership?: number;
   total_price: number;
@@ -640,6 +642,7 @@ export interface LegacyEntryPayload {
   phase2_status?: string | null;
   lead_source?: string | null;
   dealing_officer_name?: string | null;
+  remarks?: string | null;
   father_name?: string | null;
   mother_name?: string | null;
   spouse_name?: string | null;

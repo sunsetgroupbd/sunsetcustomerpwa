@@ -64,6 +64,19 @@ def manual_payload(**overrides) -> LegacyManualEntryRequest:
         nominee_name="Manual Nominee",
         nominee_relationship="Spouse",
         nominee_mobile="01855556666",
+        nominee_father_or_husband_name="Manual Customer",
+        nominee_nid="19921234567890",
+        nominee_date_of_birth="1992-03-10",
+        full_name_bn="ম্যানুয়াল গ্রাহক",
+        father_name="Manual Father",
+        mother_name="Manual Mother",
+        present_address="House 1, Road 2, Dhaka",
+        permanent_address="Village Road, Barishal",
+        nationality="Bangladeshi",
+        religion="Islam",
+        dealing_officer_name="Sales Officer",
+        division_name="SED",
+        remarks="Entered from the paper file.",
     )
     values.update(overrides)
     return LegacyManualEntryRequest(**values)
@@ -183,6 +196,74 @@ class LegacyManualEntryTest(unittest.TestCase):
             self.cr,
         )
         self.assertEqual(app.customer.customer_id_number, "SG-6666-1508-REF-77")
+
+    def test_manual_entry_rejects_each_missing_required_field(self):
+        service = LegacyImportService(self.db)
+        cases = {
+            "full_name_bn": None,
+            "father_name": "  ",
+            "mother_name": None,
+            "present_address": None,
+            "permanent_address": None,
+            "nationality": None,
+            "religion": None,
+            "nominee_name": None,
+            "nominee_relationship": None,
+            "nominee_father_or_husband_name": None,
+            "nominee_mobile": None,
+            "nominee_nid": None,
+            "nominee_date_of_birth": None,
+            "booking_money": Decimal("0"),
+            "booking_date": None,
+            "installment_type": None,
+            "installment_amount": None,
+            "installment_start_date": None,
+            "dealing_officer_name": None,
+            "division_name": None,
+            "remarks": None,
+            "ref_id": None,
+            "date_of_birth": None,
+        }
+        for field, value in cases.items():
+            with self.subTest(field=field):
+                with self.assertRaises(ValidationError):
+                    service.create_manual_entry(manual_payload(**{field: value}).model_dump(), self.cr)
+        with self.assertRaises(ValidationError):
+            service.create_manual_entry(
+                manual_payload(nid_number=None, passport_number=None).model_dump(), self.cr
+            )
+        with self.assertRaises(ValidationError):
+            service.create_manual_entry(
+                manual_payload(division_name="Others", division_name_custom=None).model_dump(), self.cr
+            )
+        self.assertEqual(self.db.query(Application).count(), 0)
+
+    def test_manual_entry_accepts_passport_instead_of_nid_and_one_time_plan(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload(
+                nid_number=None,
+                passport_number="A01234567",
+                number_of_installments=0,
+                installment_amount=None,
+                installment_start_date=None,
+                installment_rest_due_date=None,
+                already_paid_amount=None,
+            ).model_dump(),
+            self.cr,
+        )
+        self.assertEqual(app.applicant_info.passport_number, "A01234567")
+
+    def test_manual_entry_saves_bangla_name_custom_division_and_remark(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload(division_name="Others", division_name_custom="Overseas Desk").model_dump(),
+            self.cr,
+        )
+        self.assertEqual(app.applicant_info.full_name_bn, "ম্যানুয়াল গ্রাহক")
+        self.assertEqual(app.division_name, "Others")
+        self.assertEqual(app.division_name_custom, "Overseas Desk")
+        self.assertEqual([r.remark for r in app.remarks], ["Entered from the paper file."])
+        self.assertEqual(app.remarks[0].visibility, "internal")
+        self.assertEqual(app.remarks[0].user_id, self.cr.id)
 
     def test_previous_entry_requires_ref_id_and_application_date(self):
         service = LegacyImportService(self.db)

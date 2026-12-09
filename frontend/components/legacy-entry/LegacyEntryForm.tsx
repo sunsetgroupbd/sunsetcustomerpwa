@@ -15,15 +15,18 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { Textarea } from '@/components/ui/Textarea';
+import { DIVISION_FORM_TYPES } from '@/lib/division-form-types';
 
 const EMPTY_FORM = {
   full_name: '',
+  full_name_bn: '',
   mobile: '',
   email: '',
   customer_id_number: '',
   ref_id: '',
   business_code: '',
   division_name: '',
+  division_name_custom: '',
   package_type: 'Bronze',
   number_of_ownership: '1',
   total_price: '',
@@ -33,6 +36,7 @@ const EMPTY_FORM = {
   phase2_status: 'draft',
   lead_source: 'Legacy Manual Entry',
   dealing_officer_name: '',
+  remarks: '',
   father_name: '',
   mother_name: '',
   spouse_name: '',
@@ -132,6 +136,55 @@ const whole = (value: string, fallback: number): number => {
 };
 
 const text = (value: string): string | null => (value.trim() ? value.trim() : null);
+
+// DOM id of a form field, used to scroll to the first missing required field.
+const fieldId = (field: string) => `legacy-${field}`;
+
+/** Required fields for a manual previous entry, in on-screen order (mirrors the backend). */
+const missingRequiredFields = (form: FormState): Array<{ field: keyof FormState; label: string }> => {
+  const filled = (field: keyof FormState) => Boolean(form[field].trim());
+  const positive = (field: keyof FormState) => (money(form[field]) ?? 0) > 0;
+  const hasInstallments = whole(form.number_of_installments, 0) > 0;
+  const checks: Array<[boolean, keyof FormState, string]> = [
+    [filled('full_name'), 'full_name', 'Applicant name (English)'],
+    [filled('full_name_bn'), 'full_name_bn', 'Applicant name (Bangla)'],
+    [filled('mobile'), 'mobile', 'Mobile number'],
+    [/[A-Za-z0-9]/.test(form.ref_id), 'ref_id', 'Reference ID'],
+    [filled('business_code'), 'business_code', 'Project'],
+    [filled('division_name'), 'division_name', 'Division name / form type'],
+    [
+      form.division_name !== 'Others' || filled('division_name_custom'),
+      'division_name_custom',
+      'Custom division name',
+    ],
+    [filled('package_type'), 'package_type', 'Package'],
+    [filled('dealing_officer_name'), 'dealing_officer_name', 'Dealing officer (Sales)'],
+    [filled('application_date'), 'application_date', 'Application date'],
+    [positive('total_price'), 'total_price', 'Total price'],
+    [whole(form.number_of_ownership, 0) >= 1, 'number_of_ownership', 'Number of ownership'],
+    [positive('booking_money'), 'booking_money', 'Booking money'],
+    [filled('booking_date'), 'booking_date', 'Booking date'],
+    [filled('installment_type'), 'installment_type', 'Installment type'],
+    [!hasInstallments || positive('installment_amount'), 'installment_amount', 'Amount per installment'],
+    [!hasInstallments || filled('installment_start_date'), 'installment_start_date', 'First installment date'],
+    [filled('nid_number') || filled('passport_number'), 'nid_number', 'NID or passport number'],
+    [filled('date_of_birth'), 'date_of_birth', 'Date of birth'],
+    [filled('nationality'), 'nationality', 'Nationality'],
+    [filled('religion'), 'religion', 'Religion'],
+    [filled('father_name'), 'father_name', "Father's name"],
+    [filled('mother_name'), 'mother_name', "Mother's name"],
+    [filled('present_address'), 'present_address', 'Present address'],
+    [filled('permanent_address'), 'permanent_address', 'Permanent address'],
+    [filled('nominee_name'), 'nominee_name', 'Nominee name'],
+    [filled('nominee_relationship'), 'nominee_relationship', 'Nominee relationship'],
+    [filled('nominee_father_or_husband_name'), 'nominee_father_or_husband_name', 'Nominee father/husband name'],
+    [filled('nominee_mobile'), 'nominee_mobile', 'Nominee mobile'],
+    [filled('nominee_nid'), 'nominee_nid', 'Nominee NID'],
+    [filled('nominee_date_of_birth'), 'nominee_date_of_birth', 'Nominee date of birth'],
+    [filled('remarks'), 'remarks', 'Remarks'],
+  ];
+  return checks.filter(([ok]) => !ok).map(([, field, label]) => ({ field, label }));
+};
 
 // HTML date inputs need YYYY-MM-DD even when the API returns a full timestamp.
 const dateInputValue = (value?: string | null): string => {
@@ -270,6 +323,7 @@ export function LegacyEntryForm() {
           ...EMPTY_FORM,
           // Customer identity and contact details come from the existing record.
           full_name: info?.full_name_en || app.customer_name || customer?.full_name || '',
+          full_name_bn: info?.full_name_bn || '',
           mobile: info?.mobile_number || app.customer_phone || '',
           email: info?.personal_email || customer?.email || '',
           customer_id_number: app.customer_id_number || info?.customer_id_number || '',
@@ -441,49 +495,30 @@ export function LegacyEntryForm() {
     const mobile = form.mobile.trim();
     const totalPrice = money(form.total_price);
 
-    if (!fullName) {
-      setError('Customer full name is required.');
-      return null;
-    }
-    if (!mobile) {
-      setError('Mobile number is required.');
-      return null;
-    }
-    if (!form.application_date.trim()) {
-      setError('Application date is required for a previous application.');
-      return null;
-    }
-    if (!form.package_type.trim()) {
-      setError('Package is required to create the application ID.');
-      return null;
-    }
-    if (!form.business_code.trim()) {
-      setError('Project is required to create the application ID.');
-      return null;
-    }
-    if (!form.customer_id_number.trim()) {
-      if (!form.date_of_birth.trim()) {
-        setError('Date of birth is required to create the customer ID.');
-        return null;
+    const missing = missingRequiredFields(form);
+    if (missing.length > 0 || totalPrice === null) {
+      setError(`Fill in the required fields: ${missing.map((item) => item.label).join(', ')}.`);
+      // Bring the first missing field into view so it is easy to find on this long form.
+      if (typeof document !== 'undefined' && missing[0]) {
+        const target = document.getElementById(fieldId(missing[0].field));
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.focus({ preventScroll: true });
+        }
       }
-      if (!/[A-Za-z0-9]/.test(form.ref_id)) {
-        setError('Reference ID is required to create the customer ID.');
-        return null;
-      }
-    }
-    if (totalPrice === null || totalPrice <= 0) {
-      setError('Total price must be greater than zero.');
       return null;
     }
 
     return {
       full_name: fullName,
+      full_name_bn: text(form.full_name_bn),
       mobile,
       email: text(form.email),
       customer_id_number: text(form.customer_id_number),
       ref_id: text(form.ref_id),
       business_code: text(form.business_code),
       division_name: text(form.division_name),
+      division_name_custom: form.division_name === 'Others' ? text(form.division_name_custom) : null,
       package_type: text(form.package_type),
       number_of_ownership: whole(form.number_of_ownership, 1),
       total_price: totalPrice,
@@ -493,6 +528,7 @@ export function LegacyEntryForm() {
       phase2_status: text(form.phase2_status),
       lead_source: text(form.lead_source),
       dealing_officer_name: text(form.dealing_officer_name),
+      remarks: text(form.remarks),
       father_name: text(form.father_name),
       mother_name: text(form.mother_name),
       spouse_name: text(form.spouse_name),
@@ -774,10 +810,11 @@ export function LegacyEntryForm() {
 
       <Section
         title="Customer & Application"
-        subtitle="Required: customer name, mobile, total price, project, package and previous application date. Leave Customer ID blank to generate it from mobile + date of birth + Reference ID."
+        subtitle="Fields marked * are required. Leave Customer ID blank to generate it from mobile + date of birth + Reference ID."
       >
-        <Input label="Full name" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
-        <Input label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
+        <Input id={fieldId('full_name')} label="Applicant name (English)" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
+        <Input id={fieldId('full_name_bn')} label="Applicant name (Bangla)" required lang="bn" value={form.full_name_bn} onChange={(e) => update('full_name_bn', e.target.value)} placeholder="আবেদনকারীর নাম" />
+        <Input id={fieldId('mobile')} label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
         <Input label="Email" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} />
         <Input
           label="Customer ID (existing, optional)"
@@ -787,20 +824,22 @@ export function LegacyEntryForm() {
           helperText="Leave blank to auto-generate a new SG customer ID."
         />
         <Input
+          id={fieldId('ref_id')}
           label="Reference ID (previous)"
-          required={!form.customer_id_number.trim()}
+          required
           maxLength={37}
           value={form.ref_id}
           onChange={(e) => update('ref_id', e.target.value)}
           placeholder="0042"
           helperText={
             form.customer_id_number.trim()
-              ? 'Ignored because an existing Customer ID was entered.'
+              ? 'Kept as the reference only; the existing Customer ID stays unchanged.'
               : `If the customer has no ID yet: ${customerIdPreview}`
           }
         />
         {businesses.length > 0 ? (
           <Select
+            id={fieldId('business_code')}
             label="Project / business"
             required
             options={businessOptions}
@@ -808,13 +847,39 @@ export function LegacyEntryForm() {
             onChange={(e) => update('business_code', e.target.value)}
           />
         ) : (
-          <Input label="Business code" required value={form.business_code} onChange={(e) => update('business_code', e.target.value)} placeholder="SCH" />
+          <Input id={fieldId('business_code')} label="Business code" required value={form.business_code} onChange={(e) => update('business_code', e.target.value)} placeholder="SCH" />
         )}
-        <Input label="Division name" value={form.division_name} onChange={(e) => update('division_name', e.target.value)} />
-        <Input label="Package" required value={form.package_type} onChange={(e) => update('package_type', e.target.value)} />
+        <Select
+          id={fieldId('division_name')}
+          label="Division name / form type"
+          required
+          options={[
+            { value: '', label: 'Select division / form type' },
+            ...DIVISION_FORM_TYPES.map((name) => ({ value: name, label: name })),
+            // Older drafts may hold a free-text division; keep it selectable instead of losing it.
+            ...(form.division_name && !(DIVISION_FORM_TYPES as readonly string[]).includes(form.division_name)
+              ? [{ value: form.division_name, label: form.division_name }]
+              : []),
+          ]}
+          value={form.division_name}
+          onChange={(e) => update('division_name', e.target.value)}
+        />
+        {form.division_name === 'Others' && (
+          <Input
+            id={fieldId('division_name_custom')}
+            label="Custom division name"
+            required
+            maxLength={150}
+            value={form.division_name_custom}
+            onChange={(e) => update('division_name_custom', e.target.value)}
+          />
+        )}
+        <Input id={fieldId('package_type')} label="Package" required value={form.package_type} onChange={(e) => update('package_type', e.target.value)} />
         <Input label="Lead source" value={form.lead_source} onChange={(e) => update('lead_source', e.target.value)} />
         <Input
+          id={fieldId('dealing_officer_name')}
           label="Dealing Officer (Sales)"
+          required
           value={form.dealing_officer_name}
           onChange={(e) => update('dealing_officer_name', e.target.value)}
           list="dealing-officer-options"
@@ -826,7 +891,7 @@ export function LegacyEntryForm() {
             <option key={name} value={name} />
           ))}
         </datalist>
-        <Input label="Application date" required type="date" value={form.application_date} onChange={(e) => update('application_date', e.target.value)} helperText="Used in the application ID (previous date, not today)." />
+        <Input id={fieldId('application_date')} label="Application date" required type="date" value={form.application_date} onChange={(e) => update('application_date', e.target.value)} helperText="Used in the application ID (previous date, not today)." />
         <Select
           label="Application status"
           options={[
@@ -857,9 +922,9 @@ export function LegacyEntryForm() {
       </Section>
 
       <Section title="Ownership & Pricing">
-        <Input label="Total price (BDT)" required type="number" min="0" step="0.01" value={form.total_price} onChange={(e) => update('total_price', e.target.value)} />
+        <Input id={fieldId('total_price')} label="Total price (BDT)" required type="number" min="0" step="0.01" value={form.total_price} onChange={(e) => update('total_price', e.target.value)} />
         <Input label="Discount (BDT)" type="number" min="0" step="0.01" value={form.discount_amount} onChange={(e) => update('discount_amount', e.target.value)} />
-        <Input label="Number of ownership" type="number" min="1" step="1" value={form.number_of_ownership} onChange={(e) => update('number_of_ownership', e.target.value)} />
+        <Input id={fieldId('number_of_ownership')} label="Number of ownership" required type="number" min="1" step="1" value={form.number_of_ownership} onChange={(e) => update('number_of_ownership', e.target.value)} />
       </Section>
 
       <Section
@@ -867,13 +932,15 @@ export function LegacyEntryForm() {
         subtitle="Schedules are generated automatically. Leave the per-installment amount blank to divide equally; a shortfall becomes a Rest Due row."
       >
         <Input label="Token money (BDT)" type="number" min="0" step="0.01" value={form.token_money} onChange={(e) => update('token_money', e.target.value)} />
-        <Input label="Booking money (BDT)" type="number" min="0" step="0.01" value={form.booking_money} onChange={(e) => update('booking_money', e.target.value)} />
-        <Input label="First booking date" type="date" value={form.booking_date} onChange={(e) => update('booking_date', e.target.value)} />
+        <Input id={fieldId('booking_money')} label="Booking money (BDT)" required type="number" min="0" step="0.01" value={form.booking_money} onChange={(e) => update('booking_money', e.target.value)} />
+        <Input id={fieldId('booking_date')} label="First booking date" required type="date" value={form.booking_date} onChange={(e) => update('booking_date', e.target.value)} />
         <Input label="Booking installments" type="number" min="1" step="1" value={form.booking_installment_count} onChange={(e) => update('booking_installment_count', e.target.value)} />
         <Input label="Booking amount per EMI" type="number" min="0" step="0.01" value={form.booking_installment_amount} onChange={(e) => update('booking_installment_amount', e.target.value)} />
         <Input label="Booking Rest Due date" type="date" value={form.booking_rest_due_date} onChange={(e) => update('booking_rest_due_date', e.target.value)} />
         <Select
+          id={fieldId('installment_type')}
           label="Installment type"
+          required
           options={[
             { value: 'monthly', label: 'Monthly' },
             { value: 'quarterly', label: 'Quarterly' },
@@ -883,9 +950,9 @@ export function LegacyEntryForm() {
           value={form.installment_type}
           onChange={(e) => update('installment_type', e.target.value)}
         />
-        <Input label="Number of installments" type="number" min="0" step="1" value={form.number_of_installments} onChange={(e) => update('number_of_installments', e.target.value)} />
-        <Input label="Amount per installment" type="number" min="0" step="0.01" value={form.installment_amount} onChange={(e) => update('installment_amount', e.target.value)} />
-        <Input label="First installment date" type="date" value={form.installment_start_date} onChange={(e) => update('installment_start_date', e.target.value)} />
+        <Input label="Number of installments" type="number" min="0" step="1" value={form.number_of_installments} onChange={(e) => update('number_of_installments', e.target.value)} helperText="Use 0 for a one-time full payment." />
+        <Input id={fieldId('installment_amount')} label="Amount per installment" required={whole(form.number_of_installments, 0) > 0} type="number" min="0" step="0.01" value={form.installment_amount} onChange={(e) => update('installment_amount', e.target.value)} />
+        <Input id={fieldId('installment_start_date')} label="First installment date" required={whole(form.number_of_installments, 0) > 0} type="date" value={form.installment_start_date} onChange={(e) => update('installment_start_date', e.target.value)} />
         <Input label="Installment Rest Due date" type="date" value={form.installment_rest_due_date} onChange={(e) => update('installment_rest_due_date', e.target.value)} />
       </Section>
 
@@ -906,14 +973,21 @@ export function LegacyEntryForm() {
       </Section>
 
       <Section title="Applicant Details" subtitle="Identity and profile details of the applicant. Everything for this previous entry is entered on this one page.">
-        <Input label="NID number" value={form.nid_number} onChange={(e) => update('nid_number', e.target.value)} />
-        <Input label="Passport number" value={form.passport_number} onChange={(e) => update('passport_number', e.target.value)} />
+        <Input
+          id={fieldId('nid_number')}
+          label="NID number"
+          required={!form.passport_number.trim()}
+          value={form.nid_number}
+          onChange={(e) => update('nid_number', e.target.value)}
+          helperText="NID or passport — at least one is required."
+        />
+        <Input label="Passport number" required={!form.nid_number.trim()} value={form.passport_number} onChange={(e) => update('passport_number', e.target.value)} />
         <Input label="TIN number" value={form.tin_number} onChange={(e) => update('tin_number', e.target.value)} />
-        <Input label="Date of birth" required={!form.customer_id_number.trim()} type="date" value={form.date_of_birth} onChange={(e) => update('date_of_birth', e.target.value)} />
-        <Input label="Nationality" value={form.nationality} onChange={(e) => update('nationality', e.target.value)} />
-        <Input label="Religion" value={form.religion} onChange={(e) => update('religion', e.target.value)} />
-        <Input label="Father name" value={form.father_name} onChange={(e) => update('father_name', e.target.value)} />
-        <Input label="Mother name" value={form.mother_name} onChange={(e) => update('mother_name', e.target.value)} />
+        <Input id={fieldId('date_of_birth')} label="Date of birth" required type="date" value={form.date_of_birth} onChange={(e) => update('date_of_birth', e.target.value)} />
+        <Input id={fieldId('nationality')} label="Nationality" required value={form.nationality} onChange={(e) => update('nationality', e.target.value)} />
+        <Input id={fieldId('religion')} label="Religion" required value={form.religion} onChange={(e) => update('religion', e.target.value)} />
+        <Input id={fieldId('father_name')} label="Father's name" required value={form.father_name} onChange={(e) => update('father_name', e.target.value)} />
+        <Input id={fieldId('mother_name')} label="Mother's name" required value={form.mother_name} onChange={(e) => update('mother_name', e.target.value)} />
         <Input label="Spouse name" value={form.spouse_name} onChange={(e) => update('spouse_name', e.target.value)} />
         <Input label="Profession" value={form.profession} onChange={(e) => update('profession', e.target.value)} />
         <Input label="Occupation" value={form.occupation} onChange={(e) => update('occupation', e.target.value)} />
@@ -922,8 +996,8 @@ export function LegacyEntryForm() {
         <Input label="Phone number" value={form.phone_number} onChange={(e) => update('phone_number', e.target.value)} />
         <Input label="Cell number" value={form.cell_number} onChange={(e) => update('cell_number', e.target.value)} />
         <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-          <Textarea label="Present address" value={form.present_address} onChange={(e) => update('present_address', e.target.value)} />
-          <Textarea label="Permanent address" value={form.permanent_address} onChange={(e) => update('permanent_address', e.target.value)} />
+          <Textarea id={fieldId('present_address')} label="Present address" required value={form.present_address} onChange={(e) => update('present_address', e.target.value)} />
+          <Textarea id={fieldId('permanent_address')} label="Permanent address" required value={form.permanent_address} onChange={(e) => update('permanent_address', e.target.value)} />
           <Textarea label="Office address" value={form.office_address} onChange={(e) => update('office_address', e.target.value)} />
         </div>
       </Section>
@@ -935,17 +1009,32 @@ export function LegacyEntryForm() {
         <Input label="Account number" value={form.account_number} onChange={(e) => update('account_number', e.target.value)} />
       </Section>
 
-      <Section title="Nominee" subtitle="Optional. Additional nominees and their documents can be added after saving.">
-        <Input label="Nominee name" value={form.nominee_name} onChange={(e) => update('nominee_name', e.target.value)} />
+      <Section title="Nominee" subtitle="One nominee is required. Additional nominees and their documents can be added after saving.">
+        <Input id={fieldId('nominee_name')} label="Nominee name" required value={form.nominee_name} onChange={(e) => update('nominee_name', e.target.value)} />
         <NomineeRelationFields
           label="Relationship"
+          required
           value={form.nominee_relationship}
           onChange={(value) => update('nominee_relationship', value)}
         />
-        <Input label="Father / husband name" value={form.nominee_father_or_husband_name} onChange={(e) => update('nominee_father_or_husband_name', e.target.value)} />
-        <Input label="Nominee mobile" value={form.nominee_mobile} onChange={(e) => update('nominee_mobile', e.target.value)} />
-        <Input label="Nominee NID" value={form.nominee_nid} onChange={(e) => update('nominee_nid', e.target.value)} />
-        <Input label="Nominee date of birth" type="date" value={form.nominee_date_of_birth} onChange={(e) => update('nominee_date_of_birth', e.target.value)} />
+        <Input id={fieldId('nominee_father_or_husband_name')} label="Father / husband name" required value={form.nominee_father_or_husband_name} onChange={(e) => update('nominee_father_or_husband_name', e.target.value)} />
+        <Input id={fieldId('nominee_mobile')} label="Nominee mobile" required value={form.nominee_mobile} onChange={(e) => update('nominee_mobile', e.target.value)} />
+        <Input id={fieldId('nominee_nid')} label="Nominee NID" required value={form.nominee_nid} onChange={(e) => update('nominee_nid', e.target.value)} />
+        <Input id={fieldId('nominee_date_of_birth')} label="Nominee date of birth" required type="date" value={form.nominee_date_of_birth} onChange={(e) => update('nominee_date_of_birth', e.target.value)} />
+      </Section>
+
+      <Section title="Remarks" subtitle="Saved as an internal remark on the application (not shown to the customer).">
+        <div className="sm:col-span-2 lg:col-span-3">
+          <Textarea
+            id={fieldId('remarks')}
+            label="Remarks"
+            required
+            maxLength={5000}
+            value={form.remarks}
+            onChange={(e) => update('remarks', e.target.value)}
+            placeholder="Where this record came from, special terms, notes for Accounts…"
+          />
+        </div>
       </Section>
 
       <Section

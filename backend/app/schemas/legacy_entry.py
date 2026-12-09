@@ -18,12 +18,15 @@ class LegacyManualEntryRequest(BaseModel):
 
     # Customer / application
     full_name: str = Field(min_length=1, max_length=255)
+    full_name_bn: Optional[str] = Field(default=None, max_length=255)
     mobile: str = Field(min_length=6, max_length=20)
     email: Optional[str] = None
     customer_id_number: Optional[str] = None
     ref_id: Optional[str] = Field(default=None, max_length=37)
     business_code: Optional[str] = None
     division_name: Optional[str] = None
+    # Free-text division when ``division_name`` is "Others".
+    division_name_custom: Optional[str] = Field(default=None, max_length=150)
     package_type: Optional[str] = None
     number_of_ownership: int = Field(default=1, ge=1)
     total_price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
@@ -33,6 +36,8 @@ class LegacyManualEntryRequest(BaseModel):
     phase2_status: Optional[str] = None
     lead_source: Optional[str] = None
     dealing_officer_name: Optional[str] = Field(default=None, max_length=255)
+    # Saved as an internal remark on the created application.
+    remarks: Optional[str] = Field(default=None, max_length=5000)
 
     # Applicant details (Phase 1 + Phase 2)
     father_name: Optional[str] = None

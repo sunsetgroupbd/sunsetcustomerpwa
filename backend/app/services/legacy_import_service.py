@@ -19,6 +19,7 @@ from app.core.exceptions import ManualEntryWarningsException, ValidationError
 from app.models.application import (
     ApplicantInfo,
     Application,
+    ApplicationRemark,
     ApplicationStatus,
     ApplicationStatusHistory,
     BankDetail,
@@ -616,6 +617,61 @@ class LegacyImportService:
 
         return warnings
 
+    @staticmethod
+    def _missing_manual_entry_fields(data: dict[str, Any]) -> list[str]:
+        """Labels of the fields a manual previous entry must fill in.
+
+        Only the manual form enforces these. Excel/CSV import keeps accepting
+        older, incomplete rows.
+        """
+        def filled(key: str) -> bool:
+            return bool(_clean_str(data.get(key)))
+
+        def positive(key: str) -> bool:
+            return _parse_decimal(data.get(key), Decimal("0")) > 0
+
+        required: list[tuple[bool, str]] = [
+            (bool(re.search(r"[A-Za-z0-9]", str(data.get("ref_id") or ""))), "Reference ID"),
+            (bool(_parse_date(data.get("application_date"))), "Application date"),
+            (filled("full_name"), "Applicant name (English)"),
+            (filled("full_name_bn"), "Applicant name (Bangla)"),
+            (filled("father_name"), "Father's name"),
+            (filled("mother_name"), "Mother's name"),
+            (filled("present_address"), "Present address"),
+            (filled("permanent_address"), "Permanent address"),
+            (bool(_normalize_phone(data.get("mobile"))), "Mobile number"),
+            (filled("nationality"), "Nationality"),
+            (bool(_parse_date(data.get("date_of_birth"))), "Date of birth"),
+            (filled("nid_number") or filled("passport_number"), "NID or passport number"),
+            (filled("religion"), "Religion"),
+            (filled("nominee_name"), "Nominee name"),
+            (filled("nominee_relationship"), "Nominee relationship"),
+            (filled("nominee_father_or_husband_name"), "Nominee father/husband name"),
+            (filled("nominee_mobile"), "Nominee mobile"),
+            (filled("nominee_nid"), "Nominee NID"),
+            (bool(_parse_date(data.get("nominee_date_of_birth"))), "Nominee date of birth"),
+            (filled("business_code"), "Project"),
+            (filled("package_type"), "Package"),
+            (_parse_int(data.get("number_of_ownership"), 0) >= 1, "Number of ownership"),
+            (positive("total_price"), "Total price"),
+            (positive("booking_money"), "Booking money"),
+            (bool(_parse_date(data.get("booking_date"))), "Booking date"),
+            (filled("installment_type"), "Installment type"),
+            (filled("dealing_officer_name"), "Dealing officer (Sales)"),
+            (filled("division_name"), "Division name / form type"),
+            (filled("remarks"), "Remarks"),
+        ]
+        # Installment details matter only when there are installments; zero
+        # installments is a valid one-time payment plan.
+        if _parse_int(data.get("number_of_installments"), 0) > 0:
+            required += [
+                (positive("installment_amount"), "Amount per installment"),
+                (bool(_parse_date(data.get("installment_start_date"))), "First installment date"),
+            ]
+        if (_clean_str(data.get("division_name")) or "").lower() == "others":
+            required.append((filled("division_name_custom"), "Custom division name"))
+        return [label for ok, label in required if not ok]
+
     def create_manual_entry(self, data: dict[str, Any], user: User) -> Application:
         """Create one previous application from the manual entry form.
 
@@ -632,12 +688,25 @@ class LegacyImportService:
             )
         if not _clean_str(data.get("package_type")):
             raise ValidationError("Package is required to generate the previous application ID.")
+        missing = self._missing_manual_entry_fields(data)
+        if missing:
+            raise ValidationError("Required fields are missing: " + ", ".join(missing) + ".")
 
         warnings = self._manual_entry_warnings(data)
         if warnings and not data.get("confirm_warnings"):
             raise ManualEntryWarningsException(warnings)
         try:
             app = self.import_row(dict(data), user, source="manual")
+            remarks = _clean_str(data.get("remarks"))
+            if remarks:
+                self.db.add(
+                    ApplicationRemark(
+                        application_id=app.id,
+                        user_id=user.id,
+                        remark=remarks,
+                        visibility="internal",
+                    )
+                )
             AuditService(self.db).log(
                 user.id,
                 "legacy_entry.manual_created",
@@ -826,6 +895,7 @@ class LegacyImportService:
             lead_source=lead_source,
             dealing_officer_name=_clean_str(row.get("dealing_officer_name")),
             division_name=_clean_str(row.get("division_name")),
+            division_name_custom=_clean_str(row.get("division_name_custom")),
             assigned_cr_id=assigned_cr_id,
             application_date=app_date,
             application_status=app_status,
@@ -856,6 +926,7 @@ class LegacyImportService:
             ApplicantInfo(
                 application_id=app.id,
                 full_name_en=full_name,
+                full_name_bn=_clean_str(row.get("full_name_bn")),
                 mobile_number=mobile,
                 phone_number=_clean_str(row.get("phone_number")),
                 cell_number=_clean_str(row.get("cell_number")) or mobile,
