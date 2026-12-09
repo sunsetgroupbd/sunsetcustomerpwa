@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { InAppNotification } from '@/lib/types';
 import { Icons } from '@/components/ui/Icons';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 
 export const MobileNavBar: React.FC = () => {
   const pathname = usePathname();
@@ -311,7 +312,7 @@ export const MobileNavBar: React.FC = () => {
                   <p className="text-[11px] text-slate-400 mt-0.5">No notifications at this time.</p>
                 </div>
               ) : (
-                notifications.map((notif) => (
+                notifications.map((notif, index) => (
                   <div
                     key={notif.id}
                     onClick={() => handleNotificationClick(notif)}
@@ -319,6 +320,7 @@ export const MobileNavBar: React.FC = () => {
                       !notif.is_read ? 'bg-emerald-50/50' : ''
                     }`}
                   >
+                    <div className="shrink-0 self-start"><SerialNumber number={index + 1} /></div>
                     {getNotificationIcon(notif.type)}
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-1">

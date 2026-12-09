@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { InAppNotification } from '@/lib/types';
 import { Icons } from '@/components/ui/Icons';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 
 export const NotificationBell: React.FC = () => {
   const router = useRouter();
@@ -234,7 +235,7 @@ export const NotificationBell: React.FC = () => {
                 <p className="text-[11px] text-slate-400 mt-0.5">No notifications at this moment.</p>
               </div>
             ) : (
-              notifications.map((notif) => (
+              notifications.map((notif, index) => (
                 <div
                   key={notif.id}
                   onClick={() => handleNotificationClick(notif)}
@@ -242,6 +243,7 @@ export const NotificationBell: React.FC = () => {
                     !notif.is_read ? 'bg-emerald-50/40' : ''
                   }`}
                 >
+                  <div className="shrink-0 self-start"><SerialNumber number={index + 1} /></div>
                   {getNotificationIcon(notif.type)}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-1">

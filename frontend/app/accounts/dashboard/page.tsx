@@ -11,6 +11,7 @@ import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { SerialCell, SerialHeading, SerialNumber } from '@/components/ui/SerialNumber';
 import { Modal } from '@/components/ui/Modal';
 import { Textarea } from '@/components/ui/Textarea';
 import { Alert } from '@/components/ui/Alert';
@@ -544,7 +545,7 @@ function AccountsDashboardContent() {
             <>
               {/* Mobile cards */}
               <div className="md:hidden space-y-3">
-                {pendingPayments.map((tx) => {
+                {pendingPayments.map((tx, index) => {
                   const hasReceipt = Boolean(tx.receipt_url || (tx.receipts && tx.receipts.length > 0));
                   return (
                     <div
@@ -554,6 +555,7 @@ function AccountsDashboardContent() {
                       <span className="absolute inset-y-0 left-0 w-1 bg-amber-400" />
                       <div className="flex items-start justify-between gap-2 pl-1">
                         <div className="flex items-center gap-2.5 min-w-0">
+                          <SerialNumber number={index + 1} />
                           <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center justify-center text-[11px] font-bold shrink-0">
                             {initials(tx.customer_name)}
                           </div>
@@ -614,6 +616,7 @@ function AccountsDashboardContent() {
                 <table className="w-full text-left text-xs text-slate-600 border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-500 uppercase font-bold text-[10px] tracking-wider">
+                      <SerialHeading />
                       <th className="px-3 py-2.5">Application</th>
                       <th className="px-3 py-2.5">Customer</th>
                       <th className="px-3 py-2.5">Payment</th>
@@ -624,10 +627,11 @@ function AccountsDashboardContent() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {pendingPayments.map((tx) => {
+                    {pendingPayments.map((tx, index) => {
                       const hasReceipt = Boolean(tx.receipt_url || (tx.receipts && tx.receipts.length > 0));
                       return (
                         <tr key={tx.id} className="hover:bg-amber-50/30 transition-colors">
+                          <SerialCell number={index + 1} />
                           <td className="px-3 py-2.5 whitespace-nowrap">
                             <span className="font-bold text-slate-900">
                               #{tx.application_number || tx.application_id}
@@ -700,7 +704,7 @@ function AccountsDashboardContent() {
             <>
               {/* Mobile Card Feed (App Mode) */}
               <div className="md:hidden space-y-3">
-                {filteredApps.map((app) => (
+                {filteredApps.map((app, index) => (
                   <div
                     key={app.id}
                     onClick={() => handleInspectApp(app)}
@@ -708,7 +712,8 @@ function AccountsDashboardContent() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <span className="font-bold text-slate-900 text-xs block">
+                        <span className="font-bold text-slate-900 text-xs flex items-center gap-2">
+                          <SerialNumber number={index + 1} />
                           {app.application_number || app.reference_number}
                         </span>
                         <span className="text-[11px] text-slate-500 font-medium block">
@@ -771,6 +776,7 @@ function AccountsDashboardContent() {
                 <table className="w-full text-left text-xs text-slate-600 border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 uppercase font-semibold text-[11px]">
+                      <SerialHeading />
                       <th className="p-3">Application #</th>
                       <th className="p-3">Customer</th>
                       <th className="p-3">Division</th>
@@ -781,8 +787,9 @@ function AccountsDashboardContent() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredApps.map((app) => (
+                    {filteredApps.map((app, index) => (
                       <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                        <SerialCell number={index + 1} />
                         <td className="p-3 font-bold text-slate-900">
                           {app.application_number || app.reference_number}
                         </td>

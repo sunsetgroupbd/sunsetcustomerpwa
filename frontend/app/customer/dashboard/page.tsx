@@ -9,6 +9,7 @@ import { Application, CustomerProfileData } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { SerialCell, SerialHeading, SerialNumber } from '@/components/ui/SerialNumber';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
@@ -285,13 +286,14 @@ export default function CustomerDashboardPage() {
             subtitle="These ownership files have been registered and are being prepared by Customer Relations."
           >
             <div className="divide-y divide-slate-100">
-              {draftApps.map((draft) => (
+              {draftApps.map((draft, index) => (
                 <div
                   key={draft.id}
                   className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div>
                     <div className="flex items-center gap-2">
+                      <SerialNumber number={index + 1} />
                       <span className="font-mono text-xs font-bold text-slate-900">
                         {draft.reference_number}
                       </span>
@@ -335,10 +337,11 @@ export default function CustomerDashboardPage() {
             <div>
               {/* Mobile Card List */}
               <div className="md:hidden divide-y divide-slate-100">
-                {submittedApps.map((app) => (
+                {submittedApps.map((app, index) => (
                   <div key={app.id} className="py-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono font-bold text-xs text-slate-900">
+                      <span className="flex items-center gap-2 font-mono font-bold text-xs text-slate-900">
+                        <SerialNumber number={index + 1} />
                         {app.reference_number || (app as any).application_number}
                       </span>
                       <Badge status={app.status} />
@@ -380,6 +383,7 @@ export default function CustomerDashboardPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
                     <tr>
+                      <SerialHeading />
                       <th className="py-3 px-4">Reference No.</th>
                       <th className="py-3 px-4">Division</th>
                       <th className="py-3 px-4">Package</th>
@@ -389,8 +393,9 @@ export default function CustomerDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {submittedApps.map((app) => (
+                    {submittedApps.map((app, index) => (
                       <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                        <SerialCell number={index + 1} />
                         <td className="py-3 px-4 font-mono font-bold text-slate-900">
                           {app.reference_number || (app as any).application_number}
                         </td>

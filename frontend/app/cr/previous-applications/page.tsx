@@ -10,6 +10,7 @@ import { Application } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { SerialCell, SerialHeading, SerialNumber } from '@/components/ui/SerialNumber';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
@@ -131,7 +132,7 @@ export default function CrPreviousApplicationsPage() {
             <>
               {/* Mobile cards */}
               <div className="md:hidden space-y-3">
-                {applications.map((app) => (
+                {applications.map((app, index) => (
                   <div
                     key={app.id}
                     className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden"
@@ -142,7 +143,8 @@ export default function CrPreviousApplicationsPage() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <span className="font-bold text-slate-900 text-xs block">
+                          <span className="font-bold text-slate-900 text-xs flex items-center gap-2">
+                            <SerialNumber number={index + 1} />
                             {app.application_number || app.reference_number}
                           </span>
                           <span className="text-[11px] text-slate-500 font-medium block">
@@ -190,6 +192,7 @@ export default function CrPreviousApplicationsPage() {
                 <table className="w-full text-left text-xs text-slate-600 border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-700 uppercase font-semibold text-[11px]">
+                      <SerialHeading />
                       <th className="p-3">Application #</th>
                       <th className="p-3">Customer</th>
                       <th className="p-3">Division</th>
@@ -201,8 +204,9 @@ export default function CrPreviousApplicationsPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {applications.map((app) => (
+                    {applications.map((app, index) => (
                       <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                        <SerialCell number={index + 1} />
                         <td className="p-3 font-bold text-slate-900">
                           {app.application_number || app.reference_number}
                         </td>

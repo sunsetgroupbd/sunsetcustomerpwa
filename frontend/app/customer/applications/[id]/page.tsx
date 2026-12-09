@@ -9,6 +9,7 @@ import { Application, ApplicationEditRequest } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 import { Button } from '@/components/ui/Button';
 import { Icons } from '@/components/ui/Icons';
 import { Alert } from '@/components/ui/Alert';
@@ -384,7 +385,7 @@ export default function CustomerApplicationDetailPage({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {displayDocuments.map((doc) => {
+                  {displayDocuments.map((doc, index) => {
                     const docUrl = getDocumentUrl(doc);
                     const isImg = isImageFile(doc);
                     const isPdf = isPdfFile(doc);
@@ -398,7 +399,8 @@ export default function CustomerApplicationDetailPage({
                         <div>
                           {/* Card Header */}
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="font-bold text-slate-900 text-xs truncate" title={formattedType}>
+                            <SerialNumber number={index + 1} />
+                            <span className="flex-1 font-bold text-slate-900 text-xs truncate" title={formattedType}>
                               {formattedType}
                             </span>
                             <Badge status={doc.verification_status || 'pending'} />

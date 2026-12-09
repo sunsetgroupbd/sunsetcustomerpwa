@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Icons } from '@/components/ui/Icons';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 
 export interface CompanyBankAccount {
   bankName: string;
@@ -97,6 +98,7 @@ export const CompanyBankAccountsCard: React.FC<{ className?: string }> = ({ clas
                 {/* Bank Name & Tag */}
                 <div className="flex items-center justify-between gap-2 mb-2 pb-2 border-b border-slate-200/60">
                   <div className="flex items-center gap-2">
+                    <SerialNumber number={index + 1} />
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: acc.accentColor }}

@@ -10,6 +10,7 @@ import { Application, Business, IncomingLeadItem } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { SerialCell, SerialHeading, SerialNumber } from '@/components/ui/SerialNumber';
 import { Button } from '@/components/ui/Button';
 import { Icons } from '@/components/ui/Icons';
 import { openSmsWithCredentials } from '@/lib/sms';
@@ -504,10 +505,11 @@ export default function SalesDashboardPage() {
             <div>
               {/* Mobile View */}
               <div className="md:hidden divide-y divide-slate-100">
-                {applications.map((app) => (
+                {applications.map((app, index) => (
                   <div key={app.id} className="py-3.5 block hover:bg-slate-50 transition-colors">
                     <div className="flex items-center justify-between mb-1.5">
                       <div className="flex items-center gap-2">
+                        <SerialNumber number={index + 1} />
                         <span className="font-mono font-bold text-xs text-slate-900">
                           {app.reference_number || (app as any).application_number}
                         </span>
@@ -554,6 +556,7 @@ export default function SalesDashboardPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
                     <tr>
+                      <SerialHeading />
                       <th className="py-3 px-4">Ref Number</th>
                       <th className="py-3 px-4">Customer Name</th>
                       <th className="py-3 px-4">Mobile Phone</th>
@@ -567,8 +570,9 @@ export default function SalesDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {applications.map((app) => (
+                    {applications.map((app, index) => (
                       <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                        <SerialCell number={index + 1} />
                         <td className="py-3 px-4 font-mono font-bold text-slate-900">
                           {app.reference_number || (app as any).application_number}
                         </td>

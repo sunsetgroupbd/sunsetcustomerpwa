@@ -708,6 +708,10 @@
     grid-column: span 2 / span 2;
   }
 
+  .row-span-3 {
+    grid-row: span 3 / span 3;
+  }
+
   .container {
     width: 100%;
   }
@@ -1493,6 +1497,10 @@
 
   .grid-cols-3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .grid-cols-\[auto_minmax\(0\,1fr\)_minmax\(0\,1fr\)\] {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .flex-col {
@@ -5339,6 +5347,10 @@
       grid-column: span 1 / span 1;
     }
 
+    .md\:row-span-1 {
+      grid-row: span 1 / span 1;
+    }
+
     .md\:block {
       display: block;
     }
@@ -5379,8 +5391,8 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 
-    .md\:grid-cols-\[minmax\(0\,1\.5fr\)_minmax\(0\,1\.4fr\)_minmax\(0\,1fr\)_minmax\(0\,1fr\)_4\.5rem\] {
-      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
+    .md\:grid-cols-\[2rem_minmax\(0\,1\.5fr\)_minmax\(0\,1\.4fr\)_minmax\(0\,1fr\)_minmax\(0\,1fr\)_4\.5rem\] {
+      grid-template-columns: 2rem minmax(0, 1.5fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 4.5rem;
     }
 
     .md\:flex-row {

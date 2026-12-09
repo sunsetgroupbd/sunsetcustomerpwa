@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 
 const PAGE_SIZE = 50;
-const columns = 'md:grid-cols-[minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem]';
+const columns = 'md:grid-cols-[2rem_minmax(0,1.5fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_4.5rem]';
 const statusOptions = [
   { value: '', label: 'All statuses' },
   { value: 'pending_verification', label: 'Pending verification' },
@@ -54,7 +55,7 @@ function DetailGroup({ title, fields }: { title: string; fields: [string, ReactN
   );
 }
 
-function PaymentRow({ tx }: { tx: PaymentAuditRecord }) {
+function PaymentRow({ tx, serial }: { tx: PaymentAuditRecord; serial: number }) {
   const isVerified = tx.status === 'verified';
   const statusColor = isVerified ? 'bg-emerald-50 text-emerald-800'
     : tx.status === 'rejected' ? 'bg-rose-50 text-rose-800'
@@ -63,7 +64,8 @@ function PaymentRow({ tx }: { tx: PaymentAuditRecord }) {
 
   return (
     <details className="group border-b border-slate-200 last:border-0">
-      <summary className={`grid list-none cursor-pointer grid-cols-2 items-start gap-x-3 gap-y-2 px-3 py-3 text-xs hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-700 sm:px-4 md:items-center [&::-webkit-details-marker]:hidden ${columns}`}>
+      <summary className={`grid list-none cursor-pointer grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-3 py-3 text-xs hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-700 sm:px-4 md:items-center [&::-webkit-details-marker]:hidden ${columns}`}>
+        <span className="row-span-3 md:row-span-1"><SerialNumber number={serial} /></span>
         <span className="min-w-0 break-words">
           <span className="block font-semibold text-slate-900">{tx.customer_name || 'Customer name unavailable'}</span>
           <span className="mt-0.5 block text-slate-600">{tx.customer_phone || 'No mobile on file'}</span>
@@ -149,9 +151,9 @@ function PaymentResults({ search, status }: { search: string; status: string }) 
       {rows.length > 0 && (
         <div className="rounded-xl border border-slate-200">
           <div aria-hidden="true" className={`hidden gap-3 rounded-t-xl border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-600 md:grid ${columns}`}>
-            <span>Customer</span><span>Application / payment</span><span>Received / date</span><span>Status</span><span />
+            <span>#</span><span>Customer</span><span>Application / payment</span><span>Received / date</span><span>Status</span><span />
           </div>
-          {rows.map((tx) => <PaymentRow key={tx.id} tx={tx} />)}
+          {rows.map((tx, index) => <PaymentRow key={tx.id} tx={tx} serial={index + 1} />)}
         </div>
       )}
       {loading && <p role="status" className="py-2 text-sm text-slate-600">Loading {rows.length ? 'older ' : ''}payments…</p>}

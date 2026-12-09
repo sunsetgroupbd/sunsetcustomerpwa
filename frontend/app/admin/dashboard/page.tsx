@@ -10,6 +10,7 @@ import { Application, ApplicationEditRequest, Business, DashboardStats, User } f
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { SerialCell, SerialHeading } from '@/components/ui/SerialNumber';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
@@ -463,6 +464,7 @@ function AdminDashboardContent() {
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
               <tr>
+                <SerialHeading />
                 <th className="py-3 px-4">Customer / Ref</th>
                 <th className="py-3 px-4">Investment</th>
                 <th className="py-3 px-4">Added By (Sales Desk)</th>
@@ -472,7 +474,7 @@ function AdminDashboardContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {appsList.map((app) => {
+              {appsList.map((app, index) => {
                 const clientName = app.customer_name || app.applicant_info?.full_name_en || 'Registered Customer';
                 const clientPhone = app.customer_phone || app.applicant_info?.mobile_number || '-';
                 const bizCode = app.business_code || app.business?.code || 'SKH';
@@ -491,6 +493,7 @@ function AdminDashboardContent() {
 
                 return (
                   <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
+                    <SerialCell number={index + 1} />
                     <td className="py-3 px-4">
                       <div className="font-mono font-bold text-slate-900">{app.reference_number || (app as any).application_number}</div>
                       <div className="font-bold text-slate-900">{clientName}</div>
@@ -907,6 +910,7 @@ function AdminDashboardContent() {
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 text-slate-600 uppercase font-semibold border-y border-slate-200">
                       <tr>
+                        <SerialHeading />
                         <th className="py-3 px-4">Application Ref</th>
                         <th className="py-3 px-4">Applicant</th>
                         <th className="py-3 px-4">Requested By</th>
@@ -917,8 +921,9 @@ function AdminDashboardContent() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {editRequests.map((req) => (
+                      {editRequests.map((req, index) => (
                         <tr key={req.id} className="hover:bg-slate-50/80 transition-colors">
+                          <SerialCell number={index + 1} />
                           <td className="py-3 px-4 font-mono font-bold text-slate-900">
                             {req.application_number || `APP-${req.application_id}`}
                           </td>

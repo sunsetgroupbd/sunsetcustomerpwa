@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { LegacyEntryDraft } from '@/lib/types';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 import { Card } from '@/components/ui/Card';
 import { Icons } from '@/components/ui/Icons';
 
@@ -104,7 +105,7 @@ export function LegacyEntryDrafts({ basePath, hideWhenEmpty = false }: Props) {
         </div>
       ) : (
         <div className="space-y-2.5">
-          {drafts.map((draft) => {
+          {drafts.map((draft, index) => {
             const name = draft.data?.full_name?.trim() || 'Untitled draft';
             const mobile = draft.data?.mobile?.trim();
             const refId = draft.data?.ref_id?.trim();
@@ -116,6 +117,7 @@ export function LegacyEntryDrafts({ basePath, hideWhenEmpty = false }: Props) {
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
+                    <SerialNumber number={index + 1} />
                     <span className="text-sm font-bold text-slate-900 truncate">{name}</span>
                     <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                       Draft #{draft.id}

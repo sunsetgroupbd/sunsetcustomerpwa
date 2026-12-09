@@ -3,6 +3,7 @@
 import React from 'react';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 import { Icons } from '@/components/ui/Icons';
 import { ShareInventorySummary } from '@/lib/types';
 
@@ -556,7 +557,7 @@ export const ShareInventoryTracker: React.FC<ShareInventoryTrackerProps> = ({
       {/* Project Division Cards Grid - 3 by 3 row-wise */}
       <div className="p-4 sm:p-6 bg-slate-50/50">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {sortedProjects.map((proj) => {
+          {sortedProjects.map((proj, index) => {
             const code = proj.business_code.toUpperCase().trim();
             const logo = projectLogos[code] !== undefined ? projectLogos[code] : '/sunsetlogo.png';
             const isCombo = proj.is_combo_engine || code === 'SPC';
@@ -581,7 +582,8 @@ export const ShareInventoryTracker: React.FC<ShareInventoryTrackerProps> = ({
                 <div>
                   {/* Project Header */}
                   <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
-                    <div className="flex items-center gap-3 min-w-0">
+                     <div className="flex items-center gap-3 min-w-0">
+                       <SerialNumber number={index + 1} />
                       {logo ? (
                         <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
                           <img src={logo} alt={proj.business_name} className="w-full h-full object-contain" />

@@ -13,6 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { Icons } from '@/components/ui/Icons';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 
 export default function HomePage() {
   const router = useRouter();
@@ -332,7 +333,7 @@ export default function HomePage() {
 
         {/* Division Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {filteredBusinesses.map((biz) => {
+          {filteredBusinesses.map((biz, index) => {
             const isSKH = biz.code === 'SKH';
             const isDFI = biz.code === 'DFI';
             const isSCH = biz.code === 'SCH';
@@ -359,9 +360,12 @@ export default function HomePage() {
 
                 <div className="relative z-10">
                   <div className="flex items-center justify-between mb-3">
-                    <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${badgeColor}`}>
-                      {biz.code}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <SerialNumber number={index + 1} />
+                      <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${badgeColor}`}>
+                        {biz.code}
+                      </span>
+                    </div>
                     <div className="w-10 h-10 rounded-lg bg-white border border-slate-200/80 p-1 flex items-center justify-center shadow-2xs">
                       <img
                         src={
@@ -557,10 +561,10 @@ export default function HomePage() {
                     Audit Activity Log
                   </span>
                   <div className="max-h-36 overflow-y-auto space-y-1.5 border border-slate-100 rounded-xl p-2.5 bg-slate-50/50 text-[11px]">
-                    {trackResult.status_history.map((h) => (
+                    {trackResult.status_history.map((h, index) => (
                       <div key={h.id} className="flex items-baseline justify-between gap-2 border-b border-slate-100 last:border-0 pb-1 last:pb-0">
                         <div>
-                          <span className="font-semibold text-slate-800 capitalize">{h.new_status.replace(/_/g, ' ')}</span>
+                          <span className="flex items-center gap-2 font-semibold text-slate-800 capitalize"><SerialNumber number={index + 1} />{h.new_status.replace(/_/g, ' ')}</span>
                           {h.reason && <p className="text-[10px] text-slate-500">{h.reason}</p>}
                         </div>
                         <span className="text-[10px] text-slate-400 shrink-0 font-mono">

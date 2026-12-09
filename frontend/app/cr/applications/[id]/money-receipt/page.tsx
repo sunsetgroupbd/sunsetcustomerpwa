@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 
 interface ReceiptDocument {
   id: number | string;
@@ -326,7 +327,7 @@ export default function CrMoneyReceiptPage({ params }: { params: Promise<{ id: s
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      {moneyReceipts.map((document) => {
+                      {moneyReceipts.map((document, index) => {
                         const statusValue = String(document.verification_status || '').toLowerCase();
                         const fileUrl = document.download_url || document.url || '';
                         return (
@@ -335,6 +336,7 @@ export default function CrMoneyReceiptPage({ params }: { params: Promise<{ id: s
                             className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs sm:flex-row sm:items-center sm:justify-between"
                           >
                             <div className="flex min-w-0 items-center gap-2.5">
+                              <SerialNumber number={index + 1} />
                               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
                                 <Icons.FileText className="h-4 w-4" />
                               </span>

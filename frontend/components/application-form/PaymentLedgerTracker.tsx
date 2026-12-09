@@ -7,6 +7,7 @@ import { compressImageIfNeeded } from '@/lib/image';
 import { PaymentLedgerSummary, PaymentTransaction } from '@/lib/types';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
@@ -313,7 +314,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
           </div>
         ) : (
           <div className="space-y-2.5">
-            {ledger.transactions.map((tx) => {
+            {ledger.transactions.map((tx, index) => {
               const isVerified = tx.verification_status === 'verified';
               const isRejected = tx.verification_status === 'rejected';
               const isPending = !isVerified && !isRejected;
@@ -331,8 +332,9 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                 >
                   {/* Left: Info */}
                   <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-slate-900">
+                     <div className="flex items-center gap-2 flex-wrap">
+                       <SerialNumber number={index + 1} />
+                       <span className="font-bold text-sm text-slate-900">
                         {formatCurrency(tx.amount)}
                       </span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">

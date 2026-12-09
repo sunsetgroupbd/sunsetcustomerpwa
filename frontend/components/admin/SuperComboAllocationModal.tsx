@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Modal } from '@/components/ui/Modal';
+import { SerialCell, SerialHeading, SerialNumber } from '@/components/ui/SerialNumber';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Application } from '@/lib/types';
@@ -198,6 +199,7 @@ export const SuperComboAllocationModal: React.FC<SuperComboAllocationModalProps>
             <table className="w-full text-left border-collapse min-w-[640px]">
               <thead className="bg-slate-100/80 text-[11px] uppercase font-bold text-slate-600 border-b border-slate-200">
                 <tr>
+                  <SerialHeading />
                   <th className="py-3 px-4">Asset / Business Entity</th>
                   <th className="py-3 px-3 text-center">Share %</th>
                   <th className="py-3 px-4 text-right">Asset Valuation</th>
@@ -206,8 +208,9 @@ export const SuperComboAllocationModal: React.FC<SuperComboAllocationModalProps>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs font-medium">
-                {allocations.map((a) => (
+                {allocations.map((a, index) => (
                   <tr key={a.key} className="hover:bg-slate-50/80 transition-colors">
+                    <SerialCell number={index + 1} />
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 p-1 shrink-0 overflow-hidden shadow-2xs flex items-center justify-center">
@@ -258,7 +261,7 @@ export const SuperComboAllocationModal: React.FC<SuperComboAllocationModalProps>
           <div className="text-[10px] uppercase font-bold text-slate-500 px-0.5">
             Individual Asset Share Breakdown:
           </div>
-          {allocations.map((a) => (
+          {allocations.map((a, index) => (
             <div
               key={a.key}
               className="bg-white border border-slate-200 rounded-xl p-3 shadow-xs space-y-2.5"
@@ -266,6 +269,7 @@ export const SuperComboAllocationModal: React.FC<SuperComboAllocationModalProps>
               {/* Card Header */}
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
+                  <SerialNumber number={index + 1} />
                   <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 p-0.5 shrink-0 overflow-hidden shadow-2xs flex items-center justify-center">
                     <img src={a.logo} alt={a.shortName} className="w-full h-full object-contain" />
                   </div>

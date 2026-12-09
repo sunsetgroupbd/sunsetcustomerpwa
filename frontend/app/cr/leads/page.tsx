@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { Icons } from '@/components/ui/Icons';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 import { openSmsWithCredentials } from '@/lib/sms';
 import { getDivisionPackages } from '@/lib/packages';
 
@@ -1242,8 +1243,9 @@ export default function CrLeadsPage() {
                 <p className="text-slate-500">No existing projects found for this customer.</p>
               ) : (
                 <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                  {addProjectExisting.map((project) => (
+                  {addProjectExisting.map((project, index) => (
                     <li key={project.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+                      <SerialNumber number={index + 1} />
                       <span className="font-mono font-semibold text-slate-800">
                         {project.application_number}
                       </span>

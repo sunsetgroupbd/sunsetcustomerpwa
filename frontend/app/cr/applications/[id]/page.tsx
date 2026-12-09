@@ -9,6 +9,7 @@ import { Application, ApplicationEditRequest, ApplicationStatus } from '@/lib/ty
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { SerialNumber } from '@/components/ui/SerialNumber';
 import { Button } from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
@@ -663,7 +664,7 @@ export default function CrApplicationDetailPage({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {displayDocuments.map((doc) => {
+                  {displayDocuments.map((doc, index) => {
                     const docUrl = getDocumentUrl(doc);
                     const isImg = isImageFile(doc);
                     const isPdf = isPdfFile(doc);
@@ -677,7 +678,8 @@ export default function CrApplicationDetailPage({
                         {/* Header info */}
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="font-bold text-slate-900 text-xs truncate" title={formattedType}>
+                            <SerialNumber number={index + 1} />
+                            <span className="flex-1 font-bold text-slate-900 text-xs truncate" title={formattedType}>
                               {formattedType}
                             </span>
                             <Badge status={doc.verification_status || 'pending'} />
@@ -830,7 +832,7 @@ export default function CrApplicationDetailPage({
                   <p className="text-xs text-slate-400">No remarks logged yet.</p>
                 ) : (
                   <div className="space-y-3">
-                    {application.remarks?.map((rmk) => (
+                    {application.remarks?.map((rmk, index) => (
                       <div
                         key={rmk.id}
                         className={`p-3 rounded-lg border text-xs ${
@@ -838,7 +840,8 @@ export default function CrApplicationDetailPage({
                         }`}
                       >
                         <div className="flex items-center justify-between mb-1">
-                          <span className="font-bold text-slate-900">
+                          <span className="flex flex-wrap items-center gap-2 font-bold text-slate-900">
+                            <SerialNumber number={index + 1} />
                             {rmk.author_name || 'CR Officer'}
                             {rmk.is_internal && <span className="ml-2 text-[10px] text-amber-700 font-normal uppercase">(Internal Note)</span>}
                           </span>
