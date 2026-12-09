@@ -333,7 +333,7 @@ export default function HomePage() {
 
         {/* Division Cards Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          {filteredBusinesses.map((biz, index) => {
+          {filteredBusinesses.map((biz) => {
             const isSKH = biz.code === 'SKH';
             const isDFI = biz.code === 'DFI';
             const isSCH = biz.code === 'SCH';
@@ -361,7 +361,6 @@ export default function HomePage() {
                 <div className="relative z-10">
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
-                      <SerialNumber number={index + 1} />
                       <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${badgeColor}`}>
                         {biz.code}
                       </span>
