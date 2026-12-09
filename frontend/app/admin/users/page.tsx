@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { User } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
@@ -22,6 +23,11 @@ export default function AdminUsersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [roleFilter, setRoleFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebouncedValue(searchTerm);
+  // Search text used by the last request, and a counter so a slow older response
+  // never overwrites the results of a newer search.
+  const lastSearchRef = useRef('');
+  const loadSeqRef = useRef(0);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Create User Modal state
@@ -130,6 +136,8 @@ export default function AdminUsersPage() {
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   const loadUsers = async () => {
+    const seq = ++loadSeqRef.current;
+    lastSearchRef.current = searchTerm;
     setIsLoading(true);
     try {
       const res = await api.admin.users({
@@ -137,14 +145,22 @@ export default function AdminUsersPage() {
         search: searchTerm || undefined,
         limit: 500,
       });
+      if (seq !== loadSeqRef.current) return;
       const items = Array.isArray(res) ? res : ((res as any)?.items || (res as any)?.data || []);
       setUsers(items);
     } catch (err: any) {
       console.error('Failed to load users', err);
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) setIsLoading(false);
     }
   };
+
+  // Search as you type: reload the list once typing pauses.
+  useEffect(() => {
+    if (!user || debouncedSearch === lastSearchRef.current) return;
+    loadUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
 
   useEffect(() => {
     if (!authLoading && (!user || (user.role !== 'admin' && user.role !== 'subadmin'))) {

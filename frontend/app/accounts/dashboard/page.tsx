@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, useMemo, Suspense } from 'react';
+import React, { useEffect, useRef, useState, useMemo, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { Application, Business, PaymentTransaction } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
@@ -29,6 +30,11 @@ function AccountsDashboardContent() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  // Search text used by the last request, and a counter so a slow older response
+  // never overwrites the results of a newer search.
+  const lastSearchRef = useRef('');
+  const loadSeqRef = useRef(0);
   const [activeTab, setActiveTab] = useState<AccountsTab>(() => {
     if (tabParam === 'all') return 'all';
     if (tabParam === 'verified') return 'verified';
@@ -83,6 +89,8 @@ function AccountsDashboardContent() {
   };
 
   const loadData = async (searchTerm = search, division = selectedDivision) => {
+    const seq = ++loadSeqRef.current;
+    lastSearchRef.current = searchTerm.trim();
     setIsLoading(true);
     try {
       const [appRes, bizRes, queueRes] = await Promise.all([
@@ -94,6 +102,7 @@ function AccountsDashboardContent() {
         api.businesses.list().catch(() => []),
         api.applications.getPaymentQueue('pending_verification').catch(() => []),
       ]);
+      if (seq !== loadSeqRef.current) return;
       const apps = Array.isArray(appRes) ? appRes : ((appRes as any)?.items || (appRes as any)?.data || []);
       setApplications(apps);
       setBusinesses(bizRes);
@@ -101,9 +110,16 @@ function AccountsDashboardContent() {
     } catch (err) {
       console.error('Failed to load accounts queue', err);
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) setIsLoading(false);
     }
   };
+
+  // Search as you type: reload the list once typing pauses.
+  useEffect(() => {
+    if (!user || debouncedSearch.trim() === lastSearchRef.current) return;
+    loadData(debouncedSearch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
 
   useEffect(() => {
     if (!authLoading && (!user || (user.role !== 'accounts' && user.role !== 'admin'))) {

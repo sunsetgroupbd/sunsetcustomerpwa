@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { IncomingLeadItem, Business, CustomerProjectSummary, LegacyEntryAccess } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
@@ -86,6 +87,11 @@ export default function CrLeadsPage() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  // Search text used by the last request, and a counter so a slow older response
+  // never overwrites the results of a newer search.
+  const lastSearchRef = useRef('');
+  const loadSeqRef = useRef(0);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'activated'>('pending');
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [legacyAccess, setLegacyAccess] = useState<LegacyEntryAccess | null>(null);
@@ -217,6 +223,8 @@ export default function CrLeadsPage() {
   const [addProjectError, setAddProjectError] = useState<string | null>(null);
 
   const loadData = async () => {
+    const seq = ++loadSeqRef.current;
+    lastSearchRef.current = search.trim();
     setIsLoading(true);
     try {
       const [leadsRes, bizRes] = await Promise.all([
@@ -227,6 +235,7 @@ export default function CrLeadsPage() {
         }),
         api.businesses.list().catch(() => []),
       ]);
+      if (seq !== loadSeqRef.current) return;
       setLeads(leadsRes.items || []);
       setBusinesses(bizRes || []);
       if (bizRes && bizRes.length > 0 && !selectedBusinessId) {
@@ -234,11 +243,20 @@ export default function CrLeadsPage() {
       }
     } catch (err: any) {
       console.error('Failed to load incoming leads', err);
-      setStatusMsg({ type: 'error', text: err.message || 'Failed to fetch incoming leads.' });
+      if (seq === loadSeqRef.current) {
+        setStatusMsg({ type: 'error', text: err.message || 'Failed to fetch incoming leads.' });
+      }
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) setIsLoading(false);
     }
   };
+
+  // Search as you type: reload the list once typing pauses.
+  useEffect(() => {
+    if (!user || debouncedSearch.trim() === lastSearchRef.current) return;
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
 
   useEffect(() => {
     if (!authLoading && (!user || (user.role !== 'cr' && user.role !== 'admin' && user.role !== 'subadmin'))) {

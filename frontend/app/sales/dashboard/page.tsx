@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { Application, Business, IncomingLeadItem } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
@@ -24,10 +25,17 @@ export default function SalesDashboardPage() {
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  // Search text used by the last request, and a counter so a slow older response
+  // never overwrites the results of a newer search.
+  const lastSearchRef = useRef('');
+  const loadSeqRef = useRef(0);
   const [statusFilter, setStatusFilter] = useState('');
   const [bizFilter, setBizFilter] = useState('');
 
   const loadData = async () => {
+    const seq = ++loadSeqRef.current;
+    lastSearchRef.current = search;
     setIsLoading(true);
     try {
       const [appRes, bizRes, leadsRes] = await Promise.all([
@@ -42,6 +50,7 @@ export default function SalesDashboardPage() {
           limit: 100,
         }).catch(() => ({ items: [], total: 0 })),
       ]);
+      if (seq !== loadSeqRef.current) return;
       const apps = Array.isArray(appRes) ? appRes : ((appRes as any)?.items || (appRes as any)?.data || []);
       setApplications(apps);
       setBusinesses(bizRes);
@@ -49,9 +58,16 @@ export default function SalesDashboardPage() {
     } catch (err) {
       console.error('Failed to load sales applications', err);
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) setIsLoading(false);
     }
   };
+
+  // Search as you type: reload both lists once typing pauses.
+  useEffect(() => {
+    if (!user || debouncedSearch === lastSearchRef.current) return;
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
 
   useEffect(() => {
     if (!authLoading && (!user || (user.role !== 'sales' && user.role !== 'admin'))) {

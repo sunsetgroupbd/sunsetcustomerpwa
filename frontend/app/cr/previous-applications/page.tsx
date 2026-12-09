@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { Application } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
@@ -29,9 +30,16 @@ export default function CrPreviousApplicationsPage() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search);
+  // Search text used by the last request, and a counter so a slow older response
+  // never overwrites the results of a newer search.
+  const lastSearchRef = useRef('');
+  const loadSeqRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async (searchTerm = '') => {
+    const seq = ++loadSeqRef.current;
+    lastSearchRef.current = searchTerm.trim();
     setIsLoading(true);
     setError(null);
     try {
@@ -40,13 +48,20 @@ export default function CrPreviousApplicationsPage() {
         search: searchTerm.trim() || undefined,
         limit: 100,
       });
+      if (seq !== loadSeqRef.current) return;
       setApplications(Array.isArray(res) ? res : res?.items || []);
     } catch (err: any) {
-      setError(err?.message || 'Could not load your previous applications.');
+      if (seq === loadSeqRef.current) setError(err?.message || 'Could not load your previous applications.');
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) setIsLoading(false);
     }
   }, []);
+
+  // Search as you type: reload the list once typing pauses.
+  useEffect(() => {
+    if (!user || debouncedSearch.trim() === lastSearchRef.current) return;
+    void loadData(debouncedSearch);
+  }, [debouncedSearch, user, loadData]);
 
   useEffect(() => {
     if (authLoading) return;

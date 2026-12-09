@@ -1,10 +1,11 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
+import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { Application, ApplicationEditRequest, PaymentAuditRecord, Business, DashboardStats, User } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
@@ -41,6 +42,11 @@ function AdminDashboardContent() {
 
   // Filters for Applications view
   const [searchTerm, setSearchTerm] = useState('');
+  const debouncedSearch = useDebouncedValue(searchTerm);
+  // Search text used by the last request, and a counter so a slow older response
+  // never overwrites the results of a newer search.
+  const lastSearchRef = useRef('');
+  const loadSeqRef = useRef(0);
   const [statusFilter, setStatusFilter] = useState('');
   const [businessFilter, setBusinessFilter] = useState('');
 
@@ -83,6 +89,9 @@ function AdminDashboardContent() {
   const [showSecretKey, setShowSecretKey] = useState(false);
 
   const loadData = async () => {
+    const seq = ++loadSeqRef.current;
+    const isStale = () => seq !== loadSeqRef.current;
+    lastSearchRef.current = searchTerm;
     setIsLoading(true);
     try {
       if (isLeadIntegrationsTab) {
@@ -107,6 +116,7 @@ function AdminDashboardContent() {
           api.admin.crTeam().catch(() => []),
           api.businesses.list().catch(() => []),
         ]);
+        if (isStale()) return;
         const apps = Array.isArray(appsData) ? appsData : ((appsData as any)?.items || (appsData as any)?.data || []);
         setApplications(apps);
         setCrEmployees(crList);
@@ -134,9 +144,17 @@ function AdminDashboardContent() {
     } catch (err) {
       console.error('Failed to load admin data', err);
     } finally {
-      setIsLoading(false);
+      if (!isStale()) setIsLoading(false);
     }
   };
+
+  // Search as you type: reload the application list once typing pauses.
+  useEffect(() => {
+    if (!user || !(isApplicationsTab || isArchivedTab)) return;
+    if (debouncedSearch === lastSearchRef.current) return;
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
 
   useEffect(() => {
     if (!authLoading && (!user || (user.role !== 'admin' && user.role !== 'subadmin'))) {
