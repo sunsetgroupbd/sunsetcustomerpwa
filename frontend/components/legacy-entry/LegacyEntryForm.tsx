@@ -22,7 +22,6 @@ const EMPTY_FORM = {
   full_name_bn: '',
   mobile: '',
   email: '',
-  customer_id_number: '',
   ref_id: '',
   business_code: '',
   division_name: '',
@@ -149,7 +148,7 @@ const missingRequiredFields = (form: FormState): Array<{ field: keyof FormState;
     [filled('full_name'), 'full_name', 'Applicant name (English)'],
     [filled('full_name_bn'), 'full_name_bn', 'Applicant name (Bangla)'],
     [filled('mobile'), 'mobile', 'Mobile number'],
-    [/[A-Za-z0-9]/.test(form.ref_id), 'ref_id', 'Reference ID'],
+    [/[A-Za-z0-9]/.test(form.ref_id), 'ref_id', 'Ownership ID No.'],
     [filled('business_code'), 'business_code', 'Project'],
     [filled('division_name'), 'division_name', 'Division name / form type'],
     [
@@ -331,7 +330,6 @@ export function LegacyEntryForm() {
           full_name_bn: info?.full_name_bn || '',
           mobile: info?.mobile_number || app.customer_phone || '',
           email: info?.personal_email || customer?.email || '',
-          customer_id_number: app.customer_id_number || info?.customer_id_number || '',
           father_name: info?.father_name || '',
           mother_name: info?.mother_name || '',
           spouse_name: info?.spouse_name || '',
@@ -418,16 +416,15 @@ export function LegacyEntryForm() {
     [businesses]
   );
 
+  // The customer ID is always generated: SG-<last 4 mobile>-<DOB DDMM>-<Ownership ID No.>.
   const customerIdPreview = useMemo(() => {
-    const manual = form.customer_id_number.trim();
-    if (manual) return manual;
     const phone = form.mobile.replace(/\D/g, '').slice(-4) || '0000';
     const dob = form.date_of_birth
       ? `${form.date_of_birth.slice(8, 10)}${form.date_of_birth.slice(5, 7)}`
       : '0000';
     const ref = form.ref_id.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    return `SG-${phone}-${dob}-${ref || '<Ref ID>'}`;
-  }, [form.customer_id_number, form.mobile, form.date_of_birth, form.ref_id]);
+    return `SG-${phone}-${dob}-${ref || '<Ownership ID>'}`;
+  }, [form.mobile, form.date_of_birth, form.ref_id]);
 
   const update = (field: keyof FormState, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
@@ -520,7 +517,6 @@ export function LegacyEntryForm() {
       full_name_bn: text(form.full_name_bn),
       mobile,
       email: text(form.email),
-      customer_id_number: text(form.customer_id_number),
       ref_id: text(form.ref_id),
       business_code: text(form.business_code),
       division_name: text(form.division_name),
@@ -816,32 +812,21 @@ export function LegacyEntryForm() {
 
       <Section
         title="Customer & Application"
-        subtitle="Fields marked * are required. Leave Customer ID blank to generate it from mobile + date of birth + Reference ID."
+        subtitle="Fields marked * are required. The Customer ID is generated from mobile + date of birth + Ownership ID No."
       >
         <Input id={fieldId('full_name')} label="Applicant name (English)" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
         <Input id={fieldId('full_name_bn')} label="Applicant name (Bangla)" required lang="bn" value={form.full_name_bn} onChange={(e) => update('full_name_bn', e.target.value)} placeholder="আবেদনকারীর নাম" />
         <Input id={fieldId('mobile')} label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
         <Input label="Email" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} />
         <Input
-          label="Customer ID (existing, optional)"
-          value={form.customer_id_number}
-          onChange={(e) => update('customer_id_number', e.target.value)}
-          placeholder="SG-0872-1508-0001"
-          helperText="Leave blank to auto-generate a new SG customer ID."
-        />
-        <Input
           id={fieldId('ref_id')}
-          label="Reference ID (previous)"
+          label="Ownership ID No."
           required
           maxLength={37}
           value={form.ref_id}
           onChange={(e) => update('ref_id', e.target.value)}
-          placeholder="0042"
-          helperText={
-            form.customer_id_number.trim()
-              ? 'Kept as the reference only; the existing Customer ID stays unchanged.'
-              : `If the customer has no ID yet: ${customerIdPreview}`
-          }
+          placeholder="00001"
+          helperText={`New customer ID: ${customerIdPreview}. A customer already on file keeps their existing ID.`}
         />
         {businesses.length > 0 ? (
           <Select

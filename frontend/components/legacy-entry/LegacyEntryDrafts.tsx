@@ -123,7 +123,7 @@ export function LegacyEntryDrafts({ basePath, hideWhenEmpty = false }: Props) {
                   </div>
                   <div className="mt-1 text-[11px] text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5">
                     {mobile && <span>Mobile: {mobile}</span>}
-                    {refId && <span>Ref: {refId}</span>}
+                    {refId && <span>Ownership ID: {refId}</span>}
                     {dealingOfficer && <span>Dealing officer: {dealingOfficer}</span>}
                     {draft.owner_name && <span>By: {draft.owner_name}</span>}
                     <span>Updated: {formatDateTime(draft.updated_at || draft.created_at)}</span>

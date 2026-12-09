@@ -631,7 +631,7 @@ class LegacyImportService:
             return _parse_decimal(data.get(key), Decimal("0")) > 0
 
         required: list[tuple[bool, str]] = [
-            (bool(re.search(r"[A-Za-z0-9]", str(data.get("ref_id") or ""))), "Reference ID"),
+            (bool(re.search(r"[A-Za-z0-9]", str(data.get("ref_id") or ""))), "Ownership ID No."),
             (bool(_parse_date(data.get("application_date"))), "Application date"),
             (filled("full_name"), "Applicant name (English)"),
             (filled("full_name_bn"), "Applicant name (Bangla)"),

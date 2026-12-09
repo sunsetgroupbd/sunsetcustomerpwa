@@ -10,7 +10,8 @@ Customer ID: ``SG-LAST4PHONE-DDMM-0001``
     projects.
 
 Previous-application customer ID: ``SG-LAST4PHONE-DDMM-REF``
-    e.g. ``SG-0872-1508-0042`` where ``0042`` is the CR-entered reference ID.
+    e.g. ``SG-0872-1508-0042`` where ``0042`` is the CR-entered Ownership ID No.
+    (stored as ``ref_id`` in the API and import files).
 
 Both serials are computed per prefix and then checked for uniqueness, so the
 same prefix always produces the next free number.
@@ -190,8 +191,8 @@ def build_legacy_customer_id_number(
     """Build a previous-application customer ID: ``SG-PHONE4-DDMM-REF``."""
     ref = clean_customer_ref(ref_id)
     if not any(ch.isalnum() for ch in ref):
-        raise ValueError("A reference ID is required for a previous customer ID.")
+        raise ValueError("Ownership ID No. is required to create the customer ID.")
     prefix = _customer_id_prefix(mobile, date_of_birth)
     if len(prefix) + len(ref) > 50:
-        raise ValueError("Reference ID must be 37 characters or fewer.")
+        raise ValueError("Ownership ID No. must be 37 characters or fewer.")
     return f"{prefix}{ref}"
