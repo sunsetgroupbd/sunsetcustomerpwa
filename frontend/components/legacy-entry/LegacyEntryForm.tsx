@@ -133,6 +133,13 @@ const whole = (value: string, fallback: number): number => {
 
 const text = (value: string): string | null => (value.trim() ? value.trim() : null);
 
+// HTML date inputs need YYYY-MM-DD even when the API returns a full timestamp.
+const dateInputValue = (value?: string | null): string => {
+  if (!value) return '';
+  const match = String(value).match(/^\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : '';
+};
+
 function Section({
   title,
   subtitle,
@@ -153,7 +160,9 @@ export function LegacyEntryForm() {
   const { user } = useAuth();
   const searchParams = useSearchParams();
   const draftParam = searchParams?.get('draft') || null;
+  const fromApplicationParam = searchParams?.get('from_application') || null;
   const loadedDraftRef = useRef<number | null>(null);
+  const loadedPrefillRef = useRef<number | null>(null);
   const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -173,6 +182,7 @@ export function LegacyEntryForm() {
   const [draftId, setDraftId] = useState<number | null>(null);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [draftNote, setDraftNote] = useState<string | null>(null);
+  const [prefillNote, setPrefillNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -181,7 +191,7 @@ export function LegacyEntryForm() {
       .then((list) => {
         if (cancelled) return;
         setBusinesses(list);
-        if (list.length) {
+        if (list.length && !fromApplicationParam && !draftParam) {
           setForm((current) =>
             current.business_code ? current : { ...current, business_code: list[0].code }
           );
@@ -201,7 +211,7 @@ export function LegacyEntryForm() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [fromApplicationParam, draftParam]);
 
   // Resume a draft opened from the drafts list: /cr/legacy-entry?draft=<id>
   // Reacts to query changes too, so clicking another draft on this same page works.
@@ -224,6 +234,7 @@ export function LegacyEntryForm() {
         setForm(merged);
         setDraftId(draft.id);
         loadedDraftRef.current = draft.id;
+        setPrefillNote(null);
         setDraftNote(`Editing saved draft #${draft.id}. Save it again or finish the application.`);
       })
       .catch((err: any) => {
@@ -234,8 +245,116 @@ export function LegacyEntryForm() {
     };
   }, [draftParam]);
 
+  // Start another previous project for the same customer:
+  // /cr/legacy-entry?from_application=<application_id>
+  // A draft link takes precedence when both query parameters are present.
+  useEffect(() => {
+    if (!fromApplicationParam || draftParam) return;
+    const id = Number(fromApplicationParam);
+    if (!Number.isInteger(id) || id <= 0) return;
+    if (loadedPrefillRef.current === id) return;
+
+    let cancelled = false;
+    api.applications
+      .get(String(id))
+      .then((app) => {
+        if (cancelled) return;
+        const info = app.applicant_info;
+        const nominee = app.nominees?.[0];
+        const bank = app.bank_detail;
+        const customer = app.customer as
+          | { email?: string | null; full_name?: string | null }
+          | undefined;
+
+        const prefill: FormState = {
+          ...EMPTY_FORM,
+          // Customer identity and contact details come from the existing record.
+          full_name: info?.full_name_en || app.customer_name || customer?.full_name || '',
+          mobile: info?.mobile_number || app.customer_phone || '',
+          email: info?.personal_email || customer?.email || '',
+          customer_id_number: app.customer_id_number || info?.customer_id_number || '',
+          father_name: info?.father_name || '',
+          mother_name: info?.mother_name || '',
+          spouse_name: info?.spouse_name || '',
+          date_of_birth: dateInputValue(info?.date_of_birth),
+          nationality: info?.nationality || 'Bangladeshi',
+          religion: info?.religion || '',
+          nid_number: info?.nid_number || '',
+          passport_number: info?.passport_number || '',
+          tin_number: info?.tin_number || '',
+          present_address: info?.present_address || '',
+          permanent_address: info?.permanent_address || '',
+          phone_number: info?.phone_number || '',
+          cell_number: info?.cell_number || '',
+          company_name: info?.company_name || '',
+          designation: info?.designation || '',
+          profession: info?.profession || '',
+          occupation: info?.occupation || '',
+          office_address: info?.office_address || '',
+          bank_name: bank?.bank_name || '',
+          branch: bank?.branch_name || bank?.branch || '',
+          account_name: bank?.account_name || '',
+          account_number: bank?.account_number || '',
+          nominee_name: nominee?.full_name || nominee?.name || '',
+          nominee_relationship: nominee?.relationship || nominee?.relation || '',
+          nominee_father_or_husband_name: nominee?.father_or_husband_name || '',
+          nominee_mobile: nominee?.cell_number || '',
+          nominee_nid: nominee?.nid_or_passport || '',
+          nominee_date_of_birth: dateInputValue(nominee?.date_of_birth),
+          // The new project's own details stay empty for the user to fill in.
+          ref_id: '',
+          business_code: '',
+          package_type: '',
+          application_date: '',
+          dealing_officer_name: '',
+          total_price: '',
+          token_money: '',
+          booking_money: '',
+          booking_date: '',
+          booking_installment_amount: '',
+          booking_rest_due_date: '',
+          installment_amount: '',
+          installment_start_date: '',
+          installment_rest_due_date: '',
+          already_paid_amount: '',
+          dues_amount: '',
+        };
+
+        setForm(prefill);
+        setDraftId(null);
+        setDraftNote(null);
+        setFiles({});
+        setFileResetKey((key) => key + 1);
+        setUploadIssues([]);
+        setAttachedCount(0);
+        setError(null);
+        loadedDraftRef.current = null;
+        loadedPrefillRef.current = Number(app.id) || id;
+        setPrefillNote(
+          `Customer details for ${prefill.full_name || 'this customer'} were copied from ${
+            app.application_number || 'the selected application'
+          }. Choose the project, package and previous application date for the new entry.`
+        );
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          setError(err?.message || 'Could not load the customer details from the selected application.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fromApplicationParam, draftParam]);
+
   const businessOptions = useMemo(
-    () => businesses.map((business) => ({ value: business.code, label: `${business.code} — ${business.name}` })),
+    () => [
+      { value: '', label: 'Select project / business' },
+      ...businesses.map((business) => ({
+        value: business.code,
+        label: `${business.code} — ${business.name}`,
+      })),
+    ],
     [businesses]
   );
 
@@ -272,12 +391,15 @@ export function LegacyEntryForm() {
 
   const clearDraftReference = () => {
     loadedDraftRef.current = null;
+    loadedPrefillRef.current = null;
     setDraftId(null);
     setDraftNote(null);
+    setPrefillNote(null);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      if (url.searchParams.has('draft')) {
+      if (url.searchParams.has('draft') || url.searchParams.has('from_application')) {
         url.searchParams.delete('draft');
+        url.searchParams.delete('from_application');
         window.history.replaceState({}, '', url.toString());
       }
     }
@@ -428,7 +550,7 @@ export function LegacyEntryForm() {
       const created = await api.legacyEntry.create(payload);
 
       // Attachments are optional and are uploaded after the application exists.
-      // A failed upload must never discard the saved application.
+      // A failed upload must never discard the submitted application.
       const pendingUploads = Object.entries(files).filter(
         (entry): entry is [string, File] => Boolean(entry[1])
       );
@@ -458,8 +580,9 @@ export function LegacyEntryForm() {
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new Event('legacy-entry-drafts-changed'));
         }
-        clearDraftReference();
       }
+      // The entry is submitted, so remove any draft/prefill query parameters.
+      clearDraftReference();
 
       if (addAnother) {
         const keepBusiness = form.business_code;
@@ -468,7 +591,7 @@ export function LegacyEntryForm() {
           : attached
             ? ` ${attached} document(s) attached.`
             : '';
-        setSuccessNote(`${created.application_number} saved.${uploadNote} You can continue with the next record.`);
+        setSuccessNote(`${created.application_number} submitted.${uploadNote} You can continue with the next record.`);
         setForm({ ...EMPTY_FORM, business_code: keepBusiness });
         resetDocuments();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -486,7 +609,7 @@ export function LegacyEntryForm() {
         setPendingWarnings({ warnings: detail.warnings, addAnother });
         return;
       }
-      setError(err?.message || 'Could not save the previous application.');
+      setError(err?.message || 'Could not submit the previous application.');
     } finally {
       setIsSaving(false);
     }
@@ -501,9 +624,9 @@ export function LegacyEntryForm() {
               <Icons.CheckCircle className="w-6 h-6" />
             </div>
             <div className="flex-1">
-              <h3 className="text-base font-bold text-slate-900">Previous application saved</h3>
+              <h3 className="text-base font-bold text-slate-900">Previous application submitted</h3>
               <p className="text-sm text-slate-600 mt-1">
-                {result.customer_name || 'Customer'} was recorded as{' '}
+                {result.customer_name || 'Customer'} was submitted as{' '}
                 <span className="font-mono font-bold text-slate-900">{result.application_number}</span>.
                 Booking and installment schedules, collected money and Phase 2 fields were created.
               </p>
@@ -522,7 +645,7 @@ export function LegacyEntryForm() {
                       <li key={index}>{issue}</li>
                     ))}
                   </ul>
-                  The application itself was saved. Retry the failed files from its page.
+                  The application itself was submitted. Retry the failed files from its page.
                 </Alert>
               )}
               <div className="flex flex-wrap items-center gap-2 mt-4">
@@ -540,6 +663,21 @@ export function LegacyEntryForm() {
                     </Button>
                   </Link>
                 )}
+                <Link
+                  href={`/cr/legacy-entry?from_application=${result.application_id}`}
+                  onClick={() => {
+                    setShowSuccess(false);
+                    setResult(null);
+                    setSuccessNote(null);
+                    resetDocuments();
+                    clearDraftReference();
+                  }}
+                >
+                  <Button size="sm" variant="outline" className="border-emerald-200 bg-emerald-50 text-[#008751]">
+                    <Icons.Plus className="w-4 h-4 mr-1" />
+                    Add previous project
+                  </Button>
+                </Link>
                 <Button
                   size="sm"
                   variant="outline"
@@ -571,12 +709,26 @@ export function LegacyEntryForm() {
         event.preventDefault();
         void handleSubmit(false);
       }}
+      onKeyDown={(event) => {
+        // Enter must not submit the form from a field; use the Submit button.
+        const target = event.target as HTMLElement;
+        if (event.key === 'Enter' && (target.tagName === 'INPUT' || target.tagName === 'SELECT')) {
+          event.preventDefault();
+        }
+      }}
+      onWheel={(event) => {
+        // Scrolling over a number/amount field must never change its value.
+        const target = event.target as HTMLElement;
+        if (target instanceof HTMLInputElement && target.type === 'number') {
+          target.blur();
+        }
+      }}
     >
       <Modal
         isOpen={pendingWarnings !== null}
         onClose={() => setPendingWarnings(null)}
         title="Please confirm"
-        description="Review this warning before saving the previous application."
+        description="Review this warning before submitting the previous application."
         maxWidth="sm"
       >
         <div className="space-y-4">
@@ -617,6 +769,7 @@ export function LegacyEntryForm() {
 
       {successNote && <Alert type="success">{successNote}</Alert>}
       {draftNote && <Alert type="info">{draftNote}</Alert>}
+      {prefillNote && <Alert type="info">{prefillNote}</Alert>}
       {error && <Alert type="error">{error}</Alert>}
 
       <Section
@@ -646,7 +799,7 @@ export function LegacyEntryForm() {
               : `If the customer has no ID yet: ${customerIdPreview}`
           }
         />
-        {businessOptions.length > 0 ? (
+        {businesses.length > 0 ? (
           <Select
             label="Project / business"
             required
@@ -797,7 +950,7 @@ export function LegacyEntryForm() {
 
       <Section
         title="Documents (optional)"
-        subtitle="Attach scans or photos now, or add them later from the application. Uploads happen after the application is saved."
+        subtitle="Attach scans or photos now, or add them later from the application. Uploads happen after the application is submitted."
       >
         <div className="sm:col-span-2 lg:col-span-3 space-y-3">
           {documentsDisabled && (
@@ -861,10 +1014,10 @@ export function LegacyEntryForm() {
           {draftId ? 'Update draft' : 'Save draft'}
         </Button>
         <Button type="button" variant="outline" onClick={() => void handleSubmit(true)} isLoading={isSaving} disabled={isSaving}>
-          Save &amp; add another
+          Submit &amp; add another
         </Button>
         <Button type="submit" variant="primary" className="bg-[#008751] hover:bg-[#007043]" isLoading={isSaving} disabled={isSaving}>
-          Save application
+          Submit application
         </Button>
       </div>
     </form>

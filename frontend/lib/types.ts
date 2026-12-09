@@ -113,6 +113,8 @@ export interface ApplicantInfo {
   nationality: string;
   religion?: string | null;
   nid_or_passport: string;
+  nid_number?: string | null;
+  passport_number?: string | null;
   tin_number?: string | null;
   personal_email?: string | null;
   company_name?: string | null;
@@ -120,6 +122,7 @@ export interface ApplicantInfo {
   designation?: string | null;
   profession?: string | null;
   occupation?: string | null;
+  cell_number?: string | null;
   office_phone?: string | null;
 }
 

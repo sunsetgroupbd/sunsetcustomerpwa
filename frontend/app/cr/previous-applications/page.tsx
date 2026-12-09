@@ -135,43 +135,56 @@ export default function CrPreviousApplicationsPage() {
               {/* Mobile cards */}
               <div className="md:hidden space-y-3">
                 {applications.map((app) => (
-                  <Link
+                  <div
                     key={app.id}
-                    href={`/cr/applications/${app.id}`}
-                    className="block p-3.5 rounded-xl border border-slate-200 bg-white shadow-xs active:bg-slate-50 transition-colors"
+                    className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="font-bold text-slate-900 text-xs block">
-                          {app.application_number || app.reference_number}
-                        </span>
-                        <span className="text-[11px] text-slate-500 font-medium block">
-                          {app.division_display || app.business_name || app.business_code || 'Sunset Group'}
-                        </span>
+                    <Link
+                      href={`/cr/applications/${app.id}`}
+                      className="block p-3.5 active:bg-slate-50 transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="font-bold text-slate-900 text-xs block">
+                            {app.application_number || app.reference_number}
+                          </span>
+                          <span className="text-[11px] text-slate-500 font-medium block">
+                            {app.division_display || app.business_name || app.business_code || 'Sunset Group'}
+                          </span>
+                        </div>
+                        <Badge status={app.status} className="shrink-0 text-[10px]" />
                       </div>
-                      <Badge status={app.status} className="shrink-0 text-[10px]" />
-                    </div>
 
-                    <div className="mt-2.5 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                      <span className="text-[10px] text-slate-400 font-bold uppercase block">Customer</span>
-                      <span className="text-xs font-bold text-slate-900 block truncate">
-                        {app.customer_name || app.applicant_info?.full_name_en || '-'}
-                      </span>
-                      <span className="text-[11px] text-slate-500">
-                        {app.customer_phone || app.applicant_info?.mobile_number || '-'}
-                      </span>
-                      {app.dealing_officer_name && (
-                        <span className="text-[11px] text-slate-500 block">
-                          Dealing officer: {app.dealing_officer_name}
+                      <div className="mt-2.5 bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                        <span className="text-[10px] text-slate-400 font-bold uppercase block">Customer</span>
+                        <span className="text-xs font-bold text-slate-900 block truncate">
+                          {app.customer_name || app.applicant_info?.full_name_en || '-'}
                         </span>
-                      )}
-                    </div>
+                        <span className="text-[11px] text-slate-500">
+                          {app.customer_phone || app.applicant_info?.mobile_number || '-'}
+                        </span>
+                        {app.dealing_officer_name && (
+                          <span className="text-[11px] text-slate-500 block">
+                            Dealing officer: {app.dealing_officer_name}
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500">
-                      <span>Submitted: {formatDate(app.submitted_at || app.application_date)}</span>
-                      <span className="font-bold text-[#008751]">Open application &rarr;</span>
+                      <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-500">
+                        <span>Submitted: {formatDate(app.submitted_at || app.application_date)}</span>
+                        <span className="font-bold text-[#008751]">Open application &rarr;</span>
+                      </div>
+                    </Link>
+                    <div className="px-3.5 pb-3.5">
+                      <Link
+                        href={`/cr/legacy-entry?from_application=${app.id}`}
+                        className="flex items-center justify-center gap-1.5 w-full rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-bold text-[#008751] active:bg-emerald-100 transition-colors"
+                      >
+                        <Icons.Plus className="w-3.5 h-3.5" />
+                        Add previous project
+                      </Link>
                     </div>
-                  </Link>
+                  </div>
                 ))}
               </div>
 
@@ -230,11 +243,23 @@ export default function CrPreviousApplicationsPage() {
                           {formatDate(app.submitted_at || app.application_date)}
                         </td>
                         <td className="p-3 text-right">
-                          <Link href={`/cr/applications/${app.id}`}>
-                            <Button variant="ghost" size="sm" className="text-[#008751] hover:text-[#007043] font-bold">
-                              Open
-                            </Button>
-                          </Link>
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Link href={`/cr/applications/${app.id}`}>
+                              <Button variant="ghost" size="sm" className="text-[#008751] hover:text-[#007043] font-bold">
+                                Open
+                              </Button>
+                            </Link>
+                            <Link href={`/cr/legacy-entry?from_application=${app.id}`}>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="whitespace-nowrap border-emerald-200 bg-emerald-50 text-[#008751] hover:bg-emerald-100"
+                              >
+                                <Icons.Plus className="w-3.5 h-3.5 mr-1" />
+                                Add previous project
+                              </Button>
+                            </Link>
+                          </div>
                         </td>
                       </tr>
                     ))}
