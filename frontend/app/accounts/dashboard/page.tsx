@@ -509,7 +509,8 @@ function AccountsDashboardContent() {
           </div>
         </div>
 
-        {/* Individual payment requests awaiting Accounts verification */}
+        {/* Individual payment requests awaiting Accounts verification (Pending tab only) */}
+        {activeTab === 'pending' && (
         <Card
           className="border-amber-200/70"
           title="Payment Requests Awaiting Verification"
@@ -691,6 +692,7 @@ function AccountsDashboardContent() {
             </>
           )}
         </Card>
+        )}
 
         {/* Mobile App Cards View (< md) + Desktop Table (>= md) */}
         <Card title={cardTitle} subtitle={cardSubtitle}>
