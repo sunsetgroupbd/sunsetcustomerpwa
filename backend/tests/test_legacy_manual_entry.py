@@ -509,6 +509,25 @@ class LegacyManualEntryTest(unittest.TestCase):
         self.assertIn("Sales Officer", response["data"])
         self.assertIn("Legacy Officer", response["data"])
 
+    def test_dealing_officer_suggestions_show_employee_id_in_brackets(self):
+        from app.api.v1.endpoints.legacy_entry import list_dealing_officers
+
+        self.db.add_all([
+            User(full_name="Md. Rakib Hasan", role=UserRole.sales, mobile="1005", employee_id="EMP-0012"),
+            User(full_name="Former Seller", role=UserRole.sales, mobile="1006", employee_id="EMP-9", is_active=False),
+        ])
+        self.db.commit()
+        # An older entry typed the same officer's plain name.
+        LegacyImportService(self.db).create_manual_entry(
+            manual_payload(customer_id_number=None, dealing_officer_name="Md. Rakib Hasan").model_dump(),
+            self.cr,
+        )
+
+        names = asyncio.run(list_dealing_officers(self.db, self.cr))["data"]
+        self.assertIn("Md. Rakib Hasan (EMP-0012)", names)
+        self.assertNotIn("Md. Rakib Hasan", names)
+        self.assertNotIn("Former Seller (EMP-9)", names)
+
     def test_endpoint_blocks_cr_when_admin_disables_entry(self):
         AppSettingsService(self.db).set_bool(LEGACY_ENTRY_CR_KEY, False, self.admin)
         self.db.commit()

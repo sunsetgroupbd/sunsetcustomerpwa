@@ -112,25 +112,33 @@ async def list_dealing_officers(
     Free-text entry is allowed so legacy records can name former employees,
     but the datalist is seeded with current sales users and prior values.
     """
-    sales_names = [
-        row[0]
-        for row in db.query(User.full_name).filter(
-            User.role == UserRole.sales, User.is_active.is_(True)
-        ).all()
-        if row[0]
-    ]
-    existing_names = [
-        row[0]
+    # Current sales officers are suggested as "Name (EMPLOYEE-ID)" so the ID is
+    # saved with the name; officers without an employee ID stay as a plain name.
+    sales_labels: set[str] = set()
+    labelled_plain_names: set[str] = set()
+    for full_name, employee_id in db.query(User.full_name, User.employee_id).filter(
+        User.role == UserRole.sales, User.is_active.is_(True)
+    ).all():
+        name = (full_name or "").strip()
+        if not name:
+            continue
+        emp_id = (employee_id or "").strip()
+        if emp_id:
+            sales_labels.add(f"{name} ({emp_id})")
+            labelled_plain_names.add(name.casefold())
+        else:
+            sales_labels.add(name)
+    existing_names = {
+        row[0].strip()
         for row in db.query(Application.dealing_officer_name)
         .filter(Application.dealing_officer_name.isnot(None))
         .distinct()
         .all()
-        if row[0]
-    ]
-    names = sorted(
-        {name.strip() for name in (*sales_names, *existing_names) if name and name.strip()},
-        key=str.lower,
-    )
+        if row[0] and row[0].strip()
+    }
+    # Drop an old plain-name entry when the same officer is now offered with an ID.
+    existing_names = {name for name in existing_names if name.casefold() not in labelled_plain_names}
+    names = sorted(sales_labels | existing_names, key=str.lower)
     return success_response(data=names, message="Dealing officer suggestions retrieved.")
 
 
