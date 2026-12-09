@@ -4,6 +4,7 @@ import {
   AuthResponse,
   Application,
   ApplicationEditRequest,
+  EditRequestHistoryEvent,
   ApplicationTrackStatus,
   Business,
   CustomerProfileData,
@@ -570,6 +571,8 @@ export const api = {
       const query = status ? `?status=${status}` : '';
       return request<ApplicationEditRequest[]>(`/admin/edit-requests${query}`);
     },
+    getEditRequestHistory: (requestId: number | string) =>
+      request<EditRequestHistoryEvent[]>(`/admin/edit-requests/${requestId}/history`),
     getPaymentAuditLogs: () =>
       request<Array<{
         id: number;

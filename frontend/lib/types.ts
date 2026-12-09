@@ -538,6 +538,16 @@ export interface ApplicationEditRequest {
   reviewed_at?: string;
 }
 
+/** One step in an edit request's history; changes are [label, old, new]. */
+export interface EditRequestHistoryEvent {
+  type: 'requested' | 'approved' | 'rejected' | 'edited' | 'phase2_edited' | 'resubmitted' | string;
+  at: string | null;
+  by_name: string | null;
+  by_role: string | null;
+  note: string | null;
+  changes: Array<[string, string, string]>;
+}
+
 export interface InAppNotification {
   id: number;
   user_id?: number | null;

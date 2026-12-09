@@ -648,6 +648,138 @@ async def list_edit_requests(
     return success_response(data=out, message="Edit requests retrieved successfully.")
 
 
+# Labels for the scalar fields of the existing payment_schedule_updated log.
+_PAYMENT_CHANGE_LABELS = {
+    "booking_money": "Booking money",
+    "booking_money_date": "Booking date",
+    "booking_installment_count": "Booking installments",
+    "booking_installment_amount": "Booking amount per EMI",
+    "booking_schedule": "Booking schedule",
+    "number_of_installments": "Number of installments",
+    "installment_amount": "Amount per installment",
+    "installment_starting_date": "First installment date",
+    "installment_schedule": "Installment schedule",
+}
+_HISTORY_ACTIONS = (
+    "application.updated",
+    "application.phase2_updated",
+    "payment_schedule_updated",
+    "application.submitted",
+)
+
+
+def _payment_changes(raw: list) -> list[list[str]]:
+    """Compact [label, old, new] rows from a payment_schedule_updated entry."""
+    from app.services.edit_tracking import _text
+
+    rows: list[list[str]] = []
+    for item in raw or []:
+        if not isinstance(item, dict):
+            continue
+        field = str(item.get("field") or "")
+        label = _PAYMENT_CHANGE_LABELS.get(field, field.replace("_", " ").capitalize())
+        old, new = item.get("old"), item.get("new")
+        if isinstance(old, (list, dict)) or isinstance(new, (list, dict)):
+            rows.append([label, "", "updated"])  # full schedules are not repeated here
+        else:
+            rows.append([label, _text(old), _text(new)])
+    return rows
+
+
+@router.get(
+    "/edit-requests/{request_id}/history",
+    status_code=status.HTTP_200_OK,
+    summary="Timeline of one edit request: request, review, edits and resubmission",
+)
+async def edit_request_history(
+    request_id: int,
+    db: Session = Depends(get_db),
+):
+    req = db.query(ApplicationEditRequest).filter(ApplicationEditRequest.id == request_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Edit request not found.")
+
+    events: list[dict] = [{
+        "type": "requested",
+        "at": req.created_at.isoformat() if req.created_at else None,
+        "user_id": req.requested_by_id,
+        "note": req.reason,
+        "changes": [],
+    }]
+    req_status = req.status.value if hasattr(req.status, "value") else str(req.status)
+    if req_status in ("approved", "rejected") and req.reviewed_at:
+        events.append({
+            "type": req_status,
+            "at": req.reviewed_at.isoformat(),
+            "user_id": req.reviewed_by_id,
+            "note": req.admin_notes,
+            "changes": [],
+        })
+
+    if req_status == "approved" and req.reviewed_at:
+        app_logs = db.query(AuditLog).filter(
+            AuditLog.entity_type == "application",
+            AuditLog.entity_id == str(req.application_id),
+        )
+        # Audit ids give a reliable order (timestamps can be rounded). The edit
+        # window opens at this request's approval entry and closes at the next
+        # approval for the application, or at the resubmission (included).
+        approvals = [
+            (log.id, (log.meta_data or {}).get("request_id"))
+            for log in app_logs.filter(AuditLog.action == "application.edit_approved")
+            .order_by(AuditLog.id)
+            .all()
+        ]
+        start_id = next((log_id for log_id, rid in approvals if rid == req.id), None)
+        logs = []
+        if start_id is not None:
+            end_id = next((log_id for log_id, _ in approvals if log_id > start_id), None)
+            window = app_logs.filter(AuditLog.action.in_(_HISTORY_ACTIONS), AuditLog.id > start_id)
+            if end_id is not None:
+                window = window.filter(AuditLog.id < end_id)
+            logs = window.order_by(AuditLog.id).all()
+        for log in logs:
+            meta = log.meta_data or {}
+            tagged = meta.get("edit_request_id")
+            if tagged and tagged != req.id:
+                continue
+            if log.action == "application.submitted":
+                events.append({
+                    "type": "resubmitted",
+                    "at": log.created_at.isoformat() if log.created_at else None,
+                    "user_id": log.user_id,
+                    "note": None,
+                    "changes": [],
+                })
+                break
+            changes = (
+                _payment_changes(meta.get("changes"))
+                if log.action == "payment_schedule_updated"
+                else [row for row in (meta.get("changes") or []) if isinstance(row, list) and len(row) == 3]
+            )
+            events.append({
+                "type": "phase2_edited" if log.action == "application.phase2_updated" else "edited",
+                "at": log.created_at.isoformat() if log.created_at else None,
+                "user_id": log.user_id,
+                "note": None,
+                "changes": changes,
+            })
+
+    user_ids = {event["user_id"] for event in events if event["user_id"]}
+    users = (
+        {u.id: u for u in db.query(User).filter(User.id.in_(user_ids)).all()}
+        if user_ids
+        else {}
+    )
+    for event in events:
+        person = users.get(event.pop("user_id"))
+        event["by_name"] = person.full_name if person else None
+        event["by_role"] = (
+            person.role.value if person and hasattr(person.role, "value") else None
+        )
+    return success_response(data=events, message="Edit request history retrieved.")
+
+
 @router.post(
     "/edit-requests/{request_id}/review",
     status_code=status.HTTP_200_OK,

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
+import { EditRequestHistory } from '@/components/admin/EditRequestHistory';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { Application, ApplicationEditRequest, Business, DashboardStats, User } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
@@ -54,6 +55,8 @@ function AdminDashboardContent() {
 
   // Edit Requests State
   const [editReqStatusFilter, setEditReqStatusFilter] = useState('');
+  const [editReqSearch, setEditReqSearch] = useState('');
+  const [expandedEditReqId, setExpandedEditReqId] = useState<number | null>(null);
   const [leadIntegrationConfig, setLeadIntegrationConfig] = useState<{ api_key: string } | null>(null);
   const [reviewingReq, setReviewingReq] = useState<ApplicationEditRequest | null>(null);
   const [reviewAction, setReviewAction] = useState<'approve' | 'reject'>('approve');
@@ -622,6 +625,14 @@ function AdminDashboardContent() {
     );
   };
 
+  const editReqTerm = editReqSearch.trim().toLowerCase();
+  const filteredEditRequests = editReqTerm
+    ? editRequests.filter((req) =>
+        [req.application_number, req.applicant_name, req.applicant_phone, req.requester_name]
+          .some((value) => (value || '').toLowerCase().includes(editReqTerm))
+      )
+    : editRequests;
+
   return (
     <DashboardShell
       title={
@@ -873,8 +884,18 @@ function AdminDashboardContent() {
           <div className="space-y-6">
             <Card className="p-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-700">Filter by Status:</span>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1">
+                  <div className="relative sm:w-72">
+                    <input
+                      type="text"
+                      value={editReqSearch}
+                      onChange={(e) => setEditReqSearch(e.target.value)}
+                      placeholder="Search application, customer or requester…"
+                      className="w-full pl-8 pr-3 py-1.5 bg-white text-slate-900 border border-slate-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#008751]/30"
+                    />
+                    <Icons.Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                  </div>
+                  <span className="text-xs font-semibold text-slate-700">Status:</span>
                   <select
                     value={editReqStatusFilter}
                     onChange={(e) => setEditReqStatusFilter(e.target.value)}
@@ -887,21 +908,21 @@ function AdminDashboardContent() {
                   </select>
                 </div>
                 <div className="text-xs text-slate-500">
-                  Total Requests: <strong>{editRequests.length}</strong>
+                  Total Requests: <strong>{filteredEditRequests.length}</strong>
                 </div>
               </div>
             </Card>
 
             <Card
               title="Application Edit & Information Change Requests"
-              subtitle="Review permission requests from CR Officers and Customers to modify submitted applications."
+              subtitle="Review permission requests from CR Officers and Customers. Open History to see who changed what after approval."
             >
               {isLoading ? (
                 <div className="py-12 text-center text-xs text-slate-500">
                   <Icons.Spinner className="w-6 h-6 text-[#008751] mx-auto mb-2" />
                   Loading edit requests...
                 </div>
-              ) : editRequests.length === 0 ? (
+              ) : filteredEditRequests.length === 0 ? (
                 <div className="text-center py-10 text-xs text-slate-500">
                   No edit requests found matching criteria.
                 </div>
@@ -921,8 +942,9 @@ function AdminDashboardContent() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {editRequests.map((req, index) => (
-                        <tr key={req.id} className="hover:bg-slate-50/80 transition-colors">
+                      {filteredEditRequests.map((req, index) => (
+                        <React.Fragment key={req.id}>
+                        <tr className="hover:bg-slate-50/80 transition-colors">
                           <SerialCell number={index + 1} />
                           <td className="py-3 px-4 font-mono font-bold text-slate-900">
                             {req.application_number || `APP-${req.application_id}`}
@@ -999,10 +1021,27 @@ function AdminDashboardContent() {
                                 </Button>
                               </div>
                             ) : (
-                              <span className="text-[11px] text-slate-400">Reviewed</span>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setExpandedEditReqId(expandedEditReqId === req.id ? null : req.id)}
+                                className="text-xs"
+                                aria-expanded={expandedEditReqId === req.id}
+                              >
+                                <Icons.Clock className="w-3.5 h-3.5 mr-1" />
+                                {expandedEditReqId === req.id ? 'Hide' : 'History'}
+                              </Button>
                             )}
                           </td>
                         </tr>
+                        {expandedEditReqId === req.id && (
+                          <tr className="bg-slate-50/60">
+                            <td colSpan={8} className="px-4 py-3">
+                              <EditRequestHistory requestId={req.id} />
+                            </td>
+                          </tr>
+                        )}
+                        </React.Fragment>
                       ))}
                     </tbody>
                   </table>

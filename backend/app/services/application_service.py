@@ -59,6 +59,8 @@ from app.services.identifier_service import (
 )
 from app.services.in_app_notification_service import InAppNotificationService
 
+from app.services import edit_tracking
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -703,6 +705,8 @@ class ApplicationService:
             raise AuthorizationError(
                 f"Application is in '{status_val}' status and locked for editing. Please request edit permission from Admin."
             )
+        # Important fields before the edit, for the admin edit history.
+        tracked_before = edit_tracking.snapshot(self.db, app)
 
         # Update declaration if provided
         if data.declaration_accepted is not None:
@@ -863,6 +867,7 @@ class ApplicationService:
             action="application.updated",
             entity_type="application",
             entity_id=str(app.id),
+            metadata=edit_tracking.edit_metadata(self.db, app, tracked_before),
         )
 
         self.db.commit()
@@ -1036,6 +1041,8 @@ class ApplicationService:
             )
 
         old_status = app.application_status
+        # Remember which edit request this resubmission closes (for the edit history).
+        closing_request_id = edit_tracking.active_edit_request_id(self.db, app)
         app.application_status = ApplicationStatus.SUBMITTED
         app.is_edit_unlocked = False  # Lock application after submission
         app.submitted_at = datetime.now(timezone.utc)
@@ -1056,6 +1063,7 @@ class ApplicationService:
             action="application.submitted",
             entity_type="application",
             entity_id=str(app.id),
+            metadata={"edit_request_id": closing_request_id} if closing_request_id else None,
         )
 
         self.db.commit()
@@ -1163,6 +1171,7 @@ class ApplicationService:
         self._require_active_purchase(app)
         if str(app.phase2_status) == "approved":
             raise ValidationError("Phase 2 is already approved and can no longer be edited.")
+        tracked_before = edit_tracking.snapshot(self.db, app)
 
         if data.applicant_info:
             info = (
@@ -1193,6 +1202,7 @@ class ApplicationService:
             action="application.phase2_updated",
             entity_type="application",
             entity_id=str(app.id),
+            metadata=edit_tracking.edit_metadata(self.db, app, tracked_before),
         )
         self.db.commit()
         self.db.refresh(app)
