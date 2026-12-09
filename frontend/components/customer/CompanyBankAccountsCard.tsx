@@ -51,7 +51,7 @@ export const CompanyBankAccountsCard: React.FC<{ className?: string }> = ({ clas
   return (
     <div className={`bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm ${className}`}>
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#006B3E]/10 via-emerald-50/50 to-slate-50 p-4 sm:p-5 border-b border-slate-200">
+      <div className="bg-emerald-50 p-4 sm:p-5 border-b border-slate-200">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#006B3E] text-white flex items-center justify-center shrink-0 shadow-sm">
