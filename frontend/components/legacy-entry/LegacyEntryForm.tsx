@@ -76,6 +76,47 @@ const EMPTY_FORM = {
 
 type FormState = typeof EMPTY_FORM;
 
+// Optional attachments for a previous application. Same document types the
+// Phase 2 uploader accepts, so validation and storage stay consistent.
+const DOCUMENT_SLOTS: Array<{ type: string; label: string; hint: string }> = [
+  {
+    type: 'nid_front',
+    label: 'Customer NID — Front / Passport Page',
+    hint: 'Clear photo or scan of the NID front side, or the passport information page.',
+  },
+  { type: 'nid_back', label: 'Customer NID — Back Side', hint: 'Back side of the customer NID card.' },
+  {
+    type: 'applicant_photo',
+    label: 'Customer Photograph',
+    hint: 'Recent passport-size photograph of the customer.',
+  },
+  {
+    type: 'nominee_nid',
+    label: 'Nominee NID — Front / Passport Page',
+    hint: 'Identity document of the nominee.',
+  },
+  {
+    type: 'nominee_nid_back',
+    label: 'Nominee NID — Back Side',
+    hint: 'Back side of the nominee NID card.',
+  },
+  {
+    type: 'nominee_photo',
+    label: 'Nominee Photograph',
+    hint: 'Passport-size photograph of the nominee.',
+  },
+  {
+    type: 'tin_certificate',
+    label: 'e-TIN Certificate',
+    hint: 'Official TIN certificate copy, if available.',
+  },
+  {
+    type: 'other',
+    label: 'Other Supporting Document',
+    hint: 'Any additional deed, utility bill, bank statement or supporting paper.',
+  },
+];
+
 const money = (value: string): number | null => {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -119,6 +160,10 @@ export function LegacyEntryForm() {
     warnings: string[];
     addAnother: boolean;
   } | null>(null);
+  const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [fileResetKey, setFileResetKey] = useState(0);
+  const [uploadIssues, setUploadIssues] = useState<string[]>([]);
+  const [attachedCount, setAttachedCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,7 +203,22 @@ export function LegacyEntryForm() {
 
   const update = (field: keyof FormState, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
+    if (field === 'application_status' && (value === 'on_hold' || value === 'cancelled')) {
+      setFiles({});
+      setFileResetKey((key) => key + 1);
+    }
     setError(null);
+  };
+
+  // Documents cannot be uploaded while an application is on hold or cancelled.
+  const documentsDisabled =
+    form.application_status === 'on_hold' || form.application_status === 'cancelled';
+
+  const resetDocuments = () => {
+    setFiles({});
+    setFileResetKey((key) => key + 1);
+    setUploadIssues([]);
+    setAttachedCount(0);
   };
 
   const buildPayload = (): LegacyEntryPayload | null => {
@@ -272,10 +332,38 @@ export function LegacyEntryForm() {
     setSuccessNote(null);
     try {
       const created = await api.legacyEntry.create(payload);
+
+      // Attachments are optional and are uploaded after the application exists.
+      // A failed upload must never discard the saved application.
+      const pendingUploads = Object.entries(files).filter(
+        (entry): entry is [string, File] => Boolean(entry[1])
+      );
+      const issues: string[] = [];
+      let attached = 0;
+      if (!documentsDisabled) {
+        for (const [docType, file] of pendingUploads) {
+          try {
+            await api.applications.uploadDocument(String(created.application_id), docType, file);
+            attached += 1;
+          } catch (uploadError: any) {
+            const slot = DOCUMENT_SLOTS.find((item) => item.type === docType);
+            issues.push(`${slot?.label || docType}: ${uploadError?.message || 'upload failed'}`);
+          }
+        }
+      }
+      setUploadIssues(issues);
+      setAttachedCount(attached);
+
       if (addAnother) {
         const keepBusiness = form.business_code;
-        setSuccessNote(`${created.application_number} saved. You can continue with the next record.`);
+        const uploadNote = issues.length
+          ? ` ${attached} document(s) attached; ${issues.length} failed — open ${created.application_number} to retry.`
+          : attached
+            ? ` ${attached} document(s) attached.`
+            : '';
+        setSuccessNote(`${created.application_number} saved.${uploadNote} You can continue with the next record.`);
         setForm({ ...EMPTY_FORM, business_code: keepBusiness });
+        resetDocuments();
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         setResult(created);
@@ -313,8 +401,23 @@ export function LegacyEntryForm() {
                 Booking and installment schedules, collected money and Phase 2 fields were created.
               </p>
               <p className="text-xs text-slate-500 mt-2">
-                Next: upload NID/photographs in Phase 2 and verify the payment receipts before closing the file.
+                Documents are optional for previous entries. Attach them here or add them later from the application page.
               </p>
+              {attachedCount > 0 && (
+                <Alert type="success" className="mt-3">
+                  {attachedCount} document{attachedCount === 1 ? '' : 's'} attached to this application.
+                </Alert>
+              )}
+              {uploadIssues.length > 0 && (
+                <Alert type="warning" title="Some documents were not uploaded" className="mt-3">
+                  <ul className="list-disc pl-4 space-y-1">
+                    {uploadIssues.map((issue, index) => (
+                      <li key={index}>{issue}</li>
+                    ))}
+                  </ul>
+                  The application itself was saved. Retry the failed files from its page.
+                </Alert>
+              )}
               <div className="flex flex-wrap items-center gap-2 mt-4">
                 <Link href={`/cr/applications/${result.application_id}`}>
                   <Button size="sm" variant="primary" className="bg-[#008751] hover:bg-[#007043]">
@@ -338,6 +441,7 @@ export function LegacyEntryForm() {
                     setResult(null);
                     setSuccessNote(null);
                     setForm({ ...EMPTY_FORM, business_code: form.business_code });
+                    resetDocuments();
                   }}
                 >
                   <Icons.Plus className="w-4 h-4 mr-1" />
@@ -526,7 +630,7 @@ export function LegacyEntryForm() {
         />
       </Section>
 
-      <Section title="Applicant Details" subtitle="These populate the Phase 1/Phase 2 profile. Documents can be uploaded later.">
+      <Section title="Applicant Details" subtitle="Identity and profile details of the applicant. Everything for this previous entry is entered on this one page.">
         <Input label="NID number" value={form.nid_number} onChange={(e) => update('nid_number', e.target.value)} />
         <Input label="Passport number" value={form.passport_number} onChange={(e) => update('passport_number', e.target.value)} />
         <Input label="TIN number" value={form.tin_number} onChange={(e) => update('tin_number', e.target.value)} />
@@ -569,8 +673,59 @@ export function LegacyEntryForm() {
         <Input label="Nominee date of birth" type="date" value={form.nominee_date_of_birth} onChange={(e) => update('nominee_date_of_birth', e.target.value)} />
       </Section>
 
+      <Section
+        title="Documents (optional)"
+        subtitle="Attach scans or photos now, or add them later from the application. Uploads happen after the application is saved."
+      >
+        <div className="sm:col-span-2 lg:col-span-3 space-y-3">
+          {documentsDisabled && (
+            <Alert type="warning">
+              This entry is set to {form.application_status === 'cancelled' ? 'Cancelled' : 'On hold'}, so
+              documents cannot be uploaded now. You can attach them after the application is reactivated.
+            </Alert>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {DOCUMENT_SLOTS.map((slot) => {
+              const selected = files[slot.type] || null;
+              return (
+                <div
+                  key={slot.type}
+                  className={`rounded-xl border p-3 space-y-2 ${
+                    selected ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div>
+                    <span className="text-xs font-bold text-slate-800 block">{slot.label}</span>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{slot.hint}</p>
+                  </div>
+                  <input
+                    key={`${slot.type}-${fileResetKey}`}
+                    type="file"
+                    accept="image/*,.pdf"
+                    disabled={documentsDisabled || isSaving}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] || null;
+                      setFiles((current) => ({ ...current, [slot.type]: file }));
+                    }}
+                    className="block w-full min-w-0 text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 disabled:opacity-50"
+                  />
+                  {selected && (
+                    <p className="truncate text-[11px] font-semibold text-emerald-700">
+                      Ready: {selected.name}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-slate-400">
+            If an upload fails, the application is kept and the failed files can be retried from its page.
+          </p>
+        </div>
+      </Section>
+
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-end pt-1">
-        <Button type="button" variant="outline" onClick={() => { setForm({ ...EMPTY_FORM, business_code: form.business_code }); setSuccessNote(null); setError(null); }} disabled={isSaving}>
+        <Button type="button" variant="outline" onClick={() => { setForm({ ...EMPTY_FORM, business_code: form.business_code }); setSuccessNote(null); setError(null); resetDocuments(); }} disabled={isSaving}>
           Reset form
         </Button>
         <Button type="button" variant="outline" onClick={() => void handleSubmit(true)} isLoading={isSaving} disabled={isSaving}>
