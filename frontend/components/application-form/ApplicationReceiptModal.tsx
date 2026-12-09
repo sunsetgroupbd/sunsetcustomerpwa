@@ -139,7 +139,7 @@ export const ApplicationReceiptModal: React.FC<ApplicationReceiptModalProps> = (
     SKH: 'Sunset Kuakata Hotel & Resort',
     DECK: "The Deck – Cox's Bazar",
     DFI: 'Dhaka Fantasy Island',
-    SCH: 'Sun Care Hospital & Diagnostic Centre',
+    SCH: 'Suncare Hospital & Diagnostic Centre',
     SPC: 'Sunset Privilege Club',
   };
 

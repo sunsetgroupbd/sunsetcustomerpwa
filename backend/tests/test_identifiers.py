@@ -35,7 +35,7 @@ class IdentifierPatternTest(unittest.TestCase):
         self.db = Session(engine, autoflush=False)
         self.addCleanup(self.db.close)
 
-        self.business = Business(name="Sun Care", code="SCH")
+        self.business = Business(name="Suncare", code="SCH")
         self.customer = User(full_name="Customer", role=UserRole.customer, mobile="01798760872")
         self.db.add_all([self.business, self.customer])
         self.db.commit()

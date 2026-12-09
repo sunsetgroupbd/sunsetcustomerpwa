@@ -50,7 +50,7 @@ BUSINESSES = [
         "description": "Premier amusement theme park & family entertainment resort in Dhaka.",
     },
     {
-        "name": "Sun Care Hospital & Diagnostic Centre",
+        "name": "Suncare Hospital & Diagnostic Centre",
         "code": "SCH",
         "description": "State-of-the-art multi-specialty healthcare, pathology, and diagnostic services.",
     },
@@ -231,7 +231,7 @@ PROJECT_PACKAGES = {
         {"package_name": "Gold", "price": Decimal("1650000.00"), "booking_money": Decimal("500000.00"), "units": 5},
         {"package_name": "Platinum", "price": Decimal("3200000.00"), "booking_money": Decimal("800000.00"), "units": 10},
     ],
-    # Sun Care Hospital & Diagnostic Centre
+    # Suncare Hospital & Diagnostic Centre
     "SCH": [
         {"package_name": "Bronze", "price": Decimal("350000.00"), "booking_money": Decimal("100000.00"), "units": 1},
         {"package_name": "Silver", "price": Decimal("1020000.00"), "booking_money": Decimal("300000.00"), "units": 3},

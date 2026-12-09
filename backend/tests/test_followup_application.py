@@ -45,7 +45,7 @@ class FollowupApplicationTest(unittest.TestCase):
         self.db.add_all([self.admin, self.cr, self.customer, self.other_customer])
 
         self.deck = Business(name="The Deck", code='DECK', is_active=True)
-        self.sun_care = Business(name='Sun Care', code='SCH', is_active=True)
+        self.sun_care = Business(name='Suncare', code='SCH', is_active=True)
         self.db.add_all([self.deck, self.sun_care])
         self.db.commit()
 

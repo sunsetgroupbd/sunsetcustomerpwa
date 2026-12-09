@@ -1,7 +1,7 @@
 """Shared generators for application and customer identifiers.
 
 Application ID: ``PROJECT-MMYY-PKG-00001``
-    e.g. ``SCH-0826-S-00001`` = Sun Care, August 2026, Silver, first Silver
+    e.g. ``SCH-0826-S-00001`` = Suncare, August 2026, Silver, first Silver
     application for that project/month.
 
 Customer ID: ``SG-LAST4PHONE-DDMM-0001``

@@ -50,7 +50,7 @@ export const DIVISION_PACKAGES: Record<string, DivisionPackageSpec[]> = {
     },
   ],
 
-  // 2. Sun Care Hospital & Diagnostic Center Ltd. (SCH)
+  // 2. Suncare Hospital & Diagnostic Centre (SCH)
   SCH: [
     {
       name: 'Bronze',

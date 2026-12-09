@@ -66,7 +66,7 @@ export default function HomePage() {
           {
             id: '3',
             code: 'SCH',
-            name: 'Sun Care Hospital & Diagnostic Centre',
+            name: 'Suncare Hospital & Diagnostic Centre',
             slug: 'sun-care-hospital',
             description: 'State-of-the-art multi-specialty healthcare, pathology, and diagnostic services.',
             logo_url: null,
@@ -316,7 +316,7 @@ export default function HomePage() {
                 : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
             }`}
           >
-            Sun Care Hospital (SCH)
+            Suncare Hospital (SCH)
           </button>
           <button
             onClick={() => setSelectedFilter('SPC')}

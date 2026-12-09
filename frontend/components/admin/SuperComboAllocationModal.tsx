@@ -73,9 +73,9 @@ export const SuperComboAllocationModal: React.FC<SuperComboAllocationModalProps>
     },
     {
       key: 'dfi',
-      name: 'Dynamic Futures International (DFI)',
-      shortName: 'DFI International',
-      category: 'Commercial & Export Development',
+      name: 'Dhaka Fantasy Island (DFI)',
+      shortName: 'Dhaka Fantasy Island',
+      category: 'Amusement Theme Park & Family Entertainment',
       formula: 'Direct 27.5%',
       percentage: 27.5,
       logo: '/dfilogo.png',
@@ -89,7 +89,7 @@ export const SuperComboAllocationModal: React.FC<SuperComboAllocationModalProps>
     },
     {
       key: 'suncare',
-      name: 'Suncare (Sunset Cancer Hospital & Diagnostic Ltd.)',
+      name: 'Suncare Hospital & Diagnostic Centre (SCH)',
       shortName: 'Suncare Hospital',
       category: 'Healthcare & Specialized Oncology',
       formula: 'Direct 27.5%',

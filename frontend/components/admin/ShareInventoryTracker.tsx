@@ -400,7 +400,7 @@ export const ShareInventoryTracker: React.FC<ShareInventoryTrackerProps> = ({
             <div class="notes-title">Audit Ledger &amp; Allocation Rules:</div>
             <ol class="notes-list">
               <li><strong>Direct Sold:</strong> Confirmed ownership units registered directly under individual company applications.</li>
-              <li><strong>Super Combo Allocations:</strong> Each 4-in-1 Super Combo package legally provisions proportionate units across Sunset Kuakata, Mangrove Eco Resort, DFI, and Sun Care Hospital (Bronze: 1, Silver: 3, Gold: 5, Platinum: 10 units each).</li>
+              <li><strong>Super Combo Allocations:</strong> Each 4-in-1 Super Combo package legally provisions proportionate units across Sunset Kuakata, Mangrove Eco Resort, DFI, and Suncare Hospital (Bronze: 1, Silver: 3, Gold: 5, Platinum: 10 units each).</li>
               <li><strong>Mangrove Eco Hotel &amp; Resort Ltd.:</strong> Sold exclusively through the Super Combo 4-in-1 distribution engine (Direct Individual Sales = 0).</li>
               <li><strong>Verification Pipeline:</strong> Applications submitted with payment receipts awaiting financial clearance and CR audit.</li>
             </ol>

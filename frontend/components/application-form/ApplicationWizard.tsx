@@ -784,7 +784,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             { id: '1', code: 'SKH', name: 'Sunset Kuakata Hotel & Resort', slug: 'sunset-kuakata', description: 'Luxury seaside hospitality suites & beachfront ownership at Kuakata Beach.', logo_url: null, is_active: true },
             { id: '5', code: 'DECK', name: "The Deck – Cox's Bazar", slug: 'the-deck-coxs-bazar', description: "5-Star Standard Luxury Hotel and Resort at Inani Beach, Cox's Bazar with Saf-Kabala deed ownership.", logo_url: null, is_active: true },
             { id: '2', code: 'DFI', name: 'Dhaka Fantasy Island', slug: 'dhaka-fantasy-island', description: 'Premier amusement theme park & family entertainment resort in Dhaka.', logo_url: null, is_active: true },
-            { id: '3', code: 'SCH', name: 'Sun Care Hospital & Diagnostic Centre', slug: 'sun-care-hospital', description: 'State-of-the-art multi-specialty healthcare, pathology, and diagnostic services.', logo_url: null, is_active: true },
+            { id: '3', code: 'SCH', name: 'Suncare Hospital & Diagnostic Centre', slug: 'sun-care-hospital', description: 'State-of-the-art multi-specialty healthcare, pathology, and diagnostic services.', logo_url: null, is_active: true },
             { id: '4', code: 'SPC', name: 'Super Combo', slug: 'super-combo', description: 'Integrated multi-division commercial privileges and shared ownership bundle.', logo_url: null, is_active: true },
           ]);
         });

@@ -15,7 +15,7 @@ export const Footer: React.FC = () => {
               <span className="text-slate-300">&bull;</span>
               <span>Dhaka Fantasy Island</span>
               <span className="text-slate-300">&bull;</span>
-              <span>Sun Care Hospital &amp; Diagnostic Centre</span>
+              <span>Suncare Hospital &amp; Diagnostic Centre</span>
               <span className="text-slate-300">&bull;</span>
               <span>Super Combo</span>
             </div>

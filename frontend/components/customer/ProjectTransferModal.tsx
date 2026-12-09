@@ -20,8 +20,8 @@ interface ProjectTransferModalProps {
 const DIVISION_OPTIONS = [
   { value: 'SKH', label: 'Sunset Kuakata Hotel & Resort (SKH)' },
   { value: 'DECK', label: "The Deck – Cox's Bazar (DECK)" },
-  { value: 'DFI', label: 'Dynamic Futures International (DFI)' },
-  { value: 'SCH', label: 'Sunset Cancer Hospital & Diagnostic (SCH)' },
+  { value: 'DFI', label: 'Dhaka Fantasy Island (DFI)' },
+  { value: 'SCH', label: 'Suncare Hospital & Diagnostic Centre (SCH)' },
   { value: 'SPC', label: 'Super Combo 4-in-1 Investment (SPC)' },
 ];
 
@@ -168,7 +168,7 @@ export const ProjectTransferModal: React.FC<ProjectTransferModalProps> = ({
           rows={3}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="e.g. Prefer to switch from Super Combo to Healthcare/Cancer Hospital for family stay and diagnostic privileges."
+          placeholder="e.g. Prefer to switch from Super Combo to Healthcare/Suncare Hospital for family stay and diagnostic privileges."
           helperText="Our Customer Relations and Accounts team will review and contact you."
         />
 
