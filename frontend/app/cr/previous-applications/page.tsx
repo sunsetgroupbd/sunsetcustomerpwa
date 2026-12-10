@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { Application } from '@/lib/types';
+import { Application, LegacyEntryAccess } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -37,6 +37,7 @@ export default function CrPreviousApplicationsPage() {
   const lastSearchRef = useRef('');
   const loadSeqRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
+  const [legacyAccess, setLegacyAccess] = useState<LegacyEntryAccess | null>(null);
 
   const loadData = useCallback(async (searchTerm = '') => {
     const seq = ++loadSeqRef.current;
@@ -71,6 +72,10 @@ export default function CrPreviousApplicationsPage() {
       return;
     }
     void loadData();
+    api.legacyEntry
+      .getAccess()
+      .then(setLegacyAccess)
+      .catch(() => setLegacyAccess(null));
   }, [authLoading, user, router, loadData]);
 
   const handleSearch = (event: React.FormEvent) => {
@@ -82,6 +87,16 @@ export default function CrPreviousApplicationsPage() {
     <DashboardShell
       title="Previous Applications"
       subtitle="Legacy and previous applications entered by you. Open any record to upload Phase 2 documents, verify payments, or review details."
+      actions={
+        legacyAccess?.can_access ? (
+          <Link href="/cr/legacy-entry">
+            <Button variant="primary" size="sm" className="bg-[#008751] hover:bg-[#007043]">
+              <Icons.Plus className="w-3.5 h-3.5 mr-1" />
+              Enter Previous Application
+            </Button>
+          </Link>
+        ) : undefined
+      }
     >
       <div className="space-y-4">
         <Card>
