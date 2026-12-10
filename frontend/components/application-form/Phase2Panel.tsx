@@ -6,6 +6,7 @@ import { ApplicantInfo, Application, Nominee, Phase2Status } from '@/lib/types';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { idNumberOnly, nameOnly, phoneOnly } from '@/lib/input-filters';
 import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { Textarea } from '@/components/ui/Textarea';
 import { Icons } from '@/components/ui/Icons';
@@ -628,7 +629,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
                 placeholder="e.g. Managing Director"
               />
               <div className="sm:col-span-2">
-                <Input
+                <Input sanitize={idNumberOnly}
                   label="NID / Passport Number"
                   value={nidOrPassport}
                   onChange={(e) => setNidOrPassport(e.target.value)}
@@ -673,7 +674,7 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
                     )}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <Input
+                    <Input sanitize={nameOnly}
                       label="Full Name"
                       value={nom.full_name}
                       onChange={(e) => setNomineeField(idx, 'full_name', e.target.value)}
@@ -686,20 +687,20 @@ export const Phase2Panel: React.FC<Phase2PanelProps> = ({
                       onChange={(value) => setNomineeField(idx, 'relation', value)}
                       required
                     />
-                    <Input
+                    <Input sanitize={nameOnly}
                       label="Father's / Husband's Name"
                       value={nom.father_or_husband_name}
                       onChange={(e) =>
                         setNomineeField(idx, 'father_or_husband_name', e.target.value)
                       }
                     />
-                    <Input
+                    <Input sanitize={idNumberOnly}
                       label="NID / Passport"
                       value={nom.nid_or_passport}
                       onChange={(e) => setNomineeField(idx, 'nid_or_passport', e.target.value)}
                       required
                     />
-                    <Input
+                    <Input sanitize={phoneOnly}
                       label="Cell Number"
                       value={nom.cell_number}
                       onChange={(e) => setNomineeField(idx, 'cell_number', e.target.value)}

@@ -2,20 +2,38 @@
 
 import React, { useState } from 'react';
 import { Icons } from './Icons';
+import { blockNonNumericKeys } from '@/lib/input-filters';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   error?: string;
   helperText?: string;
   required?: boolean;
+  /** Removes characters the field must not contain, while typing or pasting. */
+  sanitize?: (value: string) => string;
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, required, className = '', id, type, ...props }, ref) => {
+  ({ label, error, helperText, required, className = '', id, type, sanitize, onChange, onKeyDown, ...props }, ref) => {
     const [showPassword, setShowPassword] = useState(false);
     const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
     const isPassword = type === 'password';
     const effectiveType = isPassword ? (showPassword ? 'text' : 'password') : type;
+    // Number boxes never accept e, +, - (and no decimal point when step is 1).
+    const wholeNumbersOnly = type === 'number' && String(props.step ?? '') === '1';
+
+    const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+      if (sanitize) {
+        const clean = sanitize(event.target.value);
+        if (clean !== event.target.value) event.target.value = clean;
+      }
+      onChange?.(event);
+    };
+
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+      if (type === 'number') blockNonNumericKeys(event, wholeNumbersOnly);
+      onKeyDown?.(event);
+    };
 
     return (
       <div className="w-full space-y-1.5">
@@ -35,6 +53,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
               error ? 'border-rose-400 focus:ring-rose-200 focus:border-rose-500' : 'border-slate-300'
             } ${className}`}
             {...props}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
           />
           {isPassword && (
             <button

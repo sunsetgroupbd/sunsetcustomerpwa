@@ -10,6 +10,7 @@ import { numberToWords } from '@/lib/number-to-words';
 import { getDivisionPackages, DivisionPackageSpec } from '@/lib/packages';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { accountNumberOnly, blockNonNumericKeys, digitsOnly, idNumberOnly, nameOnly, phoneOnly } from '@/lib/input-filters';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
@@ -2802,7 +2803,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <Input
+              <Input sanitize={nameOnly}
                 label="Full Name (English Block Letters)"
                 required
                 value={formData.full_name_en}
@@ -2810,7 +2811,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 error={errors.full_name_en}
                 placeholder="MD. RAHIM AHMED"
               />
-              <Input
+              <Input sanitize={nameOnly}
                 label="Full Name (In Bangla)"
                 value={formData.full_name_bn}
                 onChange={(e) => setFormData({ ...formData, full_name_bn: e.target.value })}
@@ -2822,7 +2823,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 value={formData.application_date}
                 onChange={(e) => setFormData({ ...formData, application_date: e.target.value })}
               />
-              <Input
+              <Input sanitize={nameOnly}
                 label="Father's Name"
                 required
                 value={formData.father_name}
@@ -2830,7 +2831,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 error={errors.father_name}
                 placeholder="Father's Full Name"
               />
-              <Input
+              <Input sanitize={nameOnly}
                 label="Mother's Name"
                 required
                 value={formData.mother_name}
@@ -2838,13 +2839,13 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 error={errors.mother_name}
                 placeholder="Mother's Full Name"
               />
-              <Input
+              <Input sanitize={nameOnly}
                 label="Spouse's Name (Optional)"
                 value={formData.spouse_name}
                 onChange={(e) => setFormData({ ...formData, spouse_name: e.target.value })}
                 placeholder="Spouse Name if applicable"
               />
-              <Input
+              <Input sanitize={phoneOnly}
                 label="Mobile Number (Primary)"
                 required
                 value={formData.mobile_number}
@@ -2852,7 +2853,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 error={errors.mobile_number}
                 placeholder="017XXXXXXXX"
               />
-              <Input
+              <Input sanitize={phoneOnly}
                 label="Alternative Phone Number"
                 value={formData.phone_number}
                 onChange={(e) => setFormData({ ...formData, phone_number: e.target.value })}
@@ -2873,27 +2874,27 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
                 error={errors.date_of_birth}
               />
-              <Input
+              <Input sanitize={nameOnly}
                 label="Nationality"
                 required
                 value={formData.nationality}
                 onChange={(e) => setFormData({ ...formData, nationality: e.target.value })}
               />
-              <Input
+              <Input sanitize={nameOnly}
                 label="Religion"
                 required
                 value={formData.religion}
                 onChange={(e) => setFormData({ ...formData, religion: e.target.value })}
                 placeholder="Islam / Hinduism / etc."
               />
-              <Input
+              <Input sanitize={idNumberOnly}
                 label="NID / Passport Number (Optional — can be provided in Phase 2)"
                 value={formData.nid_or_passport}
                 onChange={(e) => setFormData({ ...formData, nid_or_passport: e.target.value })}
                 error={errors.nid_or_passport}
                 placeholder="NID or Passport number"
               />
-              <Input
+              <Input sanitize={digitsOnly}
                 label="e-TIN Number (Optional)"
                 value={formData.tin_number}
                 onChange={(e) => setFormData({ ...formData, tin_number: e.target.value })}
@@ -2954,7 +2955,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 error={errors.designation}
                 placeholder="e.g. Senior Manager / Managing Director"
               />
-              <Input
+              <Input sanitize={phoneOnly}
                 label="Office Contact / Cell Number (Optional)"
                 value={formData.office_phone}
                 onChange={(e) => setFormData({ ...formData, office_phone: e.target.value })}
@@ -3034,7 +3035,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <Input
+                  <Input sanitize={nameOnly}
                     label="Full Name"
                     required={idx === 0}
                     value={nom.full_name}
@@ -3057,7 +3058,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     }}
                     error={idx === 0 ? errors.nominee_1_relation : undefined}
                   />
-                  <Input
+                  <Input sanitize={nameOnly}
                     label="Father's / Husband's Name"
                     value={nom.father_or_husband_name}
                     onChange={(e) => {
@@ -3067,7 +3068,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     }}
                     placeholder="Father/Husband Name"
                   />
-                  <Input
+                  <Input sanitize={idNumberOnly}
                     label="NID / Passport Number"
                     required={idx === 0}
                     value={nom.nid_or_passport}
@@ -3079,7 +3080,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                     error={idx === 0 ? errors.nominee_1_nid : undefined}
                     placeholder="NID or Passport"
                   />
-                  <Input
+                  <Input sanitize={phoneOnly}
                     label="Cell Number"
                     required={idx === 0}
                     value={nom.cell_number}
@@ -3119,14 +3120,14 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Input
+              <Input sanitize={nameOnly}
                 label="Account Holder Name"
                 value={formData.account_name}
                 onChange={(e) => setFormData({ ...formData, account_name: e.target.value })}
                 error={errors.account_name}
                 placeholder="Account name as registered in bank"
               />
-              <Input
+              <Input sanitize={accountNumberOnly}
                 label="Account Number"
                 value={formData.account_number}
                 onChange={(e) => setFormData({ ...formData, account_number: e.target.value })}
@@ -3217,7 +3218,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-slate-100">
               <Input
                 label="Number of Ownerships"
-                type="number"
+                type="number" step="1"
                 min={1}
                 max={20}
                 value={formData.number_of_ownership}
@@ -3266,6 +3267,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <input
+                      onKeyDown={(e) => blockNonNumericKeys(e)}
                       type="number"
                       step="0.1"
                       min={0}
@@ -4085,7 +4087,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                   />
                   <Input
                     label="Number of Booking EMIs"
-                    type="number"
+                    type="number" step="1"
                     min={1}
                     value={formData.booking_installment_count || 1}
                     helperText="1 = Single Payment · 2+ = Monthly EMIs"
@@ -4215,6 +4217,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                               className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#006B3E]"
                             />
                             <input
+                              onKeyDown={(e) => blockNonNumericKeys(e)}
                               type="number"
                               value={row.amount ?? ''}
                               placeholder="Amount"
@@ -4301,7 +4304,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                   />
                   <Input
                     label="Number of Installments (EMIs)"
-                    type="number"
+                    type="number" step="1"
                     min={0}
                     value={formData.number_of_installments || ''}
                     placeholder="e.g. 12, 24, 36"
@@ -4411,6 +4414,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                               className="flex-1 min-w-0 px-2 py-1 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#006B3E]"
                             />
                             <input
+                              onKeyDown={(e) => blockNonNumericKeys(e)}
                               type="number"
                               value={row.amount ?? ''}
                               placeholder="Amount"

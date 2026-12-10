@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Icons } from '@/components/ui/Icons';
 import { Input } from '@/components/ui/Input';
+import { accountNumberOnly, digitsOnly, idNumberOnly, nameOnly, phoneOnly } from '@/lib/input-filters';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
@@ -880,9 +881,9 @@ export function LegacyEntryForm() {
         title="Customer & Application"
         subtitle="Fields marked * are required. The Customer ID is generated from mobile + date of birth + Ownership ID No."
       >
-        <Input id={fieldId('full_name')} label="Applicant name (English)" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
-        <Input id={fieldId('full_name_bn')} label="Applicant name (Bangla)" required lang="bn" value={form.full_name_bn} onChange={(e) => update('full_name_bn', e.target.value)} placeholder="আবেদনকারীর নাম" />
-        <Input id={fieldId('mobile')} label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
+        <Input sanitize={nameOnly} id={fieldId('full_name')} label="Applicant name (English)" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
+        <Input sanitize={nameOnly} id={fieldId('full_name_bn')} label="Applicant name (Bangla)" required lang="bn" value={form.full_name_bn} onChange={(e) => update('full_name_bn', e.target.value)} placeholder="আবেদনকারীর নাম" />
+        <Input sanitize={phoneOnly} id={fieldId('mobile')} label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
         <Input label="Email" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} />
         <Input
           id={fieldId('ref_id')}
@@ -1067,7 +1068,7 @@ export function LegacyEntryForm() {
       </Section>
 
       <Section title="Applicant Details" subtitle="Identity and profile details of the applicant. Everything for this previous entry is entered on this one page.">
-        <Input
+        <Input sanitize={idNumberOnly}
           id={fieldId('nid_number')}
           label="NID / Passport no."
           required
@@ -1075,19 +1076,19 @@ export function LegacyEntryForm() {
           onChange={(e) => update('nid_number', e.target.value)}
           placeholder="NID or passport number"
         />
-        <Input label="TIN number" value={form.tin_number} onChange={(e) => update('tin_number', e.target.value)} />
+        <Input sanitize={digitsOnly} label="TIN number" value={form.tin_number} onChange={(e) => update('tin_number', e.target.value)} />
         <Input id={fieldId('date_of_birth')} label="Date of birth" required type="date" value={form.date_of_birth} onChange={(e) => update('date_of_birth', e.target.value)} />
-        <Input id={fieldId('nationality')} label="Nationality" required value={form.nationality} onChange={(e) => update('nationality', e.target.value)} />
-        <Input id={fieldId('religion')} label="Religion" required value={form.religion} onChange={(e) => update('religion', e.target.value)} />
-        <Input id={fieldId('father_name')} label="Father's name" required value={form.father_name} onChange={(e) => update('father_name', e.target.value)} />
-        <Input id={fieldId('mother_name')} label="Mother's name" required value={form.mother_name} onChange={(e) => update('mother_name', e.target.value)} />
-        <Input label="Spouse name" value={form.spouse_name} onChange={(e) => update('spouse_name', e.target.value)} />
+        <Input sanitize={nameOnly} id={fieldId('nationality')} label="Nationality" required value={form.nationality} onChange={(e) => update('nationality', e.target.value)} />
+        <Input sanitize={nameOnly} id={fieldId('religion')} label="Religion" required value={form.religion} onChange={(e) => update('religion', e.target.value)} />
+        <Input sanitize={nameOnly} id={fieldId('father_name')} label="Father's name" required value={form.father_name} onChange={(e) => update('father_name', e.target.value)} />
+        <Input sanitize={nameOnly} id={fieldId('mother_name')} label="Mother's name" required value={form.mother_name} onChange={(e) => update('mother_name', e.target.value)} />
+        <Input sanitize={nameOnly} label="Spouse name" value={form.spouse_name} onChange={(e) => update('spouse_name', e.target.value)} />
         <Input label="Profession" value={form.profession} onChange={(e) => update('profession', e.target.value)} />
         <Input label="Occupation" value={form.occupation} onChange={(e) => update('occupation', e.target.value)} />
         <Input label="Designation" value={form.designation} onChange={(e) => update('designation', e.target.value)} />
         <Input label="Company name" value={form.company_name} onChange={(e) => update('company_name', e.target.value)} />
-        <Input label="Phone number" value={form.phone_number} onChange={(e) => update('phone_number', e.target.value)} />
-        <Input label="Cell number" value={form.cell_number} onChange={(e) => update('cell_number', e.target.value)} />
+        <Input sanitize={phoneOnly} label="Phone number" value={form.phone_number} onChange={(e) => update('phone_number', e.target.value)} />
+        <Input sanitize={phoneOnly} label="Cell number" value={form.cell_number} onChange={(e) => update('cell_number', e.target.value)} />
         <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
           <Textarea id={fieldId('present_address')} label="Present address" required value={form.present_address} onChange={(e) => update('present_address', e.target.value)} />
           <Textarea id={fieldId('permanent_address')} label="Permanent address" required value={form.permanent_address} onChange={(e) => update('permanent_address', e.target.value)} />
@@ -1098,21 +1099,21 @@ export function LegacyEntryForm() {
       <Section title="Bank Details" subtitle="Optional. Used on the deed and money receipts.">
         <Input label="Bank name" value={form.bank_name} onChange={(e) => update('bank_name', e.target.value)} />
         <Input label="Branch" value={form.branch} onChange={(e) => update('branch', e.target.value)} />
-        <Input label="Account name" value={form.account_name} onChange={(e) => update('account_name', e.target.value)} />
-        <Input label="Account number" value={form.account_number} onChange={(e) => update('account_number', e.target.value)} />
+        <Input sanitize={nameOnly} label="Account name" value={form.account_name} onChange={(e) => update('account_name', e.target.value)} />
+        <Input sanitize={accountNumberOnly} label="Account number" value={form.account_number} onChange={(e) => update('account_number', e.target.value)} />
       </Section>
 
       <Section title="Nominee" subtitle="One nominee is required. Additional nominees and their documents can be added after saving.">
-        <Input id={fieldId('nominee_name')} label="Nominee name" required value={form.nominee_name} onChange={(e) => update('nominee_name', e.target.value)} />
+        <Input sanitize={nameOnly} id={fieldId('nominee_name')} label="Nominee name" required value={form.nominee_name} onChange={(e) => update('nominee_name', e.target.value)} />
         <NomineeRelationFields
           label="Relationship"
           required
           value={form.nominee_relationship}
           onChange={(value) => update('nominee_relationship', value)}
         />
-        <Input id={fieldId('nominee_father_or_husband_name')} label="Father / husband name" required value={form.nominee_father_or_husband_name} onChange={(e) => update('nominee_father_or_husband_name', e.target.value)} />
-        <Input id={fieldId('nominee_mobile')} label="Nominee mobile" required value={form.nominee_mobile} onChange={(e) => update('nominee_mobile', e.target.value)} />
-        <Input id={fieldId('nominee_nid')} label="Nominee NID / Passport no." required value={form.nominee_nid} onChange={(e) => update('nominee_nid', e.target.value)} />
+        <Input sanitize={nameOnly} id={fieldId('nominee_father_or_husband_name')} label="Father / husband name" required value={form.nominee_father_or_husband_name} onChange={(e) => update('nominee_father_or_husband_name', e.target.value)} />
+        <Input sanitize={phoneOnly} id={fieldId('nominee_mobile')} label="Nominee mobile" required value={form.nominee_mobile} onChange={(e) => update('nominee_mobile', e.target.value)} />
+        <Input sanitize={idNumberOnly} id={fieldId('nominee_nid')} label="Nominee NID / Passport no." required value={form.nominee_nid} onChange={(e) => update('nominee_nid', e.target.value)} />
         <Input id={fieldId('nominee_date_of_birth')} label="Nominee date of birth" required type="date" value={form.nominee_date_of_birth} onChange={(e) => update('nominee_date_of_birth', e.target.value)} />
       </Section>
 
