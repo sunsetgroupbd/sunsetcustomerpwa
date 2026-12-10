@@ -82,7 +82,7 @@ def create_app() -> FastAPI:
     # Middleware  (applied in reverse order — last added = outermost)
     # -----------------------------------------------------------------------
     app.add_middleware(RequestIDMiddleware)
-    app.add_middleware(SecurityHeadersMiddleware, debug=settings.debug)
+    app.add_middleware(SecurityHeadersMiddleware, debug=settings.debug, frame_origins=settings.cors_origins)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

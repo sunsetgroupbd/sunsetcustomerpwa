@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Modal } from '@/components/ui/Modal';
 import { Icons } from '@/components/ui/Icons';
+import { PdfPreview } from '@/components/ui/PdfPreview';
 
 const fileUrl = (url: string) => {
   if (!url) return '';
@@ -266,11 +267,7 @@ export default function CustomerReceiptsPage() {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={fileUrl(current.url)} alt={current.file_name} className="max-h-[66vh] w-auto object-contain" />
               ) : (
-                <div className="py-10 text-center">
-                  <Icons.FileText className="mx-auto mb-3 h-16 w-16 text-rose-500" />
-                  <p className="text-sm font-bold text-slate-800">{current.file_name}</p>
-                  <p className="text-xs text-slate-500">PDF receipt</p>
-                </div>
+                <PdfPreview url={fileUrl(current.url)} fileName={current.file_name} heightClass="h-[62vh]" />
               )}
             </div>
 

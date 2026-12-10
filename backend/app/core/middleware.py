@@ -32,9 +32,13 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
       - Permissions-Policy
     """
 
-    def __init__(self, app: ASGIApp, debug: bool = False) -> None:
+    def __init__(self, app: ASGIApp, debug: bool = False, frame_origins: list[str] | None = None) -> None:
         super().__init__(app)
         self._debug = debug
+        # Uploaded files (PDF receipts, scans) may be shown inside our own frontend
+        # pages; every other response stays unframeable.
+        origins = [o.strip() for o in (frame_origins or []) if o and o.strip() and o.strip() != "*"]
+        self._upload_frame_ancestors = " ".join(["'self'", *origins])
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
         response: Response = await call_next(request)
@@ -51,7 +55,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             request.url.path.startswith(p)
             for p in ("/docs", "/redoc", "/api/v1/docs", "/api/v1/redoc", "/api/v1/openapi.json")
         )
-        if is_docs:
+        if request.url.path.startswith("/api/v1/uploads/"):
+            del response.headers["X-Frame-Options"]
+            response.headers["Content-Security-Policy"] = (
+                f"frame-ancestors {self._upload_frame_ancestors};"
+            )
+        elif is_docs:
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self' https://cdn.jsdelivr.net; "
                 "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "

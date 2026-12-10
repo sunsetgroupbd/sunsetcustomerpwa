@@ -1065,6 +1065,10 @@
     height: 62vh;
   }
 
+  .h-\[65vh\] {
+    height: 65vh;
+  }
+
   .h-\[70vh\] {
     height: 70vh;
   }
@@ -1811,6 +1815,11 @@
   .border {
     border-style: var(--tw-border-style);
     border-width: 1px;
+  }
+
+  .border-0 {
+    border-style: var(--tw-border-style);
+    border-width: 0;
   }
 
   .border-2 {

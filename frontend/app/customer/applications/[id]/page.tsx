@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { ApplicationReceiptModal } from '@/components/application-form/ApplicationReceiptModal';
 import { ProjectTransferModal } from '@/components/customer/ProjectTransferModal';
 import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
+import { PdfPreview, isPdfFile as isPdfLink } from '@/components/ui/PdfPreview';
 
 interface PreviewDocState {
   id: string | number;
@@ -652,25 +653,13 @@ export default function CustomerApplicationDetailPage({
         onClose={() => setPreviewDoc(null)}
         title={previewDoc?.title || 'Document Preview'}
         description={previewDoc?.fileName || 'Attached application credential'}
+        maxWidth="3xl"
       >
         {previewDoc && (
           <div className="space-y-4">
             <div className="w-full max-h-[70vh] bg-slate-100 rounded-lg overflow-hidden border border-slate-200 flex items-center justify-center p-2">
-              {previewDoc.mimeType?.includes('pdf') || previewDoc.url.toLowerCase().endsWith('.pdf') ? (
-                <div className="text-center py-10 w-full">
-                  <Icons.FileText className="w-16 h-16 text-rose-500 mx-auto mb-3" />
-                  <p className="text-sm font-bold text-slate-800 mb-1">{previewDoc.fileName}</p>
-                  <p className="text-xs text-slate-500 mb-4">PDF document preview</p>
-                  <a
-                    href={previewDoc.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#006B3E] text-white text-xs font-bold hover:bg-[#005230] transition-colors"
-                  >
-                    <Icons.Download className="w-4 h-4" />
-                    <span>Open / Download PDF</span>
-                  </a>
-                </div>
+              {isPdfLink(previewDoc.url, previewDoc.fileName, previewDoc.mimeType) ? (
+                <PdfPreview url={previewDoc.url} fileName={previewDoc.fileName} heightClass="h-[62vh]" />
               ) : (
                 <img
                   src={previewDoc.url}

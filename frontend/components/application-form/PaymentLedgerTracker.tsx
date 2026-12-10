@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { SerialNumber } from '@/components/ui/SerialNumber';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
+import { PdfPreview, isPdfFile } from '@/components/ui/PdfPreview';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
@@ -73,7 +74,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
     );
   };
   // Receipt Preview Modal
-  const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<{ url: string; isPdf: boolean; name?: string } | null>(null);
 
   // Accounts Verify / Reject state
   const [rejectingTx, setRejectingTx] = useState<PaymentTransaction | null>(null);
@@ -397,7 +398,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                           <button
                             key={r.id || rIdx}
                             type="button"
-                            onClick={() => setPreviewReceiptUrl(getFullDocUrl(r.url))}
+                            onClick={() => setPreviewReceipt({ url: getFullDocUrl(r.url), isPdf: isPdfFile(r.url, r.file_name), name: r.file_name })}
                             className="text-[11px] font-semibold text-[#008751] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md px-2 py-0.5 transition-colors"
                           >
                             {tx.receipts!.length > 1 ? `Receipt #${rIdx + 1}` : 'Receipt'}
@@ -407,7 +408,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                     ) : tx.receipt_url ? (
                       <button
                         type="button"
-                        onClick={() => setPreviewReceiptUrl(getFullDocUrl(tx.receipt_url))}
+                        onClick={() => setPreviewReceipt({ url: getFullDocUrl(tx.receipt_url), isPdf: isPdfFile(tx.receipt_url, tx.receipt_filename), name: tx.receipt_filename || undefined })}
                         className="text-[11px] font-semibold text-[#008751] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md px-2 py-0.5"
                       >
                         Receipt
@@ -720,7 +721,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                       {isImage ? (
                         <button
                           type="button"
-                          onClick={() => setPreviewReceiptUrl(objectUrl)}
+                          onClick={() => setPreviewReceipt({ url: objectUrl, isPdf: isPdfFile(null, file.name, file.type), name: file.name })}
                           className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-slate-100 hover:opacity-90 transition-opacity"
                           title="Click to preview image"
                         >
@@ -729,7 +730,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setPreviewReceiptUrl(objectUrl)}
+                          onClick={() => setPreviewReceipt({ url: objectUrl, isPdf: isPdfFile(null, file.name, file.type), name: file.name })}
                           className="w-12 h-12 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 font-bold text-[10px] flex flex-col items-center justify-center shrink-0 hover:bg-rose-100 transition-colors"
                           title="Click to preview PDF"
                         >
@@ -785,30 +786,30 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
 
       {/* ─── Modal: Receipt Preview ─── */}
       <Modal
-        isOpen={!!previewReceiptUrl}
-        onClose={() => setPreviewReceiptUrl(null)}
+        isOpen={!!previewReceipt}
+        onClose={() => setPreviewReceipt(null)}
         title="Money Receipt / Bank Deposit Slip"
       >
         <div className="space-y-3">
-          {previewReceiptUrl && (
-            <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-200 bg-slate-900 flex items-center justify-center p-2">
-              {previewReceiptUrl.endsWith('.pdf') ? (
-                <iframe src={previewReceiptUrl} className="w-full h-[60vh] rounded" title="Receipt PDF" />
+          {previewReceipt && (
+            <div className={`max-h-[70vh] overflow-auto rounded-xl border border-slate-200 flex items-center justify-center p-2 ${previewReceipt.isPdf ? 'bg-slate-100' : 'bg-slate-900'}`}>
+              {previewReceipt.isPdf ? (
+                <PdfPreview url={previewReceipt.url} fileName={previewReceipt.name} heightClass="h-[60vh]" />
               ) : (
-                <img src={previewReceiptUrl} alt="Money Receipt" className="max-h-[60vh] max-w-full object-contain" />
+                <img src={previewReceipt.url} alt="Money Receipt" className="max-h-[60vh] max-w-full object-contain" />
               )}
             </div>
           )}
           <div className="flex justify-between items-center pt-2">
             <a
-              href={previewReceiptUrl || '#'}
+              href={previewReceipt?.url || '#'}
               target="_blank"
               rel="noopener noreferrer"
               className="text-xs font-semibold text-[#008751] hover:underline"
             >
               Open Original in New Tab ↗
             </a>
-            <Button variant="outline" size="sm" onClick={() => setPreviewReceiptUrl(null)}>
+            <Button variant="outline" size="sm" onClick={() => setPreviewReceipt(null)}>
               Close
             </Button>
           </div>
