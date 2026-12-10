@@ -84,12 +84,17 @@ type FormState = typeof EMPTY_FORM;
 
 // Optional attachments for a previous application. Same document types the
 // Phase 2 uploader accepts, so validation and storage stay consistent.
-const DOCUMENT_SLOTS: Array<{ type: string; label: string; hint: string }> = [
-  {
-    type: 'money_receipt',
-    label: 'Money Receipt (previous)',
-    hint: 'Old payment receipt. Stored as already verified — no Accounts review needed.',
-  },
+type DocumentSlot = { type: string; label: string; hint: string };
+
+// Shown under "Money Already Collected" as proof of the paid amount.
+// Historical: stored as already verified, no Accounts review.
+const RECEIPT_SLOT: DocumentSlot = {
+  type: 'money_receipt',
+  label: 'Money Receipt (previous) — optional',
+  hint: 'Old payment receipt. Stored as already verified — no Accounts review needed.',
+};
+
+const DOCUMENT_SLOTS: DocumentSlot[] = [
   {
     type: 'nid_front',
     label: 'Customer NID — Front / Passport Page',
@@ -459,6 +464,40 @@ export function LegacyEntryForm() {
   const documentsDisabled =
     form.application_status === 'on_hold' || form.application_status === 'cancelled';
 
+  const renderDocumentSlot = (slot: DocumentSlot) => {
+    const selected = files[slot.type] || null;
+    return (
+      <div
+        key={slot.type}
+        className={`rounded-xl border p-3 space-y-2 ${
+          selected ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white'
+        }`}
+      >
+        <div>
+          <span className="text-xs font-bold text-slate-800 block">{slot.label}</span>
+          <p className="text-[11px] text-slate-500 mt-0.5">{slot.hint}</p>
+        </div>
+        <input
+          key={`${slot.type}-${fileResetKey}`}
+          type="file"
+          accept="image/*,.pdf"
+          disabled={documentsDisabled || isSaving}
+          onChange={(event) => {
+            const file = event.target.files?.[0] || null;
+            setFiles((current) => ({ ...current, [slot.type]: file }));
+          }}
+          className="block w-full min-w-0 text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 disabled:opacity-50"
+        />
+        {selected && (
+          <p className="truncate text-[11px] font-semibold text-emerald-700">
+            Ready: {selected.name}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+
   const resetDocuments = () => {
     setFiles({});
     setFileResetKey((key) => key + 1);
@@ -627,7 +666,7 @@ export function LegacyEntryForm() {
             );
             attached += 1;
           } catch (uploadError: any) {
-            const slot = DOCUMENT_SLOTS.find((item) => item.type === docType);
+            const slot = [RECEIPT_SLOT, ...DOCUMENT_SLOTS].find((item) => item.type === docType);
             issues.push(`${slot?.label || docType}: ${uploadError?.message || 'upload failed'}`);
           }
         }
@@ -1012,6 +1051,19 @@ export function LegacyEntryForm() {
           onChange={(e) => update('dues_amount', e.target.value)}
           helperText="Optional. If paid is blank, dues is used to calculate the collected amount."
         />
+        <div className="sm:col-span-2 lg:col-span-3 space-y-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{renderDocumentSlot(RECEIPT_SLOT)}</div>
+          {files[RECEIPT_SLOT.type] && !form.already_paid_amount && !form.dues_amount && (
+            <p className="text-[11px] font-semibold text-amber-700">
+              Receipt attached — enter the amount shown on it in &quot;Already paid&quot;.
+            </p>
+          )}
+          {documentsDisabled && (
+            <p className="text-[11px] text-slate-500">
+              Uploads are paused while this entry is cancelled or on hold.
+            </p>
+          )}
+        </div>
       </Section>
 
       <Section title="Applicant Details" subtitle="Identity and profile details of the applicant. Everything for this previous entry is entered on this one page.">
@@ -1090,38 +1142,7 @@ export function LegacyEntryForm() {
             </Alert>
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {DOCUMENT_SLOTS.map((slot) => {
-              const selected = files[slot.type] || null;
-              return (
-                <div
-                  key={slot.type}
-                  className={`rounded-xl border p-3 space-y-2 ${
-                    selected ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white'
-                  }`}
-                >
-                  <div>
-                    <span className="text-xs font-bold text-slate-800 block">{slot.label}</span>
-                    <p className="text-[11px] text-slate-500 mt-0.5">{slot.hint}</p>
-                  </div>
-                  <input
-                    key={`${slot.type}-${fileResetKey}`}
-                    type="file"
-                    accept="image/*,.pdf"
-                    disabled={documentsDisabled || isSaving}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0] || null;
-                      setFiles((current) => ({ ...current, [slot.type]: file }));
-                    }}
-                    className="block w-full min-w-0 text-[11px] text-slate-500 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[11px] file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 disabled:opacity-50"
-                  />
-                  {selected && (
-                    <p className="truncate text-[11px] font-semibold text-emerald-700">
-                      Ready: {selected.name}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+            {DOCUMENT_SLOTS.map(renderDocumentSlot)}
           </div>
           <p className="text-[11px] text-slate-400">
             If an upload fails, the application is kept and the failed files can be retried from its page.
