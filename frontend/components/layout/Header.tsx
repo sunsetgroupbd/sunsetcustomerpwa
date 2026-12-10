@@ -55,6 +55,15 @@ export const Header: React.FC = () => {
                   Dashboard
                 </Link>
 
+                {user.role === 'customer' && (
+                  <Link
+                    href="/customer/receipts"
+                    className="text-sm font-medium text-slate-700 hover:text-[#008751] transition-colors"
+                  >
+                    My Receipts
+                  </Link>
+                )}
+
                 <Link
                   href="/profile"
                   className="text-sm font-medium text-slate-700 hover:text-[#008751] transition-colors"

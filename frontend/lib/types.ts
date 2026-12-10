@@ -742,3 +742,32 @@ export interface NewProjectApplicationResult {
   resumed: boolean;
 }
 
+
+// Customer portal: money receipts approved by Accounts.
+export interface CustomerReceiptFile {
+  document_id: number | null;
+  file_name: string;
+  mime_type: string | null;
+  url: string;
+}
+
+export interface CustomerReceipt {
+  key: string;
+  application_id: number;
+  application_number: string | null;
+  project_name: string | null;
+  source: 'payment' | 'document';
+  category: string;
+  installment_number: number | null;
+  amount: number | null;
+  payment_date: string | null;
+  payment_method: string | null;
+  transaction_reference: string | null;
+  verified_at: string | null;
+  files: CustomerReceiptFile[];
+}
+
+export interface CustomerReceiptsData {
+  receipts: CustomerReceipt[];
+  pending_count: number;
+}

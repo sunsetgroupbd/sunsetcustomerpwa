@@ -159,6 +159,12 @@ export default function CustomerDashboardPage() {
       subtitle="Track your Sunset Group ownership applications and investment portfolio."
       actions={
         <div className="flex items-center gap-2">
+          <Link href="/customer/receipts">
+            <Button variant="outline" size="sm" className="flex items-center gap-1.5">
+              <Icons.FileText className="w-4 h-4" />
+              <span>My Receipts</span>
+            </Button>
+          </Link>
           <Link href="/customer/profile">
             <Button variant="outline" size="sm" className="flex items-center gap-1.5">
               <Icons.User className="w-4 h-4" />

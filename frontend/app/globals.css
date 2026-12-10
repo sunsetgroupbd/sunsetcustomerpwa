@@ -621,6 +621,10 @@
     right: var(--spacing);
   }
 
+  .right-2 {
+    right: calc(var(--spacing) * 2);
+  }
+
   .right-2\.5 {
     right: calc(var(--spacing) * 2.5);
   }
@@ -941,6 +945,10 @@
     display: table;
   }
 
+  .aspect-\[4\/3\] {
+    aspect-ratio: 4 / 3;
+  }
+
   .h-0\.5 {
     height: calc(var(--spacing) * .5);
   }
@@ -1115,6 +1123,10 @@
 
   .max-h-\[65vh\] {
     max-height: 65vh;
+  }
+
+  .max-h-\[66vh\] {
+    max-height: 66vh;
   }
 
   .max-h-\[70vh\] {
@@ -2829,6 +2841,16 @@
     }
   }
 
+  .bg-slate-900\/75 {
+    background-color: #0f172bbf;
+  }
+
+  @supports (color: color-mix(in lab, red, red)) {
+    .bg-slate-900\/75 {
+      background-color: color-mix(in oklab, var(--color-slate-900) 75%, transparent);
+    }
+  }
+
   .bg-slate-950 {
     background-color: var(--color-slate-950);
   }
@@ -3113,6 +3135,10 @@
     padding-inline: calc(var(--spacing) * 5);
   }
 
+  .px-6 {
+    padding-inline: calc(var(--spacing) * 6);
+  }
+
   .py-0 {
     padding-block: 0;
   }
@@ -3163,6 +3189,10 @@
 
   .py-12 {
     padding-block: calc(var(--spacing) * 12);
+  }
+
+  .py-14 {
+    padding-block: calc(var(--spacing) * 14);
   }
 
   .py-16 {
@@ -4364,6 +4394,10 @@
       color: var(--color-slate-800);
     }
 
+    .group-hover\:underline:is(:where(.group):hover *) {
+      text-decoration-line: underline;
+    }
+
     .group-hover\:opacity-100:is(:where(.group):hover *) {
       opacity: 1;
     }
@@ -4501,6 +4535,10 @@
 
     .hover\:border-emerald-200:hover {
       border-color: var(--color-emerald-200);
+    }
+
+    .hover\:border-emerald-300:hover {
+      border-color: var(--color-emerald-300);
     }
 
     .hover\:border-rose-300:hover {

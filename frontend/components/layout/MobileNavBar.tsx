@@ -135,7 +135,8 @@ export const MobileNavBar: React.FC = () => {
 
     if (user.role === 'customer') {
       return [
-        { label: 'Dashboard', href: '/customer/dashboard', icon: Icons.FileText },
+        { label: 'Dashboard', href: '/customer/dashboard', icon: Icons.Home },
+        { label: 'Receipts', href: '/customer/receipts', icon: Icons.FileText },
         { label: 'Notifications', isNotif: true, icon: Icons.Bell, badge: unreadCount },
         { label: 'My Profile', href: '/profile', icon: Icons.User },
       ];

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_active_user, get_db, require_roles
 from app.core.responses import paginated_response, success_response
 from app.schemas.customer import ChangePasswordRequest, CustomerProfileUpdate
+from app.services.customer_receipt_service import CustomerReceiptService
 from app.services.customer_service import CustomerService
 
 logger = logging.getLogger(__name__)
@@ -92,6 +93,24 @@ async def change_password(
         raise
     except Exception as exc:
         logger.error("Failed to change password for user %s: %s", current_user.id, exc, exc_info=True)
+        raise
+
+
+@router.get(
+    "/me/receipts",
+    status_code=status.HTTP_200_OK,
+    summary="Own money receipts approved by Accounts (customer only)",
+)
+async def get_my_receipts(
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["customer"])),
+):
+    """Approved money receipts across all of the customer's applications."""
+    try:
+        result = await CustomerReceiptService(db).list_for_customer(current_user.id)
+        return success_response(data=result, message="Receipts retrieved successfully.")
+    except Exception as exc:
+        logger.error("Failed to list receipts for user %s: %s", current_user.id, exc, exc_info=True)
         raise
 
 

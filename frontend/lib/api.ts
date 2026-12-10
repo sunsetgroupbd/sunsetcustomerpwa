@@ -8,6 +8,7 @@ import {
   ApplicationTrackStatus,
   Business,
   CustomerProfileData,
+  CustomerReceiptsData,
   CustomerProjectSummary,
   DashboardStats,
   InAppNotification,
@@ -631,6 +632,8 @@ export const api = {
   // Customer Profile
   profile: {
     get: () => request<CustomerProfileData>('/customers/me'),
+    // Money receipts approved by Accounts, across all of the customer's applications.
+    receipts: () => request<CustomerReceiptsData>('/customers/me/receipts'),
     update: (data: {
       full_name?: string;
       email?: string;
