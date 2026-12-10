@@ -953,7 +953,13 @@ class LegacyImportService:
         # 5. OwnershipDetail
         shares = max(1, _parse_int(row.get("number_of_ownership"), 1))
         discount = _normalize_money(_parse_decimal(row.get("discount_amount"), 0))
-        price_per = (total_price / shares) if shares > 0 else total_price
+        # Use the package price recorded at the time when given; otherwise derive it.
+        recorded_price = _normalize_money(_parse_decimal(row.get("price_per_ownership"), 0))
+        price_per = (
+            recorded_price
+            if recorded_price > 0
+            else (total_price / shares) if shares > 0 else total_price
+        )
         self.db.add(
             OwnershipDetail(
                 application_id=app.id,

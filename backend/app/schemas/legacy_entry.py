@@ -30,6 +30,8 @@ class LegacyManualEntryRequest(BaseModel):
     package_type: Optional[str] = None
     number_of_ownership: int = Field(default=1, ge=1)
     total_price: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    # Package price at the time of the original application (prices changed over the years).
+    price_per_ownership: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     discount_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=12, decimal_places=2)
     application_date: Optional[date] = None
     application_status: Optional[str] = None

@@ -29,6 +29,7 @@ const EMPTY_FORM = {
   package_type: 'Bronze',
   number_of_ownership: '1',
   total_price: '',
+  price_per_ownership: '',
   discount_amount: '0',
   application_date: '',
   application_status: 'approved',
@@ -85,6 +86,11 @@ type FormState = typeof EMPTY_FORM;
 // Phase 2 uploader accepts, so validation and storage stay consistent.
 const DOCUMENT_SLOTS: Array<{ type: string; label: string; hint: string }> = [
   {
+    type: 'money_receipt',
+    label: 'Money Receipt (previous)',
+    hint: 'Old payment receipt. Stored as already verified — no Accounts review needed.',
+  },
+  {
     type: 'nid_front',
     label: 'Customer NID — Front / Passport Page',
     hint: 'Clear photo or scan of the NID front side, or the passport information page.',
@@ -135,6 +141,8 @@ const whole = (value: string, fallback: number): number => {
 };
 
 const text = (value: string): string | null => (value.trim() ? value.trim() : null);
+
+const PACKAGE_OPTIONS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 
 // DOM id of a form field, used to scroll to the first missing required field.
 const fieldId = (field: string) => `legacy-${field}`;
@@ -427,7 +435,19 @@ export function LegacyEntryForm() {
   }, [form.mobile, form.date_of_birth, form.ref_id]);
 
   const update = (field: keyof FormState, value: string) => {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => {
+      const next = { ...current, [field]: value };
+      // With a package price, Total price = package price × ownership − discount (still editable).
+      if (field === 'price_per_ownership' || field === 'number_of_ownership' || field === 'discount_amount') {
+        const packagePrice = money(next.price_per_ownership);
+        if (packagePrice !== null && packagePrice > 0) {
+          const units = Math.max(1, whole(next.number_of_ownership, 1));
+          const discount = money(next.discount_amount) ?? 0;
+          next.total_price = String(Math.max(0, Math.round((packagePrice * units - discount) * 100) / 100));
+        }
+      }
+      return next;
+    });
     if (field === 'application_status' && (value === 'on_hold' || value === 'cancelled')) {
       setFiles({});
       setFileResetKey((key) => key + 1);
@@ -524,6 +544,7 @@ export function LegacyEntryForm() {
       package_type: text(form.package_type),
       number_of_ownership: whole(form.number_of_ownership, 1),
       total_price: totalPrice,
+      price_per_ownership: money(form.price_per_ownership),
       discount_amount: money(form.discount_amount) ?? 0,
       application_date: text(form.application_date),
       application_status: text(form.application_status),
@@ -597,7 +618,13 @@ export function LegacyEntryForm() {
       if (!documentsDisabled) {
         for (const [docType, file] of pendingUploads) {
           try {
-            await api.applications.uploadDocument(String(created.application_id), docType, file);
+            // Previous money receipts are historical: stored as verified, no Accounts review.
+            await api.applications.uploadDocument(
+              String(created.application_id),
+              docType,
+              file,
+              docType === 'money_receipt'
+            );
             attached += 1;
           } catch (uploadError: any) {
             const slot = DOCUMENT_SLOTS.find((item) => item.type === docType);
@@ -865,7 +892,21 @@ export function LegacyEntryForm() {
             onChange={(e) => update('division_name_custom', e.target.value)}
           />
         )}
-        <Input id={fieldId('package_type')} label="Package" required value={form.package_type} onChange={(e) => update('package_type', e.target.value)} />
+        <Select
+          id={fieldId('package_type')}
+          label="Package"
+          required
+          options={[
+            { value: '', label: 'Select package' },
+            ...PACKAGE_OPTIONS.map((name) => ({ value: name, label: name })),
+            // Keep an older typed-in package (from a draft) selectable instead of losing it.
+            ...(form.package_type && !PACKAGE_OPTIONS.includes(form.package_type)
+              ? [{ value: form.package_type, label: form.package_type }]
+              : []),
+          ]}
+          value={form.package_type}
+          onChange={(e) => update('package_type', e.target.value)}
+        />
         <Input label="Lead source" value={form.lead_source} onChange={(e) => update('lead_source', e.target.value)} />
         <Input
           id={fieldId('dealing_officer_name')}
@@ -913,6 +954,16 @@ export function LegacyEntryForm() {
       </Section>
 
       <Section title="Ownership & Pricing">
+        <Input
+          id={fieldId('price_per_ownership')}
+          label="Project Package Price (BDT)"
+          type="number"
+          min="0"
+          step="0.01"
+          value={form.price_per_ownership}
+          onChange={(e) => update('price_per_ownership', e.target.value)}
+          helperText="Price of one package at the time of the original application. Fills Total price automatically."
+        />
         <Input id={fieldId('total_price')} label="Total price (BDT)" required type="number" min="0" step="0.01" value={form.total_price} onChange={(e) => update('total_price', e.target.value)} />
         <Input label="Discount (BDT)" type="number" min="0" step="0.01" value={form.discount_amount} onChange={(e) => update('discount_amount', e.target.value)} />
         <Input id={fieldId('number_of_ownership')} label="Number of ownership" required type="number" min="1" step="1" value={form.number_of_ownership} onChange={(e) => update('number_of_ownership', e.target.value)} />

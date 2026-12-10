@@ -322,10 +322,12 @@ export const api = {
         body: JSON.stringify({ action, reason }),
       }),
 
-    uploadDocument: (id: string, documentType: string, file: File) => {
+    /** `historical`: money receipt of a previous application, stored as already verified. */
+    uploadDocument: (id: string, documentType: string, file: File, historical = false) => {
       const formData = new FormData();
       formData.append('document_type', documentType);
       formData.append('file', file);
+      if (historical) formData.append('historical', 'true');
       return request<{
         id: string;
         file_path?: string;

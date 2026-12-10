@@ -659,6 +659,7 @@ export interface LegacyEntryPayload {
   package_type?: string | null;
   number_of_ownership?: number;
   total_price: number;
+  price_per_ownership?: number | null;
   discount_amount?: number;
   application_date?: string | null;
   application_status?: string | null;

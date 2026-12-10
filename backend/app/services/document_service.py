@@ -20,6 +20,7 @@ from app.core.exceptions import (
     ValidationError,
 )
 from app.models.application import Application, ApplicationStatus, INACTIVE_PURCHASE_STATUSES
+from app.models.audit import AuditLog
 from app.models.document import Document, DocumentType, VerificationStatus
 from app.models.user import User
 from app.schemas.document import DocumentResponse, DocumentVerifyRequest
@@ -37,15 +38,41 @@ class DocumentService:
         self._storage = FileStorageService()
         self._audit = AuditService(db)
 
+    def _check_historical_receipt(self, app: Application, doc_type: DocumentType, user: User) -> None:
+        """Historical receipts are only for previous applications entered by admin/CR."""
+        role = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if role not in ("admin", "cr"):
+            raise AuthorizationError("Only admins and CR officers can attach previous money receipts.")
+        if doc_type not in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
+            raise ValidationError("Only money receipts can be stored as previous (historical) receipts.")
+        is_previous_entry = (
+            self.db.query(AuditLog.id)
+            .filter(
+                AuditLog.action == "legacy_entry.manual_created",
+                AuditLog.entity_type == "application",
+                AuditLog.entity_id == str(app.id),
+            )
+            .first()
+        )
+        if not is_previous_entry:
+            raise ValidationError(
+                "Previous money receipts can only be attached to applications entered as previous applications."
+            )
+
     async def upload_document(
         self,
         application_id: int,
         file: UploadFile,
         document_type: str,
         user: User,
+        historical: bool = False,
     ) -> Document:
         """
         Validate file, store in S3, and record Document row in DB.
+
+        ``historical`` stores the money receipt of a manually entered previous
+        application as already verified: its payments were entered as verified,
+        so Accounts is not alerted and the application status does not change.
         """
         # 1. Verify application exists and user has rights
         app = self.db.query(Application).filter(Application.id == application_id).first()
@@ -90,6 +117,9 @@ class DocumentService:
             else:
                 valid_types = [e.value for e in DocumentType]
                 raise ValidationError(f"Invalid document type '{document_type}'. Valid: {valid_types}")
+
+        if historical:
+            self._check_historical_receipt(app, doc_type_enum, user)
 
         # 3. Read and validate content size
         content = await file.read()
@@ -179,6 +209,7 @@ class DocumentService:
             self.db.delete(old_doc)
 
         # 8. Create DB record for the new document
+        now = datetime.now(timezone.utc)
         doc = Document(
             application_id=application_id,
             document_type=doc_type_enum,
@@ -187,12 +218,14 @@ class DocumentService:
             mime_type=content_type,
             file_size=file_size,
             uploaded_by_id=user.id,
-            verification_status=VerificationStatus.PENDING,
+            verification_status=VerificationStatus.VERIFIED if historical else VerificationStatus.PENDING,
+            verified_by_id=user.id if historical else None,
+            verified_at=now if historical else None,
         )
         self.db.add(doc)
 
         # If uploading a money receipt on a submitted application, transition status to pending_accounts_verification
-        if doc_type_enum in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
+        if not historical and doc_type_enum in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
             if app.application_status in (ApplicationStatus.SUBMITTED, ApplicationStatus.PAYMENT_CORRECTION_REQUIRED):
                 app.application_status = ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION
                 app.accounts_rejection_reason = None
@@ -212,14 +245,15 @@ class DocumentService:
                 "document_type": document_type,
                 "filename": file.filename,
                 "file_size": file_size,
+                **({"historical": True} if historical else {}),
             },
         )
         self.db.commit()
 
         # Money receipts must reach the Accounts desk immediately, even when
         # they are uploaded from the dedicated receipt page without a new
-        # payment transaction being recorded.
-        if doc_type_enum in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
+        # payment transaction being recorded. Historical receipts need no review.
+        if not historical and doc_type_enum in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
             try:
                 InAppNotificationService.notify(
                     db=self.db,

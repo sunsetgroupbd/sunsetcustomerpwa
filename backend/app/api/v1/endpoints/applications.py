@@ -799,6 +799,10 @@ async def upload_document(
     application_id: int,
     document_type: str = Form(..., description="Document type (applicant_photo, nid_front, etc.)"),
     file: UploadFile = File(..., description="File to upload"),
+    historical: bool = Form(
+        False,
+        description="Money receipt of a manually entered previous application: stored as already verified, no Accounts review.",
+    ),
     db: Session = Depends(get_db),
     current_user=Depends(get_current_active_user),
 ):
@@ -810,6 +814,7 @@ async def upload_document(
             file=file,
             document_type=document_type,
             user=current_user,
+            historical=historical,
         )
         return success_response(
             data=result,
