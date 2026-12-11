@@ -45,9 +45,8 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <Link href="/" className="inline-flex flex-col items-center gap-2 mb-4">
-          <Icons.Logo className="w-14 h-14 object-contain" />
-          <span className="text-xl font-bold tracking-tight text-slate-900">SUNSET GROUP</span>
+        <Link href="/" className="inline-flex items-center justify-center mb-4" aria-label="Sunset Group home">
+          <Icons.Logo className="w-24 h-24 object-contain" />
         </Link>
         <h2 className="text-2xl font-bold tracking-tight text-slate-900">Sign in to your account</h2>
         <p className="mt-1 text-xs text-slate-500">Access your customer or employee portal</p>
