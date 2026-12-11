@@ -805,6 +805,12 @@ export interface CrReportData {
   rows: CrReportRow[];
 }
 
+export interface CrMyStats {
+  total: number;
+  approved: number;
+  in_review: number;
+}
+
 export interface CrReportApplication {
   id: number;
   application_number: string;

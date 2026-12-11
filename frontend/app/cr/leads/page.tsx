@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
-import { IncomingLeadItem, Business, CustomerProjectSummary, LegacyEntryAccess } from '@/lib/types';
+import { IncomingLeadItem, Business, CustomerProjectSummary, LegacyEntryAccess, CrMyStats } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -80,6 +80,35 @@ function LeadActionItem({
   );
 }
 
+function CrStatCard({
+  label,
+  value,
+  icon,
+  tone,
+}: {
+  label: string;
+  value: number;
+  icon: React.ReactNode;
+  tone: 'neutral' | 'success' | 'warning';
+}) {
+  const tones = {
+    neutral: 'bg-slate-100 text-slate-600',
+    success: 'bg-emerald-50 text-[#006B3E]',
+    warning: 'bg-amber-50 text-amber-700',
+  };
+  return (
+    <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-xs sm:gap-3 sm:px-4">
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9 ${tones[tone]}`}>
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-base font-bold leading-tight text-slate-900 tabular-nums sm:text-lg">{value}</span>
+        <span className="block truncate text-[10px] font-medium text-slate-500 sm:text-[11px]">{label}</span>
+      </span>
+    </div>
+  );
+}
+
 export default function CrLeadsPage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
@@ -96,6 +125,7 @@ export default function CrLeadsPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'activated'>('pending');
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [legacyAccess, setLegacyAccess] = useState<LegacyEntryAccess | null>(null);
+  const [myStats, setMyStats] = useState<CrMyStats | null>(null);
 
   // Lead Details Modal
   const [selectedLead, setSelectedLead] = useState<IncomingLeadItem | null>(null);
@@ -228,17 +258,19 @@ export default function CrLeadsPage() {
     lastSearchRef.current = search.trim();
     setIsLoading(true);
     try {
-      const [leadsRes, bizRes] = await Promise.all([
+      const [leadsRes, bizRes, statsRes] = await Promise.all([
         api.leads.list({
           status: statusFilter === 'all' ? undefined : statusFilter,
           search: search.trim() || undefined,
           limit: 100,
         }),
         api.businesses.list().catch(() => []),
+        user?.role === 'cr' ? api.cr.myStats().catch(() => null) : Promise.resolve(null),
       ]);
       if (seq !== loadSeqRef.current) return;
       setLeads(leadsRes.items || []);
       setBusinesses(bizRes || []);
+      if (statsRes) setMyStats(statsRes);
       if (bizRes && bizRes.length > 0 && !selectedBusinessId) {
         setSelectedBusinessId(String(bizRes[0].id));
       }
@@ -505,6 +537,30 @@ export default function CrLeadsPage() {
     >
       <div className="space-y-6">
         {statusMsg && <Alert type={statusMsg.type}>{statusMsg.text}</Alert>}
+
+        {/* Minimal personal workload snapshot (CR only) */}
+        {myStats && (
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <CrStatCard
+              label="Applications"
+              value={myStats.total}
+              tone="neutral"
+              icon={<Icons.FileText className="h-4 w-4" />}
+            />
+            <CrStatCard
+              label="Approved"
+              value={myStats.approved}
+              tone="success"
+              icon={<Icons.CheckCircle className="h-4 w-4" />}
+            />
+            <CrStatCard
+              label="In review"
+              value={myStats.in_review}
+              tone="warning"
+              icon={<Icons.Clock className="h-4 w-4" />}
+            />
+          </div>
+        )}
 
         {/* Filter and Search Bar */}
         <Card>

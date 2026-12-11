@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth, customers, businesses, applications, admin, exports, notifications, leads, legacy_entry
+from app.api.v1.endpoints import auth, customers, businesses, applications, admin, exports, notifications, leads, legacy_entry, cr
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
@@ -11,3 +11,4 @@ api_router.include_router(exports.router, prefix="/exports", tags=["Exports"])
 api_router.include_router(notifications.router, prefix="/notifications", tags=["Notifications"])
 api_router.include_router(leads.router, prefix="/leads", tags=["External Leads"])
 api_router.include_router(legacy_entry.router, prefix="/legacy-entry", tags=["Legacy Entry"])
+api_router.include_router(cr.router, prefix="/cr", tags=["Customer Relations"])

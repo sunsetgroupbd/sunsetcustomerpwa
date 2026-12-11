@@ -12,6 +12,7 @@ import {
   CrReportApplication,
   CrReportData,
   CrReportParams,
+  CrMyStats,
   CustomerProjectSummary,
   DashboardStats,
   InAppNotification,
@@ -454,6 +455,7 @@ export const api = {
 
   // CR Team
   cr: {
+    myStats: () => request<CrMyStats>('/cr/my-stats'),
     listAssigned: (params?: { status?: string; search?: string }) => {
       const q = new URLSearchParams();
       if (params?.status) q.set('status', params.status);

@@ -210,6 +210,21 @@ class CrReportService:
             "rows": result,
         }
 
+    def stats_for(self, cr_id: int) -> dict[str, int]:
+        """Counts for one CR's own applications (drafts excluded)."""
+        apps = self._query(None, None, "entry", None, cr_id=cr_id).all()
+        total = approved = in_review = 0
+        for app in apps:
+            status = _status(app)
+            if status == ApplicationStatus.DRAFT:
+                continue
+            total += 1
+            if status == ApplicationStatus.APPROVED:
+                approved += 1
+            elif status in IN_PROGRESS:
+                in_review += 1
+        return {"total": total, "approved": approved, "in_review": in_review}
+
     def applications(
         self,
         cr_id: int,

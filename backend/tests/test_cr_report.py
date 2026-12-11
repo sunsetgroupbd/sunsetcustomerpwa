@@ -116,5 +116,20 @@ class CrReportTest(unittest.TestCase):
         self.assertEqual(self._row(report, self.rina)["collected"], 50000.0)
 
 
+    def test_self_stats_are_scoped_to_one_cr(self):
+        now = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        self._app(self.rina, now, status=ApplicationStatus.APPROVED)
+        self._app(self.rina, now, status=ApplicationStatus.UNDER_REVIEW)
+        self._app(self.rina, now, status=ApplicationStatus.SUBMITTED)
+        self._app(self.rina, now, status=ApplicationStatus.CANCELLED)
+        self._app(self.rina, now, status=ApplicationStatus.DRAFT)
+        self._app(self.karim, now, status=ApplicationStatus.APPROVED)
+
+        self.assertEqual(
+            CrReportService(self.db).stats_for(self.rina.id),
+            {"total": 4, "approved": 1, "in_review": 2},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
