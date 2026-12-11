@@ -788,12 +788,16 @@ export interface CrReportRow {
   sale_value: number;
   collected: number;
   last_entry_at: string | null;
+  /** Average form fields filled per application (drafts excluded); null with no applications. */
+  avg_fields_filled: number | null;
 }
 
 export interface CrReportData {
   date_from: string | null;
   date_to: string | null;
   date_basis: 'entry' | 'application';
+  /** Number of form fields counted per application. */
+  field_total: number;
   totals: Omit<CrReportRow, 'cr_id' | 'cr_name' | 'employee_id' | 'is_active' | 'last_entry_at'> & { active_crs: number };
   rows: CrReportRow[];
 }
@@ -815,6 +819,9 @@ export interface CrReportApplication {
   application_date: string | null;
   package: string | null;
   total_price: number | null;
+  fields_filled: number;
+  fields_total: number;
+  missing_fields: string[];
 }
 
 // Official money receipt for one verified payment.

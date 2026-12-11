@@ -130,6 +130,37 @@ class CrReportTest(unittest.TestCase):
             {"total": 4, "approved": 1, "in_review": 2},
         )
 
+    def test_fields_filled_average_and_missing_list(self):
+        from app.models.application import ApplicantInfo, Nominee
+        from app.services.form_completeness import FORM_FIELD_TOTAL
+
+        when = datetime(2026, 12, 2, 6, tzinfo=timezone.utc)
+        rich = self._app(self.rina, when)  # ownership gives: number, total price, + application date = 3
+        self.db.add_all([
+            ApplicantInfo(application_id=rich.id, full_name_en="A", father_name="B", nationality="Bangladeshi",
+                          nid_number="", passport_number="P1"),
+            Nominee(application_id=rich.id, nominee_number=2, name="Second"),
+            Nominee(application_id=rich.id, nominee_number=1, name="First", relationship="Son"),
+        ])
+        self.db.commit()
+        self._app(self.rina, when)  # 3 fields
+        self._app(self.rina, when, status=ApplicationStatus.DRAFT)  # drafts are not averaged
+
+        report = CrReportService(self.db).summary(date(2026, 12, 1), date(2026, 12, 31))
+        self.assertEqual(report["field_total"], FORM_FIELD_TOTAL)
+        # rich: 3 + name + father + NID/passport + nominee name + relation = 8; plain: 3 -> avg 5.5
+        self.assertEqual(self._row(report, self.rina)["avg_fields_filled"], 5.5)
+        self.assertIsNone(self._row(report, self.idle)["avg_fields_filled"])
+        self.assertEqual(report["totals"]["avg_fields_filled"], 5.5)
+
+        apps = {a["id"]: a for a in CrReportService(self.db).applications(self.rina.id, None, None)}
+        self.assertEqual(apps[rich.id]["fields_filled"], 8)
+        missing = apps[rich.id]["missing_fields"]
+        self.assertIn("TIN", missing)
+        self.assertIn("Discount", missing)  # 0 does not count
+        self.assertNotIn("NID / Passport", missing)
+        self.assertNotIn("Nominee relation", missing)  # first nominee is the one counted
+
 
 if __name__ == "__main__":
     unittest.main()

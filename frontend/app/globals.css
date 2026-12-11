@@ -1401,8 +1401,12 @@
     min-width: 720px;
   }
 
-  .min-w-\[860px\] {
-    min-width: 860px;
+  .min-w-\[820px\] {
+    min-width: 820px;
+  }
+
+  .min-w-\[980px\] {
+    min-width: 980px;
   }
 
   .min-w-full {
@@ -1450,6 +1454,10 @@
     --tw-scale-y: 105%;
     --tw-scale-z: 105%;
     scale: var(--tw-scale-x) var(--tw-scale-y);
+  }
+
+  .rotate-180 {
+    rotate: 180deg;
   }
 
   .transform {
@@ -2604,6 +2612,10 @@
     .bg-rose-100\/70 {
       background-color: color-mix(in oklab, var(--color-rose-100) 70%, transparent);
     }
+  }
+
+  .bg-rose-400 {
+    background-color: var(--color-rose-400);
   }
 
   .bg-rose-500 {
@@ -4994,6 +5006,10 @@
     }
   }
 
+  .disabled\:cursor-default:disabled {
+    cursor: default;
+  }
+
   .disabled\:cursor-not-allowed:disabled {
     cursor: not-allowed;
   }
@@ -5008,6 +5024,12 @@
 
   .disabled\:opacity-60:disabled {
     opacity: .6;
+  }
+
+  @media (hover: hover) {
+    .disabled\:hover\:bg-transparent:disabled:hover {
+      background-color: #0000;
+    }
   }
 
   @media (min-width: 40rem) {

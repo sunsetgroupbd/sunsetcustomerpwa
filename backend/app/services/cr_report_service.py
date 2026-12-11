@@ -22,6 +22,7 @@ from app.models.application import Application, ApplicationStatus, OwnershipDeta
 from app.models.audit import AuditLog
 from app.models.payment_transaction import PaymentTransaction, PaymentTransactionStatus
 from app.models.user import User, UserRole
+from app.services.form_completeness import FORM_FIELD_TOTAL, form_completeness
 
 BD_TZ = timezone(timedelta(hours=6))
 
@@ -35,6 +36,15 @@ IN_PROGRESS = {
     ApplicationStatus.ON_HOLD,
 }
 CLOSED = {ApplicationStatus.REJECTED, ApplicationStatus.CANCELLED}
+
+# Everything the form-completeness count reads, loaded up front.
+_FORM_LOADS = (
+    joinedload(Application.applicant_info),
+    joinedload(Application.nominees),
+    joinedload(Application.bank_detail),
+    joinedload(Application.ownership_detail),
+    joinedload(Application.payment_detail),
+)
 
 UNASSIGNED_KEY = 0  # applications entered by admins / not linked to a CR
 
@@ -109,7 +119,7 @@ class CrReportService:
     ) -> dict[str, Any]:
         apps = (
             self._query(date_from, date_to, date_basis, business_id)
-            .options(joinedload(Application.ownership_detail))
+            .options(*_FORM_LOADS)
             .all()
         )
         previous_ids = self._previous_entry_ids([a.id for a in apps])
@@ -135,6 +145,7 @@ class CrReportService:
                     "sale_value": 0.0,
                     "collected": 0.0,
                     "last_entry_at": None,
+                    "fields_filled_sum": 0,
                 }
             return rows[key]
 
@@ -150,6 +161,7 @@ class CrReportService:
                 row["drafts"] += 1
                 continue
             row["total"] += 1
+            row["fields_filled_sum"] += form_completeness(app)[0]
             if app.id in previous_ids:
                 row["previous_entries"] += 1
             else:
@@ -195,17 +207,25 @@ class CrReportService:
         for r in result:
             r["sale_value"] = round(r["sale_value"], 2)
             r["collected"] = round(r["collected"], 2)
+            filled_sum = r.pop("fields_filled_sum")
+            r["avg_fields_filled"] = round(filled_sum / r["total"], 1) if r["total"] else None
 
         keys = ("total", "new_entries", "previous_entries", "approved", "in_progress", "closed", "drafts")
         totals = {k: sum(r[k] for r in result) for k in keys}
         totals["sale_value"] = round(sum(r["sale_value"] for r in result), 2)
         totals["collected"] = round(sum(r["collected"] for r in result), 2)
+        filled_apps = sum(r["total"] for r in result if r["avg_fields_filled"] is not None)
+        totals["avg_fields_filled"] = (
+            round(sum(r["avg_fields_filled"] * r["total"] for r in result if r["avg_fields_filled"] is not None) / filled_apps, 1)
+            if filled_apps else None
+        )
         totals["active_crs"] = sum(1 for r in result if r["cr_id"] != UNASSIGNED_KEY and r["total"] > 0)
 
         return {
             "date_from": date_from.isoformat() if date_from else None,
             "date_to": date_to.isoformat() if date_to else None,
             "date_basis": date_basis,
+            "field_total": FORM_FIELD_TOTAL,
             "totals": totals,
             "rows": result,
         }
@@ -236,11 +256,7 @@ class CrReportService:
     ) -> list[dict[str, Any]]:
         apps = (
             self._query(date_from, date_to, date_basis, business_id, cr_id=cr_id)
-            .options(
-                joinedload(Application.ownership_detail),
-                joinedload(Application.business),
-                joinedload(Application.applicant_info),
-            )
+            .options(*_FORM_LOADS, joinedload(Application.business))
             .order_by(Application.created_at.desc())
             .limit(limit)
             .all()
@@ -249,6 +265,7 @@ class CrReportService:
         out = []
         for app in apps:
             od: OwnershipDetail | None = app.ownership_detail
+            filled, missing = form_completeness(app)
             out.append({
                 "id": app.id,
                 "application_number": app.application_number,
@@ -260,5 +277,8 @@ class CrReportService:
                 "application_date": app.application_date.isoformat() if app.application_date else None,
                 "package": od.package if od else None,
                 "total_price": float(od.total_price) if od and od.total_price is not None else None,
+                "fields_filled": filled,
+                "fields_total": FORM_FIELD_TOTAL,
+                "missing_fields": missing,
             })
         return out

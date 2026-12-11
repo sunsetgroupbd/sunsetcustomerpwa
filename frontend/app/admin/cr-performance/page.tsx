@@ -70,7 +70,34 @@ const formatDateTime = (iso?: string | null) => {
   return `${isoToBd(toIso(d))} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-type SortKey = 'total' | 'approved' | 'sale_value' | 'collected' | 'cr_name';
+type SortKey = 'total' | 'approved' | 'sale_value' | 'collected' | 'avg_fields_filled' | 'cr_name';
+
+/** Green from 80%, amber from 50%, red below. */
+const fillTone = (pct: number) =>
+  pct >= 80
+    ? { bar: 'bg-emerald-500', text: 'text-emerald-700' }
+    : pct >= 50
+      ? { bar: 'bg-amber-400', text: 'text-amber-700' }
+      : { bar: 'bg-rose-400', text: 'text-rose-600' };
+
+/** "38 / 48" with a thin bar and the percentage. */
+function FillMeter({ filled, total }: { filled: number | null; total: number }) {
+  if (filled == null || !total) return <span className="text-slate-400">—</span>;
+  const pct = Math.round((filled / total) * 100);
+  const tone = fillTone(pct);
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <span className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-slate-100 sm:block">
+        <span className={`block h-full rounded-full ${tone.bar}`} style={{ width: `${Math.min(100, pct)}%` }} />
+      </span>
+      <span className="whitespace-nowrap">
+        <span className="font-semibold text-slate-800">{Number.isInteger(filled) ? filled : filled.toFixed(1)}</span>
+        <span className="text-slate-400">/{total}</span>
+        <span className={`ml-1.5 font-semibold ${tone.text}`}>{pct}%</span>
+      </span>
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- page
 
@@ -94,6 +121,8 @@ export default function CrPerformancePage() {
   const [drill, setDrill] = useState<CrReportRow | null>(null);
   const [drillApps, setDrillApps] = useState<CrReportApplication[]>([]);
   const [drillLoading, setDrillLoading] = useState(false);
+  // Application whose empty fields are shown in the drill-down.
+  const [missingFor, setMissingFor] = useState<number | null>(null);
 
   const range = useMemo(
     () => (preset === 'custom' ? { from: customFrom, to: customTo } : presetRange(preset)),
@@ -149,6 +178,7 @@ export default function CrPerformancePage() {
   const openDrill = async (row: CrReportRow) => {
     setDrill(row);
     setDrillApps([]);
+    setMissingFor(null);
     setDrillLoading(true);
     try {
       setDrillApps(await api.admin.crReportApplications(row.cr_id, params));
@@ -162,7 +192,9 @@ export default function CrPerformancePage() {
   const rows = useMemo(() => {
     const list = [...(report?.rows || [])];
     list.sort((a, b) =>
-      sortKey === 'cr_name' ? a.cr_name.localeCompare(b.cr_name) : (b[sortKey] as number) - (a[sortKey] as number)
+      sortKey === 'cr_name'
+        ? a.cr_name.localeCompare(b.cr_name)
+        : ((b[sortKey] as number | null) ?? -1) - ((a[sortKey] as number | null) ?? -1)
     );
     return list;
   }, [report, sortKey]);
@@ -174,10 +206,14 @@ export default function CrPerformancePage() {
   const downloadCsv = () => {
     if (!report) return;
     const head = ['CR', 'Employee ID', 'Applications', 'New', 'Previous', 'Approved', 'In progress',
-      'Cancelled/Rejected', 'Drafts', 'Sale value (BDT)', 'Collected (BDT)', 'Last entry'];
+      'Cancelled/Rejected', 'Drafts', 'Sale value (BDT)', 'Collected (BDT)',
+      `Avg fields filled (of ${report.field_total})`, 'Fill %', 'Last entry'];
     const lines = rows.map((r) => [
       r.cr_name, r.employee_id || '', r.total, r.new_entries, r.previous_entries, r.approved, r.in_progress,
-      r.closed, r.drafts, r.sale_value, r.collected, r.last_entry_at ? formatDateTime(r.last_entry_at) : '',
+      r.closed, r.drafts, r.sale_value, r.collected,
+      r.avg_fields_filled ?? '',
+      r.avg_fields_filled != null ? Math.round((r.avg_fields_filled / report.field_total) * 100) : '',
+      r.last_entry_at ? formatDateTime(r.last_entry_at) : '',
     ]);
     const csv = [head, ...lines]
       .map((cols) => cols.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
@@ -199,6 +235,13 @@ export default function CrPerformancePage() {
         { label: 'Sale value', value: money(totals.sale_value), hint: 'Total price, excluding cancelled/rejected' },
         { label: 'Collected', value: money(totals.collected), hint: 'Payments verified by Accounts, by payment date' },
         { label: 'CRs with entries', value: String(totals.active_crs), hint: totals.drafts ? `${totals.drafts} unsubmitted drafts` : 'In this period' },
+        {
+          label: 'Avg. fields filled',
+          value: totals.avg_fields_filled != null ? `${totals.avg_fields_filled} / ${report?.field_total}` : '—',
+          hint: totals.avg_fields_filled != null && report?.field_total
+            ? `${Math.round((totals.avg_fields_filled / report.field_total) * 100)}% of all form fields`
+            : 'Per application, all fields',
+        },
       ]
     : [];
 
@@ -291,8 +334,8 @@ export default function CrPerformancePage() {
         {error && <Alert type="error">{error}</Alert>}
 
         {/* ── Summary tiles ── */}
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {(tiles.length ? tiles : Array.from({ length: 5 }, () => null)).map((t, i) => (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          {(tiles.length ? tiles : Array.from({ length: 6 }, () => null)).map((t, i) => (
             <div key={i} className="rounded-2xl border border-slate-200 bg-white p-4">
               {t ? (
                 <>
@@ -322,6 +365,7 @@ export default function CrPerformancePage() {
                 <option value="approved">Approved</option>
                 <option value="sale_value">Sale value</option>
                 <option value="collected">Collected</option>
+                <option value="avg_fields_filled">Fields filled</option>
                 <option value="cr_name">Name</option>
               </select>
             </label>
@@ -335,7 +379,7 @@ export default function CrPerformancePage() {
             <p className="px-4 py-12 text-center text-sm text-slate-500">No CR accounts found.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-left text-xs">
+              <table className="w-full min-w-[980px] text-left text-xs">
                 <thead className="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-4 py-2.5 font-bold">CR</th>
@@ -346,6 +390,9 @@ export default function CrPerformancePage() {
                     <th className="px-3 py-2.5 text-right font-bold">Cancelled</th>
                     <th className="px-3 py-2.5 text-right font-bold">Sale value</th>
                     <th className="px-3 py-2.5 text-right font-bold">Collected</th>
+                    <th className="px-3 py-2.5 text-right font-bold" title="Average form fields filled per application (all fields)">
+                      Fields filled
+                    </th>
                     <th className="px-4 py-2.5 font-bold">Last entry</th>
                   </tr>
                 </thead>
@@ -384,6 +431,9 @@ export default function CrPerformancePage() {
                         <td className="px-3 py-3 text-right text-rose-600">{r.closed}</td>
                         <td className="px-3 py-3 text-right font-semibold text-slate-800">{money(r.sale_value)}</td>
                         <td className="px-3 py-3 text-right font-semibold text-slate-800">{money(r.collected)}</td>
+                        <td className="px-3 py-3 text-right">
+                          <FillMeter filled={r.avg_fields_filled} total={report?.field_total ?? 0} />
+                        </td>
                         <td className="px-4 py-3 text-slate-500">{formatDateTime(r.last_entry_at)}</td>
                       </tr>
                     );
@@ -394,6 +444,7 @@ export default function CrPerformancePage() {
           )}
           <p className="border-t border-slate-100 px-4 py-2.5 text-[11px] text-slate-400">
             Click a CR to see the applications behind the numbers. Drafts are not counted as done.
+            {report ? ` Fields filled = average of all ${report.field_total} form fields per application.` : ''}
           </p>
         </div>
       </div>
@@ -414,7 +465,7 @@ export default function CrPerformancePage() {
           <p className="py-10 text-center text-sm text-slate-500">No applications in this period.</p>
         ) : (
           <div className="max-h-[65vh] overflow-auto">
-            <table className="w-full min-w-[720px] text-left text-xs">
+            <table className="w-full min-w-[820px] text-left text-xs">
               <thead className="sticky top-0 bg-slate-50 text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="px-3 py-2 font-bold">Application</th>
@@ -424,11 +475,13 @@ export default function CrPerformancePage() {
                   <th className="px-3 py-2 font-bold">Entered</th>
                   <th className="px-3 py-2 font-bold">App. date</th>
                   <th className="px-3 py-2 text-right font-bold">Price</th>
+                  <th className="px-3 py-2 text-right font-bold">Fields</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {drillApps.map((a) => (
-                  <tr key={a.id} className="hover:bg-slate-50">
+                  <React.Fragment key={a.id}>
+                  <tr className="hover:bg-slate-50">
                     <td className="px-3 py-2">
                       <Link href={`/cr/applications/${a.id}`} className="font-bold text-[#008751] hover:underline">
                         {a.application_number}
@@ -453,7 +506,32 @@ export default function CrPerformancePage() {
                     <td className="px-3 py-2 text-right font-semibold text-slate-800">
                       {a.total_price != null ? money(a.total_price) : '—'}
                     </td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setMissingFor(missingFor === a.id ? null : a.id)}
+                        disabled={a.missing_fields.length === 0}
+                        title={a.missing_fields.length ? 'Show empty fields' : 'All fields filled'}
+                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-slate-100 disabled:cursor-default disabled:hover:bg-transparent"
+                      >
+                        <FillMeter filled={a.fields_filled} total={a.fields_total} />
+                        {a.missing_fields.length > 0 && (
+                          <Icons.ChevronDown
+                            className={`h-3 w-3 text-slate-400 transition-transform ${missingFor === a.id ? 'rotate-180' : ''}`}
+                          />
+                        )}
+                      </button>
+                    </td>
                   </tr>
+                  {missingFor === a.id && (
+                    <tr className="bg-slate-50/70">
+                      <td colSpan={8} className="px-3 py-2 text-[11px] text-slate-600">
+                        <span className="font-semibold text-slate-700">Empty ({a.missing_fields.length}): </span>
+                        {a.missing_fields.join(', ')}
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
