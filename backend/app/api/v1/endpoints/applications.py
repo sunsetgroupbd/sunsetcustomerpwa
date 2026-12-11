@@ -54,6 +54,7 @@ from app.schemas.payment_transaction import (
     RestDueSplitRequest,
 )
 from app.services.application_service import ApplicationService
+from app.services.money_receipt_service import MoneyReceiptService
 from app.services.payment_transaction_service import PaymentTransactionService
 from app.services.document_service import DocumentService
 
@@ -1131,6 +1132,22 @@ async def verify_payment(
     except Exception as exc:
         logger.error("Failed to verify payment transaction %s for application %s: %s", transaction_id, application_id, exc, exc_info=True)
         raise
+
+
+@router.get(
+    "/{application_id}/payments/{transaction_id}/receipt",
+    status_code=status.HTTP_200_OK,
+    summary="Official money receipt for a verified payment",
+)
+async def get_money_receipt(
+    application_id: int,
+    transaction_id: int,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_active_user),
+):
+    """Receipt data for one verified payment. Customers see only their own."""
+    data = MoneyReceiptService(db).get(application_id, transaction_id, current_user)
+    return success_response(data=data, message="Money receipt retrieved.")
 
 
 @router.post("/{application_id}/payment-schedule/split-rest-due", summary="Split outstanding Rest Due into dated payments")

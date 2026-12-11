@@ -77,6 +77,7 @@ class PaymentTransactionResponse(BaseModel):
     receipts: List[dict] = Field(default_factory=list)
     verification_status: str
     accounts_verified_at: Optional[datetime] = None
+    receipt_number: Optional[str] = None
     rejection_reason: Optional[str] = None
     notes: Optional[str] = None
     created_at: datetime

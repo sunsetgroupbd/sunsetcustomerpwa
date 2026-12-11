@@ -31,6 +31,16 @@ from app.services.in_app_notification_service import InAppNotificationService
 logger = logging.getLogger(__name__)
 
 
+
+# Uploaded money receipt photos are for staff only; customers get the official
+# online money receipt for each verified payment instead.
+CUSTOMER_HIDDEN_DOC_TYPES = {"money_receipt", "payment_proof"}
+
+
+def _doc_type(doc: Document) -> str:
+    raw = doc.document_type.value if hasattr(doc.document_type, "value") else str(doc.document_type)
+    return raw.lower()
+
 class DocumentService:
     def __init__(self, db: Session):
         self.db = db
@@ -314,6 +324,9 @@ class DocumentService:
             raise AuthorizationError("You cannot view documents for this application")
 
         docs = self.db.query(Document).filter(Document.application_id == app.id).order_by(Document.id.asc()).all()
+        if role_str == "customer":
+            # Customers get the official online receipt instead of the uploaded photo.
+            docs = [d for d in docs if _doc_type(d) not in CUSTOMER_HIDDEN_DOC_TYPES]
         # Deduplicate to ensure only the latest document per slot is presented
         latest_by_slot: dict[str, Document] = {}
         for d in docs:
@@ -356,6 +369,8 @@ class DocumentService:
             app = self.db.query(Application).filter(Application.id == doc.application_id).first()
             if app and user.role == "customer" and app.customer_id != user.id:
                 raise AuthorizationError("Access denied")
+        if user.role == "customer" and _doc_type(doc) in CUSTOMER_HIDDEN_DOC_TYPES:
+            raise AuthorizationError("Access denied")
 
         signed_url = await self._storage.generate_signed_url(doc.file_key)
         return DocumentResponse(

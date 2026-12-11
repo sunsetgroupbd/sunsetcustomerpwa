@@ -11,6 +11,7 @@ import { SerialNumber } from '@/components/ui/SerialNumber';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { PdfPreview, isPdfFile } from '@/components/ui/PdfPreview';
+import { OfficialMoneyReceipt } from './OfficialMoneyReceipt';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
 import { DateInput } from '@/components/ui/DateInput';
@@ -76,6 +77,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
   };
   // Receipt Preview Modal
   const [previewReceipt, setPreviewReceipt] = useState<{ url: string; isPdf: boolean; name?: string } | null>(null);
+  const [officialReceiptTx, setOfficialReceiptTx] = useState<number | null>(null);
 
   // Accounts Verify / Reject state
   const [rejectingTx, setRejectingTx] = useState<PaymentTransaction | null>(null);
@@ -415,6 +417,19 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                         Receipt
                       </button>
                     ) : null}
+
+                    {/* Official money receipt, once Accounts has verified the payment */}
+                    {tx.verification_status === 'verified' && (
+                      <button
+                        type="button"
+                        onClick={() => setOfficialReceiptTx(tx.id)}
+                        title={tx.receipt_number ? `Money receipt ${tx.receipt_number}` : 'Money receipt'}
+                        className="flex items-center gap-1 rounded-md bg-[#008751] px-2 py-0.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#007043]"
+                      >
+                        <Icons.FileText className="h-3 w-3" />
+                        {tx.receipt_number || 'Money receipt'}
+                      </button>
+                    )}
 
                     {/* Accounts Verify / Reject Actions */}
                     {canVerifyPayment && isPending && (
@@ -783,6 +798,12 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
           </div>
         </form>
       </Modal>
+
+      <OfficialMoneyReceipt
+        applicationId={officialReceiptTx != null ? applicationId : null}
+        transactionId={officialReceiptTx}
+        onClose={() => setOfficialReceiptTx(null)}
+      />
 
       {/* ─── Modal: Receipt Preview ─── */}
       <Modal

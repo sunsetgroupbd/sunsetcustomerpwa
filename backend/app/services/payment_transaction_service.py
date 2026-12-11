@@ -103,6 +103,19 @@ class PaymentTransactionService:
         )
         self.db.commit()
 
+    @staticmethod
+    def _customer_view(item: PaymentTransactionResponse, user: User) -> PaymentTransactionResponse:
+        """Customers see the official money receipt only, never the photo the CR uploaded."""
+        role = user.role.value if hasattr(user.role, "value") else str(user.role)
+        if role != "customer":
+            return item
+        return item.model_copy(update={
+            "receipt_document_id": None,
+            "receipt_url": None,
+            "receipt_filename": None,
+            "receipts": [],
+        })
+
     def _to_response(self, tx: PaymentTransaction) -> PaymentTransactionResponse:
         receipt_url = None
         receipt_filename = None
@@ -152,6 +165,7 @@ class PaymentTransactionService:
             receipts=receipts,
             verification_status=tx.verification_status.value if hasattr(tx.verification_status, "value") else str(tx.verification_status),
             accounts_verified_at=tx.accounts_verified_at,
+            receipt_number=tx.receipt_number,
             rejection_reason=tx.rejection_reason,
             notes=tx.notes,
             created_at=tx.created_at,
@@ -570,7 +584,7 @@ class PaymentTransactionService:
             payment_status=payment_status_str,
             total_installments_count=total_installments,
             cleared_installments_count=cleared_installments,
-            transactions=[self._to_response(t) for t in txs],
+            transactions=[self._customer_view(self._to_response(t), user) for t in txs],
             schedule_breakdown=schedule_breakdown,
             booking_money_total=booking["total"],
             booking_money_verified=booking["verified"],

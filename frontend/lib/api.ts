@@ -9,6 +9,7 @@ import {
   Business,
   CustomerProfileData,
   CustomerReceiptsData,
+  MoneyReceiptData,
   CrReportApplication,
   CrReportData,
   CrReportParams,
@@ -266,6 +267,9 @@ export const api = {
 
   // Applications
   applications: {
+    // Official money receipt of a verified payment.
+    getMoneyReceipt: (applicationId: number | string, transactionId: number | string) =>
+      request<MoneyReceiptData>(`/applications/${applicationId}/payments/${transactionId}/receipt`),
     list: (params?: { business_id?: string; status?: string; search?: string; page?: number; limit?: number; archived?: boolean; assigned_only?: boolean }) => {
       const q = new URLSearchParams();
       if (params?.business_id) q.set('business_id', params.business_id);

@@ -1,13 +1,14 @@
-"""Customer portal receipts: only Accounts-approved receipts, only the customer's own."""
+"""Customer portal receipts: only official receipts of approved payments; uploaded photos stay internal."""
 
 import asyncio
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import AuthorizationError
 from app.db.base import Base
 from app.models.application import Application, ApplicationStatus
 from app.models.business import Business
@@ -15,6 +16,8 @@ from app.models.document import Document, DocumentType, VerificationStatus
 from app.models.payment_transaction import PaymentCategory, PaymentTransaction, PaymentTransactionStatus
 from app.models.user import User, UserRole
 from app.services.customer_receipt_service import CustomerReceiptService
+from app.services.document_service import DocumentService
+from app.services.payment_transaction_service import PaymentTransactionService
 
 
 class CustomerReceiptsTest(unittest.TestCase):
@@ -44,62 +47,72 @@ class CustomerReceiptsTest(unittest.TestCase):
         self.db.commit()
         return app
 
-    def _doc(self, app, key, status):
+    def _doc(self, app, key, doc_type=DocumentType.MONEY_RECEIPT):
         doc = Document(
-            application_id=app.id, document_type=DocumentType.MONEY_RECEIPT, file_key=key,
+            application_id=app.id, document_type=doc_type, file_key=key,
             original_filename=f"{key}.jpg", mime_type="image/jpeg", file_size=10,
-            uploaded_by_id=self.cr.id, verification_status=status,
+            uploaded_by_id=self.cr.id, verification_status=VerificationStatus.PENDING,
         )
         self.db.add(doc)
         self.db.commit()
         return doc
 
-    def _tx(self, app, doc, status, amount="50000"):
+    def _tx(self, app, status, doc=None, amount="50000"):
         tx = PaymentTransaction(
             application_id=app.id, recorded_by_id=self.cr.id, category=PaymentCategory.INSTALLMENT,
             installment_number=3, amount=Decimal(amount), payment_date=date(2026, 11, 5),
-            receipt_document_id=doc.id,
-            receipt_documents=[{"id": doc.id, "url": "/old-link", "file_name": doc.original_filename}],
+            receipt_document_id=doc.id if doc else None,
+            receipt_documents=[{"id": doc.id, "url": "/u", "file_name": doc.original_filename}] if doc else None,
             verification_status=status,
+            accounts_verified_at=datetime(2026, 11, 6, tzinfo=timezone.utc)
+            if status == PaymentTransactionStatus.VERIFIED else None,
         )
         self.db.add(tx)
         self.db.commit()
         return tx
 
-    def _list(self, user):
-        return asyncio.run(CustomerReceiptService(self.db).list_for_customer(user.id))
+    def test_only_official_receipts_of_approved_own_payments(self):
+        self._tx(self.app, PaymentTransactionStatus.VERIFIED, self._doc(self.app, "paid"))
+        self._tx(self.app, PaymentTransactionStatus.VERIFIED)  # e.g. previous entry, no photo
+        self._tx(self.app, PaymentTransactionStatus.PENDING_VERIFICATION, self._doc(self.app, "waiting"))
+        self._tx(self.app, PaymentTransactionStatus.REJECTED)
+        self._tx(self.other_app, PaymentTransactionStatus.VERIFIED)
 
-    def test_only_approved_receipts_of_own_applications_are_listed(self):
-        # Approved payment with receipt; its document itself stays pending (only the
-        # transaction is verified) and must not be counted twice.
-        paid_doc = self._doc(self.app, "paid", VerificationStatus.PENDING)
-        self._tx(self.app, paid_doc, PaymentTransactionStatus.VERIFIED)
-        # Payment still waiting for Accounts.
-        waiting_doc = self._doc(self.app, "waiting", VerificationStatus.PENDING)
-        self._tx(self.app, waiting_doc, PaymentTransactionStatus.PENDING_VERIFICATION)
-        # Standalone receipts: one approved (e.g. previous entry), one rejected.
-        self._doc(self.app, "historical", VerificationStatus.VERIFIED)
-        self._doc(self.app, "rejected", VerificationStatus.REJECTED)
-        # Someone else's approved receipt.
-        self._doc(self.other_app, "foreign", VerificationStatus.VERIFIED)
-
-        result = self._list(self.customer)
-        names = sorted(f["file_name"] for r in result["receipts"] for f in r["files"])
-        self.assertEqual(names, ["historical.jpg", "paid.jpg"])
+        result = asyncio.run(CustomerReceiptService(self.db).list_for_customer(self.customer.id))
+        self.assertEqual(len(result["receipts"]), 2)
         self.assertEqual(result["pending_count"], 1)
+        for r in result["receipts"]:
+            self.assertRegex(r["receipt_number"], r"^MR-2026-\d{5}$")
+            self.assertNotIn("files", r)  # no uploaded photos for customers
+        self.assertEqual(result["receipts"][0]["project_name"], "Suncare")
 
-        payment = next(r for r in result["receipts"] if r["source"] == "payment")
-        self.assertEqual(payment["amount"], 50000.0)
-        self.assertEqual(payment["installment_number"], 3)
-        self.assertEqual(payment["project_name"], "Suncare")
-        # A fresh link is generated from the stored file, not the old saved one.
-        self.assertIn("paid", payment["files"][0]["url"])
+    def test_ledger_and_documents_hide_uploaded_receipts_from_customers(self):
+        receipt = self._doc(self.app, "slip")
+        nid = self._doc(self.app, "nid", DocumentType.NID_FRONT)
+        self._tx(self.app, PaymentTransactionStatus.VERIFIED, receipt)
+
+        ledger = PaymentTransactionService(self.db).get_ledger(self.app.id, self.customer)
+        tx = ledger.transactions[0]
+        self.assertEqual((tx.receipts, tx.receipt_url, tx.receipt_document_id), ([], None, None))
+        self.assertTrue(tx.receipt_number)
+        staff_tx = PaymentTransactionService(self.db).get_ledger(self.app.id, self.cr).transactions[0]
+        self.assertEqual(len(staff_tx.receipts), 1)  # staff still see the uploaded copy
+
+        docs = DocumentService(self.db)
+        docs._storage.generate_signed_url = lambda key: asyncio.sleep(0, f"/api/v1/uploads/{key}")
+        customer_docs = asyncio.run(docs.list_documents(self.app.id, self.customer))
+        self.assertEqual([d.id for d in customer_docs], [nid.id])
+        staff_docs = asyncio.run(docs.list_documents(self.app.id, self.cr))
+        self.assertEqual(sorted(d.id for d in staff_docs), sorted([receipt.id, nid.id]))
+        with self.assertRaises(AuthorizationError):
+            asyncio.run(docs.get_document(receipt.id, self.customer))
 
     def test_customer_without_applications_gets_empty_list(self):
         loner = User(full_name="New", role=UserRole.customer, mobile="2009")
         self.db.add(loner)
         self.db.commit()
-        self.assertEqual(self._list(loner), {"receipts": [], "pending_count": 0})
+        result = asyncio.run(CustomerReceiptService(self.db).list_for_customer(loner.id))
+        self.assertEqual(result, {"receipts": [], "pending_count": 0})
 
 
 if __name__ == "__main__":

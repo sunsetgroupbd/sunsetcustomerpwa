@@ -280,6 +280,14 @@ def create_app() -> FastAPI:
                 if "outstanding_after" not in pt_cols:
                     conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN outstanding_after NUMERIC(12, 2)"))
                     conn.commit()
+                if "receipt_number" not in pt_cols:
+                    conn.execute(text("ALTER TABLE payment_transactions ADD COLUMN receipt_number VARCHAR(30)"))
+                    conn.commit()
+                conn.execute(text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_payment_transactions_receipt_number "
+                    "ON payment_transactions (receipt_number)"
+                ))
+                conn.commit()
             if engine.dialect.name == "postgresql":
                 try:
                     conn.execute(text("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'subadmin'"))
@@ -293,6 +301,32 @@ def create_app() -> FastAPI:
                     pass
     except Exception as exc:
         logger.warning("Could not auto-create tables on startup: %s", exc)
+
+    # Give official receipt numbers to verified payments that do not have one yet
+    # (payments verified before receipt numbers existed). Runs once; later it finds nothing.
+    try:
+        from app.db.session import SessionLocal
+        from app.models.payment_transaction import (
+            PaymentTransaction,
+            PaymentTransactionStatus,
+            assign_receipt_numbers,
+        )
+
+        with SessionLocal() as session:
+            missing = (
+                session.query(PaymentTransaction)
+                .filter(
+                    PaymentTransaction.verification_status == PaymentTransactionStatus.VERIFIED,
+                    PaymentTransaction.receipt_number.is_(None),
+                )
+                .all()
+            )
+            if missing:
+                assign_receipt_numbers(session, missing)
+                session.commit()
+                logger.info("Assigned receipt numbers to %d verified payments.", len(missing))
+    except Exception as exc:
+        logger.warning("Could not assign missing receipt numbers: %s", exc)
 
     from pathlib import Path
     from fastapi.staticfiles import StaticFiles

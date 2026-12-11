@@ -621,10 +621,6 @@
     right: var(--spacing);
   }
 
-  .right-2 {
-    right: calc(var(--spacing) * 2);
-  }
-
   .right-2\.5 {
     right: calc(var(--spacing) * 2.5);
   }
@@ -945,10 +941,6 @@
     display: table;
   }
 
-  .aspect-\[4\/3\] {
-    aspect-ratio: 4 / 3;
-  }
-
   .h-0\.5 {
     height: calc(var(--spacing) * .5);
   }
@@ -1127,10 +1119,6 @@
 
   .max-h-\[65vh\] {
     max-height: 65vh;
-  }
-
-  .max-h-\[66vh\] {
-    max-height: 66vh;
   }
 
   .max-h-\[70vh\] {
@@ -2851,16 +2839,6 @@
   @supports (color: color-mix(in lab, red, red)) {
     .bg-slate-900\/70 {
       background-color: color-mix(in oklab, var(--color-slate-900) 70%, transparent);
-    }
-  }
-
-  .bg-slate-900\/75 {
-    background-color: #0f172bbf;
-  }
-
-  @supports (color: color-mix(in lab, red, red)) {
-    .bg-slate-900\/75 {
-      background-color: color-mix(in oklab, var(--color-slate-900) 75%, transparent);
     }
   }
 

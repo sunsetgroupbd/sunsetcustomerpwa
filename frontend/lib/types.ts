@@ -186,6 +186,7 @@ export interface PaymentDetail {
 
 export interface PaymentTransaction {
   id: number;
+  receipt_number?: string | null;
   application_id: number;
   application_number?: string | null;
   customer_name?: string | null;
@@ -743,28 +744,20 @@ export interface NewProjectApplicationResult {
 }
 
 
-// Customer portal: money receipts approved by Accounts.
-export interface CustomerReceiptFile {
-  document_id: number | null;
-  file_name: string;
-  mime_type: string | null;
-  url: string;
-}
-
+// Customer portal: official money receipts of payments approved by Accounts.
 export interface CustomerReceipt {
   key: string;
+  transaction_id: number;
+  receipt_number: string | null;
   application_id: number;
   application_number: string | null;
   project_name: string | null;
-  source: 'payment' | 'document';
   category: string;
   installment_number: number | null;
   amount: number | null;
   payment_date: string | null;
   payment_method: string | null;
-  transaction_reference: string | null;
   verified_at: string | null;
-  files: CustomerReceiptFile[];
 }
 
 export interface CustomerReceiptsData {
@@ -822,4 +815,34 @@ export interface CrReportApplication {
   application_date: string | null;
   package: string | null;
   total_price: number | null;
+}
+
+// Official money receipt for one verified payment.
+export interface MoneyReceiptData {
+  receipt_number: string;
+  issued_at: string | null;
+  is_previous_record: boolean;
+  company_name: string;
+  project_name: string | null;
+  project_code: string | null;
+  application_id: number;
+  application_number: string;
+  customer_name: string | null;
+  customer_id_number: string | null;
+  customer_phone: string | null;
+  package: string | null;
+  number_of_ownership: number | null;
+  transaction_id: number;
+  category: string;
+  installment_number: number | null;
+  amount: number;
+  payment_date: string | null;
+  payment_method: string | null;
+  bank_name: string | null;
+  branch_name: string | null;
+  transaction_reference: string | null;
+  verified_by_name: string | null;
+  total_price: number | null;
+  paid_to_date: number;
+  balance: number | null;
 }

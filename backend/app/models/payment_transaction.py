@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import enum
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 from sqlalchemy import (
@@ -14,9 +14,11 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    event,
     func,
+    text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 
 from app.db.base import Base
 
@@ -92,6 +94,9 @@ class PaymentTransaction(Base):
         index=True,
     )
     accounts_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Official money receipt number, given automatically once the payment is verified
+    # (MR-<year>-<serial>, serial restarting each year). Never changes afterwards.
+    receipt_number: Mapped[str | None] = mapped_column(String(30), nullable=True, unique=True, index=True)
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -107,3 +112,67 @@ class PaymentTransaction(Base):
     recorded_by: Mapped[Optional[User]] = relationship("User", foreign_keys=[recorded_by_id])
     verified_by: Mapped[Optional[User]] = relationship("User", foreign_keys=[verified_by_id])
     receipt_document: Mapped[Optional[Document]] = relationship("Document", foreign_keys=[receipt_document_id])
+
+
+# ---------------------------------------------------------------------------
+# Official money receipt numbers
+# ---------------------------------------------------------------------------
+
+_BD_TZ = timezone(timedelta(hours=6))
+RECEIPT_PREFIX = "MR"
+
+
+def receipt_year(tx: PaymentTransaction) -> int:
+    """Year of the receipt: when Accounts verified it, in Bangladesh time."""
+    when = tx.accounts_verified_at or datetime.now(timezone.utc)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when.astimezone(_BD_TZ).year
+
+
+def _last_serial(session: Session, prefix: str) -> int:
+    with session.no_autoflush:
+        numbers = (
+            session.query(PaymentTransaction.receipt_number)
+            .filter(PaymentTransaction.receipt_number.like(f"{prefix}%"))
+            .all()
+        )
+    best = 0
+    for (number,) in numbers:
+        try:
+            best = max(best, int(str(number).rsplit("-", 1)[-1]))
+        except ValueError:
+            continue
+    return best
+
+
+def assign_receipt_numbers(session: Session, transactions: list[PaymentTransaction]) -> None:
+    """Give each verified payment without a number the next MR-<year>-<serial>."""
+    pending = [
+        t for t in transactions
+        if not t.receipt_number and t.verification_status == PaymentTransactionStatus.VERIFIED
+    ]
+    if not pending:
+        return
+    bind = session.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        # One numbering at a time across the server, so two verifications never share a number.
+        session.execute(text("SELECT pg_advisory_xact_lock(724001)"))
+    next_serial: dict[str, int] = {}
+    pending.sort(key=lambda t: (t.accounts_verified_at or datetime.max.replace(tzinfo=timezone.utc), t.id or 0))
+    for tx in pending:
+        prefix = f"{RECEIPT_PREFIX}-{receipt_year(tx)}-"
+        if prefix not in next_serial:
+            next_serial[prefix] = _last_serial(session, prefix)
+        next_serial[prefix] += 1
+        tx.receipt_number = f"{prefix}{next_serial[prefix]:05d}"
+
+
+@event.listens_for(Session, "before_flush")
+def _number_verified_payments(session: Session, flush_context, instances) -> None:
+    candidates = [
+        obj for obj in list(session.new) + list(session.dirty)
+        if isinstance(obj, PaymentTransaction)
+    ]
+    if candidates:
+        assign_receipt_numbers(session, candidates)
