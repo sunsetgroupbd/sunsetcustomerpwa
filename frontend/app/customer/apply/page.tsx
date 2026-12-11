@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api';
 import { Business, Application, IncomingLeadItem } from '@/lib/types';
 import { DashboardShell } from '@/components/layout/DashboardShell';
-import { ApplicationWizard } from '@/components/application-form/ApplicationWizard';
+import { ApplicationWizard, getDivisionLogo } from '@/components/application-form/ApplicationWizard';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Icons } from '@/components/ui/Icons';
@@ -158,14 +158,7 @@ function ApplyContent() {
       >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {businesses.map((biz) => {
-            const logoSrc =
-              biz.code === 'SCH'
-                ? '/suncarelogo.png'
-                : biz.code === 'DFI'
-                ? '/dfilogo.png'
-                : biz.code === 'SPC'
-                ? '/sunsetcombologo.png'
-                : '/sunsetlogo.png';
+            const logoSrc = getDivisionLogo(biz.code);
 
             return (
               <Card
