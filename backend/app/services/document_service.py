@@ -41,6 +41,18 @@ def _doc_type(doc: Document) -> str:
     raw = doc.document_type.value if hasattr(doc.document_type, "value") else str(doc.document_type)
     return raw.lower()
 
+def _before_transfer(db: Session, doc: Document) -> bool:
+    """True for a document uploaded before the share was transferred to its
+    current owner: it belongs to the previous owner, not the buyer."""
+    if not doc.application_id:
+        return False
+    from app.services.ownership_transfer_service import _utc_naive, last_transfer_completed_at
+
+    transferred_at = _utc_naive(last_transfer_completed_at(db, doc.application_id))
+    uploaded_at = _utc_naive(doc.created_at)
+    return bool(transferred_at and uploaded_at and uploaded_at < transferred_at)
+
+
 class DocumentService:
     def __init__(self, db: Session):
         self.db = db
@@ -327,6 +339,7 @@ class DocumentService:
         if role_str == "customer":
             # Customers get the official online receipt instead of the uploaded photo.
             docs = [d for d in docs if _doc_type(d) not in CUSTOMER_HIDDEN_DOC_TYPES]
+            docs = [d for d in docs if not _before_transfer(self.db, d)]
         # Deduplicate to ensure only the latest document per slot is presented
         latest_by_slot: dict[str, Document] = {}
         for d in docs:
@@ -369,7 +382,9 @@ class DocumentService:
             app = self.db.query(Application).filter(Application.id == doc.application_id).first()
             if app and user.role == "customer" and app.customer_id != user.id:
                 raise AuthorizationError("Access denied")
-        if user.role == "customer" and _doc_type(doc) in CUSTOMER_HIDDEN_DOC_TYPES:
+        if user.role == "customer" and (
+            _doc_type(doc) in CUSTOMER_HIDDEN_DOC_TYPES or _before_transfer(self.db, doc)
+        ):
             raise AuthorizationError("Access denied")
 
         signed_url = await self._storage.generate_signed_url(doc.file_key)

@@ -846,3 +846,71 @@ export interface MoneyReceiptData {
   paid_to_date: number;
   balance: number | null;
 }
+
+// ---------------------------------------------------------------- share transfers
+
+export type TransferStatus = 'pending_subadmin' | 'pending_accounts' | 'completed' | 'rejected' | 'cancelled';
+
+/** Buyer details entered by CR. Dates are ISO (yyyy-mm-dd). */
+export interface TransferBuyer {
+  full_name_en: string;
+  full_name_bn?: string | null;
+  father_name: string;
+  mother_name: string;
+  spouse_name?: string | null;
+  mobile: string;
+  email?: string | null;
+  date_of_birth: string;
+  nationality: string;
+  religion?: string | null;
+  nid_number?: string | null;
+  passport_number?: string | null;
+  tin_number?: string | null;
+  profession?: string | null;
+  present_address: string;
+  permanent_address: string;
+  nominee_name: string;
+  nominee_relationship: string;
+  nominee_mobile: string;
+  nominee_father_or_husband_name?: string | null;
+  nominee_nid?: string | null;
+  nominee_date_of_birth?: string | null;
+}
+
+export interface OwnershipTransfer {
+  id: number;
+  application_id: number;
+  application_number: string | null;
+  project_name: string | null;
+  package: string | null;
+  number_of_ownership: number | null;
+  total_price: number | null;
+  paid_amount: number;
+  due_amount: number | null;
+  status: TransferStatus;
+  reason: string | null;
+  transfer_date: string | null;
+  transfer_fee: number;
+  buyer: TransferBuyer;
+  buyer_existing_account: { name: string | null; customer_id_number: string | null } | null;
+  seller: { name: string | null; mobile: string | null; customer_id_number: string | null };
+  requested_by_id: number | null;
+  requested_by_name: string | null;
+  created_at: string | null;
+  subadmin_reviewed_by_name: string | null;
+  subadmin_reviewed_at: string | null;
+  subadmin_notes: string | null;
+  accounts_reviewed_by_name: string | null;
+  accounts_reviewed_at: string | null;
+  accounts_notes: string | null;
+  fee_payment_method: string | null;
+  fee_reference: string | null;
+  completed_at: string | null;
+}
+
+export interface TransferReviewInput {
+  action: 'approve' | 'reject';
+  notes?: string;
+  fee_payment_method?: string;
+  fee_reference?: string;
+}

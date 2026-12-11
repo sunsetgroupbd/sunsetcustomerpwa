@@ -4888,6 +4888,10 @@
     --tw-ring-color: var(--color-amber-500);
   }
 
+  .focus\:ring-emerald-200:focus {
+    --tw-ring-color: var(--color-emerald-200);
+  }
+
   .focus\:ring-rose-200:focus {
     --tw-ring-color: var(--color-rose-200);
   }
@@ -5470,6 +5474,10 @@
       width: calc(var(--spacing) * 64);
     }
 
+    .md\:w-72 {
+      width: calc(var(--spacing) * 72);
+    }
+
     .md\:w-auto {
       width: auto;
     }
@@ -5603,6 +5611,10 @@
 
     .xl\:top-24 {
       top: calc(var(--spacing) * 24);
+    }
+
+    .xl\:grid-cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .xl\:grid-cols-3 {

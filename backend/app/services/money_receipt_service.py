@@ -78,6 +78,14 @@ class MoneyReceiptService:
         total_price = Decimal(str(od.total_price)) if od and od.total_price is not None else None
         balance = max(Decimal(0), total_price - paid_to_date) if total_price is not None else None
 
+        # A receipt issued before a share transfer stays in the seller's name.
+        from app.services.ownership_transfer_service import owner_snapshot_at
+
+        seller = owner_snapshot_at(self.db, app.id, tx.accounts_verified_at or tx.created_at)
+        customer_name = seller.get("customer_name") if seller else app.customer_name
+        customer_id_number = seller.get("customer_id_number") if seller else app.customer_id_number
+        customer_phone = seller.get("customer_phone") if seller else app.customer_phone
+
         return {
             "receipt_number": tx.receipt_number,
             "issued_at": tx.accounts_verified_at.isoformat() if tx.accounts_verified_at else None,
@@ -87,9 +95,9 @@ class MoneyReceiptService:
             "project_code": app.business_code,
             "application_id": app.id,
             "application_number": app.application_number,
-            "customer_name": app.customer_name,
-            "customer_id_number": app.customer_id_number,
-            "customer_phone": app.customer_phone,
+            "customer_name": customer_name,
+            "customer_id_number": customer_id_number,
+            "customer_phone": customer_phone,
             "package": od.package if od else None,
             "number_of_ownership": od.number_of_ownership if od else None,
             "transaction_id": tx.id,

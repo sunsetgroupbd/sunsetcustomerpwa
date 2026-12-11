@@ -21,6 +21,7 @@ import { openSmsWithCredentials } from '@/lib/sms';
 import { ApplicationReceiptModal } from '@/components/application-form/ApplicationReceiptModal';
 import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
 import { Phase2Panel } from '@/components/application-form/Phase2Panel';
+import { ApplicationTransferPanel } from '@/components/transfers/ApplicationTransferPanel';
 
 // ---- Display helpers (the API sends money as text, e.g. "350000.00") ----
 const toNumber = (value: unknown): number | null => {
@@ -1040,6 +1041,17 @@ export default function CrApplicationDetailPage({
                 </form>
               </div>
             </Card>
+
+            {user && (
+              <ApplicationTransferPanel
+                applicationId={Number(application.id)}
+                applicationNumber={application.application_number || application.reference_number}
+                applicationStatus={application.status}
+                currentOwner={application.customer_name ?? application.applicant_info?.full_name_en ?? null}
+                viewer={{ id: user.id, role: user.role }}
+                onTransferred={loadData}
+              />
+            )}
 
             {/* 4. Payment & EMI Installment Ledger Tracker */}
             <PaymentLedgerTracker

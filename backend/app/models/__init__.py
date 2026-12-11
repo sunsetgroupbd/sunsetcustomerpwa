@@ -30,6 +30,7 @@ from app.models.payment_transaction import (  # noqa: F401
     PaymentCategory,
     PaymentTransactionStatus,
 )
+from app.models.ownership_transfer import OwnershipTransfer, TransferStatus  # noqa: F401
 
 __all__ = [
     "User",
@@ -63,4 +64,6 @@ __all__ = [
     "LeadActivationStatus",
     "AppSetting",
     "LegacyEntryDraft",
+    "OwnershipTransfer",
+    "TransferStatus",
 ]

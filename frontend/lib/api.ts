@@ -9,6 +9,9 @@ import {
   Business,
   CustomerProfileData,
   CustomerReceiptsData,
+  OwnershipTransfer,
+  TransferBuyer,
+  TransferReviewInput,
   MoneyReceiptData,
   CrReportApplication,
   CrReportData,
@@ -653,6 +656,32 @@ export const api = {
         body: fd,
       });
     },
+  },
+
+  // Share (ownership) transfers: CR request -> Sub-admin -> Accounts (only with a fee)
+  transfers: {
+    list: (params: { status?: string; applicationId?: number | string } = {}) => {
+      const query = new URLSearchParams();
+      if (params.status) query.set('status', params.status);
+      if (params.applicationId != null) query.set('application_id', String(params.applicationId));
+      const qs = query.toString();
+      return request<OwnershipTransfer[]>(`/transfers${qs ? `?${qs}` : ''}`);
+    },
+    checkBuyer: (mobile: string) =>
+      request<{ exists: boolean; is_customer?: boolean; name?: string | null; customer_id_number?: string | null }>(
+        `/transfers/check-buyer?mobile=${encodeURIComponent(mobile)}`
+      ),
+    create: (data: {
+      application_id: number;
+      reason: string;
+      transfer_date?: string;
+      transfer_fee?: number;
+      buyer: TransferBuyer;
+    }) => request<OwnershipTransfer>('/transfers', { method: 'POST', body: JSON.stringify(data) }),
+    review: (transferId: number, data: TransferReviewInput) =>
+      request<OwnershipTransfer>(`/transfers/${transferId}/review`, { method: 'POST', body: JSON.stringify(data) }),
+    cancel: (transferId: number) =>
+      request<OwnershipTransfer>(`/transfers/${transferId}/cancel`, { method: 'POST' }),
   },
 
   // Customer Profile
