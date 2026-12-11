@@ -42,6 +42,7 @@ function NavTabs() {
           { label: 'Legacy Drafts', href: '/admin/legacy-entry/drafts', icon: Icons.Edit },
         ]
       : []),
+    { label: 'CR Performance', href: '/admin/cr-performance', icon: Icons.Users },
     { label: 'Edit Requests', href: '/admin/dashboard?tab=edit-requests', icon: Icons.Shield },
     { label: 'Users & Permissions', href: '/admin/users', icon: Icons.Users },
     ...(isFullAdmin

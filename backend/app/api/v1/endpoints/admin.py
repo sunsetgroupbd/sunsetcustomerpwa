@@ -3,6 +3,7 @@ Admin endpoints – dashboard analytics, user management, and audit log inspecti
 """
 
 import logging
+from datetime import date
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form, status
@@ -26,6 +27,7 @@ from app.models.application import (
 from app.schemas.admin import BulkDeleteUsersRequest, UserCreate, UserUpdate
 from app.schemas.application import EditRequestReview
 from app.services.audit_service import AuditService
+from app.services.cr_report_service import CrReportService
 from app.services.dashboard_service import DashboardService
 from app.services.sales_team_service import import_sales_team_csv
 
@@ -77,6 +79,39 @@ async def get_cr_performance(
     except Exception as exc:
         logger.error("Failed to retrieve CR performance: %s", exc, exc_info=True)
         raise
+
+
+@router.get(
+    "/cr-report",
+    status_code=status.HTTP_200_OK,
+    summary="CR performance for a date range (counts, sale value, verified collection)",
+)
+async def get_cr_report(
+    date_from: Optional[date] = Query(None, description="First day, Bangladesh date (YYYY-MM-DD)"),
+    date_to: Optional[date] = Query(None, description="Last day, inclusive (YYYY-MM-DD)"),
+    date_basis: str = Query("entry", description="entry = when entered in the system; application = date on the form"),
+    business_id: Optional[int] = Query(None, description="Only this project"),
+    db: Session = Depends(get_db),
+):
+    data = CrReportService(db).summary(date_from, date_to, date_basis, business_id)
+    return success_response(data=data, message="CR report retrieved.")
+
+
+@router.get(
+    "/cr-report/{cr_id}/applications",
+    status_code=status.HTTP_200_OK,
+    summary="Applications of one CR in a date range (cr_id 0 = admin / not assigned)",
+)
+async def get_cr_report_applications(
+    cr_id: int,
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    date_basis: str = Query("entry"),
+    business_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db),
+):
+    data = CrReportService(db).applications(cr_id, date_from, date_to, date_basis, business_id)
+    return success_response(data=data, message="CR applications retrieved.")
 
 
 @router.get(

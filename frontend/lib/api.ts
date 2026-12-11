@@ -9,6 +9,9 @@ import {
   Business,
   CustomerProfileData,
   CustomerReceiptsData,
+  CrReportApplication,
+  CrReportData,
+  CrReportParams,
   CustomerProjectSummary,
   DashboardStats,
   InAppNotification,
@@ -190,6 +193,15 @@ async function request<T>(
     throw new ApiError(error.message || 'Network error occurred', 0);
   }
 }
+
+const crReportQuery = (params: CrReportParams) => {
+  const q = new URLSearchParams();
+  if (params.date_from) q.set('date_from', params.date_from);
+  if (params.date_to) q.set('date_to', params.date_to);
+  q.set('date_basis', params.date_basis || 'entry');
+  if (params.business_id) q.set('business_id', String(params.business_id));
+  return q.toString();
+};
 
 export const api = {
   // Authentication
@@ -574,6 +586,10 @@ export const api = {
       const query = status ? `?status=${status}` : '';
       return request<ApplicationEditRequest[]>(`/admin/edit-requests${query}`);
     },
+    crReport: (params: CrReportParams) =>
+      request<CrReportData>(`/admin/cr-report?${crReportQuery(params)}`),
+    crReportApplications: (crId: number, params: CrReportParams) =>
+      request<CrReportApplication[]>(`/admin/cr-report/${crId}/applications?${crReportQuery(params)}`),
     getEditRequestHistory: (requestId: number | string) =>
       request<EditRequestHistoryEvent[]>(`/admin/edit-requests/${requestId}/history`),
     getPaymentAuditLogs: () =>

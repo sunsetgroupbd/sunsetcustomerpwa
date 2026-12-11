@@ -771,3 +771,49 @@ export interface CustomerReceiptsData {
   receipts: CustomerReceipt[];
   pending_count: number;
 }
+
+// Admin: CR performance report.
+export interface CrReportParams {
+  date_from?: string;
+  date_to?: string;
+  date_basis?: 'entry' | 'application';
+  business_id?: number | string;
+}
+
+export interface CrReportRow {
+  cr_id: number;
+  cr_name: string;
+  employee_id: string | null;
+  is_active: boolean;
+  total: number;
+  new_entries: number;
+  previous_entries: number;
+  approved: number;
+  in_progress: number;
+  closed: number;
+  drafts: number;
+  sale_value: number;
+  collected: number;
+  last_entry_at: string | null;
+}
+
+export interface CrReportData {
+  date_from: string | null;
+  date_to: string | null;
+  date_basis: 'entry' | 'application';
+  totals: Omit<CrReportRow, 'cr_id' | 'cr_name' | 'employee_id' | 'is_active' | 'last_entry_at'> & { active_crs: number };
+  rows: CrReportRow[];
+}
+
+export interface CrReportApplication {
+  id: number;
+  application_number: string;
+  customer_name: string | null;
+  project_name: string | null;
+  status: string;
+  entry_type: 'new' | 'previous';
+  entered_at: string | null;
+  application_date: string | null;
+  package: string | null;
+  total_price: number | null;
+}

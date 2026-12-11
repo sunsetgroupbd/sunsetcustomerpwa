@@ -1413,6 +1413,10 @@
     min-width: 720px;
   }
 
+  .min-w-\[860px\] {
+    min-width: 860px;
+  }
+
   .min-w-full {
     min-width: 100%;
   }
@@ -4619,6 +4623,16 @@
     @supports (color: color-mix(in lab, red, red)) {
       .hover\:bg-emerald-50\/30:hover {
         background-color: color-mix(in oklab, var(--color-emerald-50) 30%, transparent);
+      }
+    }
+
+    .hover\:bg-emerald-50\/40:hover {
+      background-color: #ecfdf566;
+    }
+
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-emerald-50\/40:hover {
+        background-color: color-mix(in oklab, var(--color-emerald-50) 40%, transparent);
       }
     }
 
