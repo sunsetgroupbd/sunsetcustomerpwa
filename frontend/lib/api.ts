@@ -174,6 +174,10 @@ async function request<T>(
       if (!errorMsg) {
         errorMsg = `API request failed with status ${res.status}`;
       }
+      // Never show "[object Object]": an object message is not readable text.
+      if (typeof errorMsg !== 'string') {
+        errorMsg = 'Something went wrong. Please check the form and try again.';
+      }
       throw new ApiError(errorMsg, res.status, data);
     }
 

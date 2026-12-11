@@ -153,6 +153,30 @@ const PACKAGE_OPTIONS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 // DOM id of a form field, used to scroll to the first missing required field.
 const fieldId = (field: string) => `legacy-${field}`;
 
+type SaveWarning = { field: keyof FormState | null; text: string };
+
+/** Turn the server's long warning sentences into short notes tied to a field. */
+const toShortWarning = (warning: string): SaveWarning => {
+  const quoted = Array.from(warning.matchAll(/"([^"]*)"/g), (m) => m[1]);
+  if (warning.startsWith('This phone number already belongs to')) {
+    return { field: 'mobile', text: `Number saved under "${quoted[0] ?? 'another name'}".` };
+  }
+  if (warning.startsWith('Customer ID')) {
+    return { field: null, text: `Customer ID "${quoted[0] ?? ''}" is already used. It will not be saved.` };
+  }
+  const similar = warning.match(/^A similar application already exists \(([^)]+)\)/);
+  if (similar) {
+    return { field: 'package_type', text: `Similar application exists: ${similar[1]}.` };
+  }
+  return { field: null, text: warning };
+};
+
+/** Fields whose edit clears each field note. */
+const WARNING_CLEARED_BY: Partial<Record<keyof FormState, Array<keyof FormState>>> = {
+  mobile: ['mobile', 'full_name'],
+  package_type: ['business_code', 'package_type', 'total_price', 'application_date', 'mobile'],
+};
+
 /** Required fields for a manual previous entry, in on-screen order (mirrors the backend). */
 const missingRequiredFields = (form: FormState): Array<{ field: keyof FormState; label: string }> => {
   const filled = (field: keyof FormState) => Boolean(form[field].trim());
@@ -237,9 +261,10 @@ export function LegacyEntryForm() {
   const [showSuccess, setShowSuccess] = useState(false);
   const [successNote, setSuccessNote] = useState<string | null>(null);
   const [pendingWarnings, setPendingWarnings] = useState<{
-    warnings: string[];
+    warnings: SaveWarning[];
     addAnother: boolean;
   } | null>(null);
+  const [fieldWarnings, setFieldWarnings] = useState<Partial<Record<keyof FormState, string>>>({});
   const [files, setFiles] = useState<Record<string, File | null>>({});
   const [fileResetKey, setFileResetKey] = useState(0);
   const [uploadIssues, setUploadIssues] = useState<string[]>([]);
@@ -458,6 +483,15 @@ export function LegacyEntryForm() {
       setFiles({});
       setFileResetKey((key) => key + 1);
     }
+    setFieldWarnings((current) => {
+      const cleared = (Object.keys(current) as Array<keyof FormState>).filter((key) =>
+        WARNING_CLEARED_BY[key]?.includes(field),
+      );
+      if (cleared.length === 0) return current;
+      const next = { ...current };
+      cleared.forEach((key) => delete next[key]);
+      return next;
+    });
     setError(null);
   };
 
@@ -644,6 +678,7 @@ export function LegacyEntryForm() {
 
     setIsSaving(true);
     setError(null);
+    setFieldWarnings({});
     setSuccessNote(null);
     try {
       const created = await api.legacyEntry.create(payload);
@@ -705,13 +740,24 @@ export function LegacyEntryForm() {
         setShowSuccess(true);
       }
     } catch (err: any) {
-      const detail = err?.data?.detail;
-      if (
-        err?.status === 409 &&
-        detail?.code === 'manual_entry_warnings' &&
-        Array.isArray(detail.warnings)
-      ) {
-        setPendingWarnings({ warnings: detail.warnings, addAnother });
+      // The server sends the warning list in `message` (older builds used `detail`).
+      const detail = [err?.data?.message, err?.data?.detail].find(
+        (value) => value && typeof value === 'object' && value.code === 'manual_entry_warnings',
+      );
+      if (err?.status === 409 && detail && Array.isArray(detail.warnings)) {
+        const warnings = (detail.warnings as unknown[])
+          .filter((w): w is string => typeof w === 'string')
+          .map(toShortWarning);
+        const notes: Partial<Record<keyof FormState, string>> = {};
+        warnings.forEach((w) => {
+          if (w.field) notes[w.field] = w.text;
+        });
+        setFieldWarnings(notes);
+        setPendingWarnings({ warnings, addAnother });
+        const first = warnings.find((w) => w.field)?.field;
+        if (first) {
+          document.getElementById(fieldId(first))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
         return;
       }
       setError(err?.message || 'Could not submit the previous application.');
@@ -832,8 +878,8 @@ export function LegacyEntryForm() {
       <Modal
         isOpen={pendingWarnings !== null}
         onClose={() => setPendingWarnings(null)}
-        title="Please confirm"
-        description="Review this warning before submitting the previous application."
+        title="Please check before saving"
+        description="This may be a mistake:"
         maxWidth="sm"
       >
         <div className="space-y-4">
@@ -841,7 +887,7 @@ export function LegacyEntryForm() {
             {pendingWarnings?.warnings.map((warning, index) => (
               <p key={index} className="flex items-start gap-2 text-sm text-amber-900">
                 <Icons.AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
-                <span>{warning}</span>
+                <span>{warning.text}</span>
               </p>
             ))}
           </div>
@@ -852,7 +898,7 @@ export function LegacyEntryForm() {
               onClick={() => setPendingWarnings(null)}
               disabled={isSaving}
             >
-              Go back
+              Go back and edit
             </Button>
             <Button
               type="button"
@@ -866,7 +912,7 @@ export function LegacyEntryForm() {
                 if (pending) void handleSubmit(pending.addAnother, true);
               }}
             >
-              Continue anyway
+              Save anyway
             </Button>
           </div>
         </div>
@@ -883,7 +929,7 @@ export function LegacyEntryForm() {
       >
         <Input sanitize={nameOnly} id={fieldId('full_name')} label="Applicant name (English)" required value={form.full_name} onChange={(e) => update('full_name', e.target.value)} />
         <Input sanitize={nameOnly} id={fieldId('full_name_bn')} label="Applicant name (Bangla)" required lang="bn" value={form.full_name_bn} onChange={(e) => update('full_name_bn', e.target.value)} placeholder="আবেদনকারীর নাম" />
-        <Input sanitize={phoneOnly} id={fieldId('mobile')} label="Mobile" required value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
+        <Input sanitize={phoneOnly} id={fieldId('mobile')} label="Mobile" required error={fieldWarnings.mobile ? `⚠ ${fieldWarnings.mobile}` : undefined} value={form.mobile} onChange={(e) => update('mobile', e.target.value)} placeholder="01XXXXXXXXX" />
         <Input label="Email" type="email" value={form.email} onChange={(e) => update('email', e.target.value)} />
         <Input
           id={fieldId('ref_id')}
@@ -944,6 +990,7 @@ export function LegacyEntryForm() {
               ? [{ value: form.package_type, label: form.package_type }]
               : []),
           ]}
+          error={fieldWarnings.package_type ? `⚠ ${fieldWarnings.package_type}` : undefined}
           value={form.package_type}
           onChange={(e) => update('package_type', e.target.value)}
         />
@@ -1152,7 +1199,7 @@ export function LegacyEntryForm() {
       </Section>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-end pt-1">
-        <Button type="button" variant="outline" onClick={() => { setForm({ ...EMPTY_FORM, business_code: form.business_code }); setSuccessNote(null); setDraftNote(null); setError(null); resetDocuments(); clearDraftReference(); }} disabled={isSaving}>
+        <Button type="button" variant="outline" onClick={() => { setForm({ ...EMPTY_FORM, business_code: form.business_code }); setSuccessNote(null); setDraftNote(null); setError(null); setFieldWarnings({}); resetDocuments(); clearDraftReference(); }} disabled={isSaving}>
           Reset form
         </Button>
         <Button
