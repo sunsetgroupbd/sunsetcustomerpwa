@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { Alert } from '@/components/ui/Alert';
+import { DateInput } from '@/components/ui/DateInput';
 import { Icons } from '@/components/ui/Icons';
 import { openSmsWithCredentials } from '@/lib/sms';
 import { ApplicationReceiptModal } from '@/components/application-form/ApplicationReceiptModal';
@@ -1515,7 +1516,7 @@ export default function CrApplicationDetailPage({
               {!group.rows.length && <p>No saved schedule rows.</p>}
               {group.rows.map((row, i) => <label key={row.installment_no} className={`flex gap-3 items-center ${row.row_type === 'rest_due' ? 'text-amber-900 font-semibold' : ''}`}>
                 {row.row_type === 'rest_due' ? 'Rest Due' : `#${row.installment_no}`} · Planned ৳ {Number(row.amount).toLocaleString('en-IN')}
-                <input type="date" aria-label={`${group.title} ${row.row_type === 'rest_due' ? 'rest due' : row.installment_no} due date`} className="border rounded p-1" value={row.date || ''} onChange={e => { const date = e.target.value; group.update(prev => prev.map((r, j) => j === i ? {...r, date} : r)); }} />
+                <DateInput wrapperClassName="w-36" aria-label={`${group.title} ${row.row_type === 'rest_due' ? 'rest due' : row.installment_no} due date`} className="border rounded p-1" value={row.date || ''} onChange={e => { const date = e.target.value; group.update(prev => prev.map((r, j) => j === i ? {...r, date} : r)); }} />
               </label>)}
             </fieldset>
           ))}

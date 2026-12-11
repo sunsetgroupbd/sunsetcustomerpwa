@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Icons } from './Icons';
+import { DateInput } from './DateInput';
 import { blockNonNumericKeys } from '@/lib/input-filters';
 
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -43,6 +44,18 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </label>
         )}
         <div className="relative">
+          {type === 'date' ? (
+            <DateInput
+              ref={ref}
+              id={inputId}
+              {...props}
+              value={props.value == null ? '' : String(props.value)}
+              onChange={onChange}
+              className={`w-full px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 bg-white text-slate-900 border rounded-lg text-sm transition-all placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#006B3E]/30 focus:border-[#006B3E] ${
+                error ? 'border-rose-400 focus:ring-rose-200 focus:border-rose-500' : 'border-slate-300'
+              } ${className}`}
+            />
+          ) : (
           <input
             ref={ref}
             id={inputId}
@@ -56,6 +69,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             onChange={handleChange}
             onKeyDown={handleKeyDown}
           />
+          )}
           {isPassword && (
             <button
               type="button"

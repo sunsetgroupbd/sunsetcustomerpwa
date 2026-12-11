@@ -8,6 +8,7 @@ import { compressImageIfNeeded } from '@/lib/image';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
+import { DateInput } from '@/components/ui/DateInput';
 import { Icons } from '@/components/ui/Icons';
 import { Modal } from '@/components/ui/Modal';
 
@@ -659,8 +660,7 @@ export const RecordPaymentPanel: React.FC<RecordPaymentPanelProps> = ({
                   <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider">
                     Payment date
                   </label>
-                  <input
-                    type="date"
+                  <DateInput
                     required
                     value={paymentDate}
                     onChange={(event) => setPaymentDate(event.target.value)}

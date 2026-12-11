@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/Modal';
 import { PdfPreview, isPdfFile } from '@/components/ui/PdfPreview';
 import { Input } from '@/components/ui/Input';
 import { Alert } from '@/components/ui/Alert';
+import { DateInput } from '@/components/ui/DateInput';
 import { Icons } from '@/components/ui/Icons';
 import { useAuth } from '@/lib/auth-context';
 
@@ -634,8 +635,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
               <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider">
                 Payment Date
               </label>
-              <input
-                type="date"
+              <DateInput
                 required
                 value={paymentDate}
                 onChange={(e) => setPaymentDate(e.target.value)}

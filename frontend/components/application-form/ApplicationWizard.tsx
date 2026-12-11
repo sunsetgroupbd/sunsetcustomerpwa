@@ -17,6 +17,7 @@ import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { Card } from '@/components/ui/Card';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
+import { DateInput } from '@/components/ui/DateInput';
 import { Icons } from '@/components/ui/Icons';
 import { Modal } from '@/components/ui/Modal';
 import { ApplicationReceiptModal } from './ApplicationReceiptModal';
@@ -4200,8 +4201,8 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                         return (
                           <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200/80">
                             <span className="text-[11px] font-mono font-bold text-slate-500 w-6 shrink-0">#{idx + 1}</span>
-                            <input
-                              type="date"
+                            <DateInput
+                              wrapperClassName="flex-1 min-w-0"
                               value={row.date || ''}
                               onChange={(e) => {
                                 const updated = Array.from({ length: bookingEmiCount }, (_, i) => {
@@ -4251,8 +4252,8 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                       <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wider shrink-0">
                         Rest Due (After Last EMI)
                       </span>
-                      <input
-                        type="date"
+                      <DateInput
+                        wrapperClassName="w-40"
                         aria-label="Booking Rest Due date"
                         value={bookingRestDueDate}
                         onChange={(e) => handleBookingRestDueDateChange(e.target.value)}
@@ -4392,8 +4393,8 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                         return (
                           <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200/80">
                             <span className="text-[11px] font-mono font-bold text-slate-500 w-7 shrink-0">#{idx + 1}</span>
-                            <input
-                              type="date"
+                            <DateInput
+                              wrapperClassName="flex-1 min-w-0"
                               value={row.date || ''}
                               onChange={(e) => {
                                 const updated = Array.from({ length: installmentCount }, (_, i) => {
@@ -4448,8 +4449,8 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
                       <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wider shrink-0">
                         Rest Due (After Last EMI)
                       </span>
-                      <input
-                        type="date"
+                      <DateInput
+                        wrapperClassName="w-40"
                         aria-label="Regular Rest Due date"
                         value={installmentRestDueDate}
                         onChange={(e) => handleInstallmentRestDueDateChange(e.target.value)}
