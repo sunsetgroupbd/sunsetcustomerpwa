@@ -13,6 +13,7 @@ from app.models.application import (
     Application,
     ApplicationRemark,
     ApplicationStatus,
+    ApplicationStatusHistory,
     INACTIVE_PURCHASE_STATUSES,
     OwnershipDetail,
     PaymentDetail,
@@ -143,6 +144,9 @@ class PaymentTransactionService:
             application_id=tx.application_id,
             application_number=app.application_number if app else None,
             customer_name=app.customer_name if app else None,
+            customer_phone=app.customer_phone if app else None,
+            project_name=app.business_name if app else None,
+            schedule_due_date=self._schedule_due_date(app, tx),
             recorded_by_id=tx.recorded_by_id,
             recorded_by_name=rec_name,
             verified_by_id=tx.verified_by_id,
@@ -170,6 +174,20 @@ class PaymentTransactionService:
             notes=tx.notes,
             created_at=tx.created_at,
         )
+
+    def _schedule_due_date(self, app: Optional[Application], tx: PaymentTransaction) -> Optional[str]:
+        """Due date of the schedule row a booking-EMI / installment payment is for."""
+        if not app or tx.installment_number is None:
+            return None
+        if tx.category not in (PaymentCategory.BOOKING_MONEY, PaymentCategory.INSTALLMENT):
+            return None
+        try:
+            rows = self._schedule_rows_for_category(app, tx.category)
+        except Exception:
+            return None
+        row = next((r for r in rows if r["installment_no"] == tx.installment_number), None)
+        value = row.get("date") if row else None
+        return str(value)[:10] if value else None
 
     # ------------------------------------------------------------------
     # Schedule helpers (planned amount, carried shortfall, remaining due)
@@ -699,6 +717,7 @@ class PaymentTransactionService:
         else:
             raise ValidationException(detail="Action must be 'verify' or 'reject'.")
 
+        self._sync_application_clearance(app, tx, action_clean, user)
         self.db.commit()
         self.db.refresh(tx)
 
@@ -751,6 +770,158 @@ class PaymentTransactionService:
             logger.warning("Failed to dispatch payment verification notifications: %s", exc)
 
         return self._to_response(tx)
+
+    def _sync_application_clearance(
+        self, app: Application, tx: PaymentTransaction, action: str, user: User
+    ) -> None:
+        """Keep the application's Accounts clearance in step with payment review.
+
+        Reviewing the payments is the only approval Accounts does, so a new
+        application waiting for Accounts moves on once its last pending payment
+        is verified, and goes back to CR when a payment is rejected.
+        """
+        now = datetime.now(timezone.utc)
+        waiting = app.application_status == ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION
+        if action == "verify":
+            self.db.flush()
+            still_pending = (
+                self.db.query(PaymentTransaction.id)
+                .filter(
+                    PaymentTransaction.application_id == app.id,
+                    PaymentTransaction.verification_status == PaymentTransactionStatus.PENDING_VERIFICATION,
+                )
+                .first()
+            )
+            if app.accounts_verified_at is None or (waiting and not still_pending):
+                app.accounts_verified_by_id = user.id
+                app.accounts_verified_at = now
+                app.accounts_rejection_reason = None
+            if waiting and not still_pending:
+                app.application_status = ApplicationStatus.UNDER_REVIEW
+                self.db.add(ApplicationStatusHistory(
+                    application_id=app.id,
+                    previous_status=ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION,
+                    new_status=ApplicationStatus.UNDER_REVIEW,
+                    changed_by_id=user.id,
+                    reason="Payments verified by Accounts.",
+                ))
+        elif action == "reject" and waiting:
+            app.accounts_verified_at = None
+            app.accounts_rejection_reason = tx.rejection_reason
+            app.application_status = ApplicationStatus.PAYMENT_CORRECTION_REQUIRED
+            self.db.add(ApplicationStatusHistory(
+                application_id=app.id,
+                previous_status=ApplicationStatus.PENDING_ACCOUNTS_VERIFICATION,
+                new_status=ApplicationStatus.PAYMENT_CORRECTION_REQUIRED,
+                changed_by_id=user.id,
+                reason=f"Payment rejected by Accounts: {tx.rejection_reason}",
+            ))
+        app.updated_at = now
+
+    def payment_register(
+        self,
+        status: str = "pending_verification",
+        search: Optional[str] = None,
+        business_id: Optional[int] = None,
+        date_from: Optional[date] = None,
+        date_to: Optional[date] = None,
+        limit: int = 300,
+    ) -> dict[str, Any]:
+        """Payments for the Accounts desk, with filters and totals.
+
+        Approved payments are dated by when Accounts approved them (the receipt
+        date); pending and rejected ones by the payment date. Days are
+        Bangladesh days (UTC+6).
+        """
+        from datetime import timedelta
+
+        from sqlalchemy import func, or_
+
+        from app.models.application import ApplicantInfo
+        from app.models.user import User as UserModel
+
+        try:
+            status_enum = PaymentTransactionStatus((status or "pending_verification").strip().lower())
+        except ValueError:
+            raise ValidationException(detail="Unknown payment status.")
+        if date_from and date_to and date_from > date_to:
+            raise ValidationException(detail="The start date must be on or before the end date.")
+
+        query = (
+            self.db.query(PaymentTransaction)
+            .join(Application, Application.id == PaymentTransaction.application_id)
+            .outerjoin(ApplicantInfo, ApplicantInfo.application_id == Application.id)
+            .outerjoin(UserModel, UserModel.id == Application.customer_id)
+            .filter(
+                PaymentTransaction.verification_status == status_enum,
+                Application.is_archived.is_(False),
+            )
+        )
+        if business_id:
+            query = query.filter(Application.business_id == business_id)
+        term = (search or "").strip()
+        if term:
+            like = f"%{term.lower()}%"
+            query = query.filter(or_(
+                func.lower(Application.application_number).like(like),
+                func.lower(ApplicantInfo.full_name_en).like(like),
+                func.lower(UserModel.full_name).like(like),
+                ApplicantInfo.mobile_number.like(f"%{term}%"),
+                UserModel.mobile.like(f"%{term}%"),
+                func.lower(PaymentTransaction.receipt_number).like(like),
+                func.lower(PaymentTransaction.transaction_reference).like(like),
+            ))
+
+        bd = timezone(timedelta(hours=6))
+
+        def day_start(d: date) -> datetime:
+            return datetime.combine(d, datetime.min.time(), bd).astimezone(timezone.utc)
+
+        if status_enum == PaymentTransactionStatus.VERIFIED:
+            if date_from:
+                query = query.filter(PaymentTransaction.accounts_verified_at >= day_start(date_from))
+            if date_to:
+                query = query.filter(PaymentTransaction.accounts_verified_at < day_start(date_to + timedelta(days=1)))
+            order = desc(PaymentTransaction.accounts_verified_at)
+        else:
+            if date_from:
+                query = query.filter(PaymentTransaction.payment_date >= date_from)
+            if date_to:
+                query = query.filter(PaymentTransaction.payment_date <= date_to)
+            order = desc(PaymentTransaction.created_at)
+
+        count, amount = query.with_entities(
+            func.count(PaymentTransaction.id), func.coalesce(func.sum(PaymentTransaction.amount), 0)
+        ).one()
+        by_method_rows = (
+            query.with_entities(PaymentTransaction.payment_method, func.sum(PaymentTransaction.amount))
+            .group_by(PaymentTransaction.payment_method)
+            .all()
+        )
+        txs = (
+            query.options(
+                joinedload(PaymentTransaction.application).joinedload(Application.applicant_info),
+                joinedload(PaymentTransaction.application).joinedload(Application.customer),
+                joinedload(PaymentTransaction.application).joinedload(Application.business),
+                joinedload(PaymentTransaction.application).joinedload(Application.payment_detail),
+                joinedload(PaymentTransaction.recorded_by),
+                joinedload(PaymentTransaction.verified_by),
+                joinedload(PaymentTransaction.receipt_document),
+            )
+            .order_by(order, desc(PaymentTransaction.id))
+            .limit(limit)
+            .all()
+        )
+        return {
+            "items": [self._to_response(t).model_dump(mode="json") for t in txs],
+            "total_count": int(count or 0),
+            "total_amount": float(amount or 0),
+            "by_method": [
+                {"method": method or "other", "amount": float(total or 0)}
+                for method, total in sorted(by_method_rows, key=lambda r: -(r[1] or 0))
+            ],
+            "shown": len(txs),
+        }
 
     def list_all_transactions(
         self,

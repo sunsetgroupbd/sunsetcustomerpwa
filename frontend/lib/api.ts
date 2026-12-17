@@ -10,6 +10,8 @@ import {
   CustomerProfileData,
   CustomerReceiptsData,
   OwnershipTransfer,
+  PaymentRegisterData,
+  PaymentRegisterParams,
   TransferBuyer,
   TransferReviewInput,
   MoneyReceiptData,
@@ -462,6 +464,16 @@ export const api = {
 
     getPaymentQueue: (status?: string) =>
       request<PaymentTransaction[]>(`/applications/payments/queue${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+    // Accounts desk: payments with filters and totals.
+    paymentRegister: (params: PaymentRegisterParams, signal?: AbortSignal) => {
+      const query = new URLSearchParams({ status: params.status });
+      if (params.search?.trim()) query.set('search', params.search.trim());
+      if (params.business_id) query.set('business_id', params.business_id);
+      if (params.date_from) query.set('date_from', params.date_from);
+      if (params.date_to) query.set('date_to', params.date_to);
+      if (params.limit) query.set('limit', String(params.limit));
+      return request<PaymentRegisterData>(`/applications/payments/register?${query}`, { signal });
+    },
   },
 
   // CR Team

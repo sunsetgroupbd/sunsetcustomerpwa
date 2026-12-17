@@ -190,6 +190,10 @@ export interface PaymentTransaction {
   application_id: number;
   application_number?: string | null;
   customer_name?: string | null;
+  customer_phone?: string | null;
+  project_name?: string | null;
+  /** Due date (ISO) of the booking-EMI / installment row this payment is for. */
+  schedule_due_date?: string | null;
   recorded_by_id?: number | null;
   recorded_by_name?: string | null;
   verified_by_id?: number | null;
@@ -920,4 +924,26 @@ export interface TransferReviewInput {
   notes?: string;
   fee_payment_method?: string;
   fee_reference?: string;
+}
+
+// ---------------------------------------------------------------- accounts payment register
+
+export type PaymentRegisterStatus = 'pending_verification' | 'verified' | 'rejected';
+
+export interface PaymentRegisterParams {
+  status: PaymentRegisterStatus;
+  search?: string;
+  business_id?: string;
+  date_from?: string;
+  date_to?: string;
+  limit?: number;
+}
+
+export interface PaymentRegisterData {
+  items: PaymentTransaction[];
+  total_count: number;
+  total_amount: number;
+  by_method: Array<{ method: string; amount: number }>;
+  /** Rows returned (the latest ones when total_count is larger). */
+  shown: number;
 }

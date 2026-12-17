@@ -49,8 +49,15 @@ export const Badge: React.FC<BadgeProps> = ({ children, status, variant, classNa
         badgeClasses = 'bg-slate-100 text-slate-600 border-slate-200';
         label = label || (status === 'pending' ? 'Pending' : 'Draft');
         break;
+      case 'pending_verification':
+      case 'pending_accounts_verification':
+        badgeClasses = 'bg-amber-50 text-amber-700 border-amber-200';
+        label = label || (status === 'pending_verification' ? 'Waiting' : 'Waiting for Accounts');
+        break;
       default:
         badgeClasses = 'bg-slate-100 text-slate-700 border-slate-200';
+        // Readable text for any other status, e.g. "payment_correction_required".
+        label = label || status.replaceAll('_', ' ').replace(/^\w/, (c) => c.toUpperCase());
         break;
     }
   } else if (variant) {

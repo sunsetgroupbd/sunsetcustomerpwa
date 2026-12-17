@@ -55,6 +55,10 @@ class PaymentTransactionResponse(BaseModel):
     application_id: int
     application_number: Optional[str] = None
     customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    project_name: Optional[str] = None
+    # Due date of the booking-EMI / installment row this payment is for.
+    schedule_due_date: Optional[str] = None
     recorded_by_id: Optional[int] = None
     recorded_by_name: Optional[str] = None
     verified_by_id: Optional[int] = None

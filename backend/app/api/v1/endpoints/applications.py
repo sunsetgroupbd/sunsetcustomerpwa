@@ -8,7 +8,7 @@ Covers the full application lifecycle:
 """
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from fastapi import (
@@ -1001,6 +1001,32 @@ async def get_payment_queue(
     except Exception as exc:
         logger.error("Failed to retrieve payment queue: %s", exc, exc_info=True)
         raise
+
+
+@router.get(
+    "/payments/register",
+    status_code=status.HTTP_200_OK,
+    summary="Payments for the Accounts desk with filters and totals",
+)
+async def get_payment_register(
+    status_filter: str = Query("pending_verification", alias="status"),
+    search: Optional[str] = Query(None),
+    business_id: Optional[int] = Query(None),
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    limit: int = Query(300, ge=1, le=2000),
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles(["accounts", "admin", "subadmin"])),
+):
+    data = PaymentTransactionService(db).payment_register(
+        status=status_filter,
+        search=search,
+        business_id=business_id,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+    )
+    return success_response(data=data, message="Payments retrieved.")
 
 
 @router.get(
