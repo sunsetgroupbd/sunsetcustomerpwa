@@ -175,6 +175,20 @@ class PaymentTransactionService:
             created_at=tx.created_at,
         )
 
+    @staticmethod
+    def _payment_for(category: PaymentCategory, installment_number: Optional[int]) -> str:
+        """Short name of what a payment is for: "Installment #5", "Booking EMI #2"..."""
+        n = installment_number
+        if category == PaymentCategory.BOOKING_MONEY:
+            return f"Booking EMI #{n}" if n else "Booking money"
+        if category == PaymentCategory.INSTALLMENT:
+            return f"Installment #{n}" if n else "Installment"
+        if category == PaymentCategory.DOWN_PAYMENT:
+            return "Down payment"
+        if category == PaymentCategory.ONE_TIME_FULL:
+            return "Full payment"
+        return "Other payment"
+
     def _schedule_due_date(self, app: Optional[Application], tx: PaymentTransaction) -> Optional[str]:
         """Due date of the schedule row a booking-EMI / installment payment is for."""
         if not app or tx.installment_number is None:
@@ -399,6 +413,7 @@ class PaymentTransactionService:
                 file=f,
                 document_type=DocumentType.MONEY_RECEIPT.value,
                 user=user,
+                notify_accounts=False,
             )
             uploaded_docs.append(doc)
             receipt_docs_meta.append({
@@ -470,15 +485,16 @@ class PaymentTransactionService:
         # applications never surface in the Accounts dashboard or bell.
         try:
             customer_name = app.customer_name or "Customer"
-            inst_text = f" (Installment #{data.installment_number})" if data.installment_number else ""
+            slips = len(uploaded_docs)
+            slip_text = "no slip attached" if slips == 0 else ("1 slip" if slips == 1 else f"{slips} slips")
+            method = (data.payment_method or "bank_transfer").replace("_", " ").title()
             InAppNotificationService.notify(
                 db=self.db,
                 role="accounts",
                 title="New payment awaiting verification",
                 message=(
-                    f"{customer_name} · #{app.application_number} submitted "
-                    f"৳ {float(data.amount):,.2f} for {cat_label}{inst_text} "
-                    f"via {(data.payment_method or 'bank_transfer').upper()}."
+                    f"{customer_name} · #{app.application_number} · {self._payment_for(category_enum, data.installment_number)} · "
+                    f"৳ {float(data.amount):,.2f} via {method} · {slip_text}."
                 ),
                 type="payment_verification",
                 link_url="/accounts/dashboard",

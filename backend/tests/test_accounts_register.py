@@ -120,6 +120,41 @@ class AccountsRegisterTest(unittest.TestCase):
         self.assertEqual(self.service.payment_register("pending_verification", search="rahim")["total_count"], 1)
         self.assertEqual(self.service.payment_register("pending_verification", search="nobody")["total_count"], 0)
 
+    def test_one_notification_per_payment_with_slip_count(self):
+        import asyncio
+        import io as _io
+        from unittest.mock import AsyncMock
+
+        from fastapi import UploadFile
+        from starlette.datastructures import Headers
+
+        from app.models.notification import Notification
+        from app.schemas.payment_transaction import PaymentTransactionCreate
+
+        pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+
+        def slip(name):
+            return UploadFile(file=_io.BytesIO(pdf), filename=name, headers=Headers({"content-type": "application/pdf"}))
+
+        cr = User(full_name="CR", role=UserRole.cr, mobile="6002")
+        self.db.add(cr)
+        self.db.commit()
+        app = self._app(ApplicationStatus.APPROVED)
+        self.service._doc_service._storage.upload_file = AsyncMock(return_value="stored")  # no disk writes
+        data = PaymentTransactionCreate(category="installment", installment_number=2, amount=10000,
+                                        payment_method="bank_transfer")
+        asyncio.run(self.service.record_payment(app.id, data, cr, receipt_files=[slip("a.pdf"), slip("b.pdf")]))
+
+        alerts = self.db.query(Notification).filter(Notification.role == "accounts").all()
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("Installment #2", alerts[0].message)
+        self.assertIn("2 slips", alerts[0].message)
+
+        # A receipt uploaded on its own (no payment entry) still alerts Accounts.
+        asyncio.run(self.service._doc_service.upload_document(
+            application_id=app.id, file=slip("c.pdf"), document_type="money_receipt", user=cr))
+        self.assertEqual(self.db.query(Notification).filter(Notification.role == "accounts").count(), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

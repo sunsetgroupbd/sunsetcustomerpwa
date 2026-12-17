@@ -88,6 +88,7 @@ class DocumentService:
         document_type: str,
         user: User,
         historical: bool = False,
+        notify_accounts: bool = True,
     ) -> Document:
         """
         Validate file, store in S3, and record Document row in DB.
@@ -275,7 +276,8 @@ class DocumentService:
         # Money receipts must reach the Accounts desk immediately, even when
         # they are uploaded from the dedicated receipt page without a new
         # payment transaction being recorded. Historical receipts need no review.
-        if not historical and doc_type_enum in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
+        # A payment recorded with its slips sends one notification of its own instead.
+        if notify_accounts and not historical and doc_type_enum in (DocumentType.MONEY_RECEIPT, DocumentType.PAYMENT_PROOF):
             try:
                 InAppNotificationService.notify(
                     db=self.db,
