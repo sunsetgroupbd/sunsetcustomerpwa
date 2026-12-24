@@ -201,7 +201,10 @@ async function request<T>(
     return data as T;
   } catch (error: any) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(error.message || 'Network error occurred', 0);
+    if (error?.name === 'AbortError') throw error;
+    // fetch() rejects only when no response arrived; its own text
+    // ("Failed to fetch") means nothing to the user.
+    throw new ApiError('Could not reach the server. Check your internet and try again.', 0);
   }
 }
 

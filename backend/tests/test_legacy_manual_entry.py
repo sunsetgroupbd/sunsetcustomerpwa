@@ -323,7 +323,7 @@ class LegacyManualEntryTest(unittest.TestCase):
             manual_payload(customer_id_number=None, mobile="01755550001").model_dump(), self.cr
         )
         theirs = LegacyImportService(self.db).create_manual_entry(
-            manual_payload(customer_id_number=None, mobile="01755550002").model_dump(), other_cr
+            manual_payload(customer_id_number=None, mobile="01755550002", ref_id="0002").model_dump(), other_cr
         )
 
         items, total = asyncio.run(
@@ -401,8 +401,58 @@ class LegacyManualEntryTest(unittest.TestCase):
         self.assertNotEqual(first.id, second.id)
         self.assertEqual(self.db.query(Application).count(), 2)
 
+    def test_manual_entry_warns_when_ownership_id_is_already_used(self):
+        service = LegacyImportService(self.db)
+        first = service.create_manual_entry(
+            manual_payload(customer_id_number=None, ref_id="own-42").model_dump(), self.cr
+        )
+        self.assertEqual(first.ownership_ref, "OWN-42")
+
+        other_person = dict(
+            customer_id_number=None,
+            ref_id=" Own-42 ",
+            mobile="01799990000",
+            email="other@example.com",
+            full_name="Other Person",
+        )
+        with self.assertRaises(ManualEntryWarningsException) as ctx:
+            service.create_manual_entry(manual_payload(**other_person).model_dump(), self.cr)
+        warnings = ctx.exception.detail["warnings"]
+        self.assertIn(
+            f'Ownership ID "OWN-42" is already used ({first.application_number}). '
+            "Continue only if this is correct.",
+            warnings,
+        )
+
+        # Only a warning: the CR can still save it.
+        second = service.create_manual_entry(
+            manual_payload(confirm_warnings=True, **other_person).model_dump(), self.cr
+        )
+        self.assertEqual(second.ownership_ref, "OWN-42")
+
+    def test_ownership_id_warning_finds_entries_saved_before_the_column(self):
+        service = LegacyImportService(self.db)
+        first = service.create_manual_entry(
+            manual_payload(customer_id_number=None, ref_id="0777").model_dump(), self.cr
+        )
+        first.ownership_ref = None  # as for entries saved before this field existed
+        self.db.commit()
+
+        with self.assertRaises(ManualEntryWarningsException) as ctx:
+            service.create_manual_entry(
+                manual_payload(
+                    customer_id_number=None, ref_id="0777", mobile="01799990001",
+                    email="x2@example.com", full_name="Someone Else",
+                ).model_dump(),
+                self.cr,
+            )
+        self.assertTrue(
+            any(w.startswith('Ownership ID "0777" is already used (customer SG-')
+                for w in ctx.exception.detail["warnings"])
+        )
+
     def test_manual_entry_rejects_missing_mobile(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(ValidationError):
             LegacyImportService(self.db).create_manual_entry(
                 {"full_name": "No Mobile", "mobile": "", "total_price": 1000},
                 self.cr,

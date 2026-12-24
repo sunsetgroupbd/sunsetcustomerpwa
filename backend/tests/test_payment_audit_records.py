@@ -40,7 +40,7 @@ class PaymentAuditRecordsTest(unittest.TestCase):
             self.cr,
         )
         self.second = service.create_manual_entry(
-            manual_payload(customer_id_number=None, full_name="Karim Uddin", mobile="01733334444").model_dump(),
+            manual_payload(customer_id_number=None, full_name="Karim Uddin", mobile="01733334444", ref_id="0002").model_dump(),
             self.cr,
         )
         # One pending payment on the second application.

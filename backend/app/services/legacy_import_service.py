@@ -15,7 +15,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.security import get_password_hash
-from app.core.exceptions import ManualEntryWarningsException, ValidationError
+from app.core.exceptions import AppException, ManualEntryWarningsException, ValidationError
 from app.models.application import (
     ApplicantInfo,
     Application,
@@ -40,6 +40,7 @@ from app.models.user import User, UserRole
 from app.services.audit_service import AuditService
 from app.services.identifier_service import (
     build_legacy_customer_id_number,
+    clean_customer_ref,
     next_application_number,
     next_customer_id_number,
 )
@@ -578,7 +579,34 @@ class LegacyImportService:
                     f'customer{owner_label}. It will be ignored for this entry.'
                 )
 
-        # 3. Same customer, project, package, price and date already on file.
+        # 3. Ownership ID No. already used on another application. Older
+        # entries only kept it as the last part of the customer ID.
+        ref = clean_customer_ref(data.get("ref_id"))
+        if ref:
+            used_by = (
+                self.db.query(Application.application_number)
+                .filter(
+                    Application.ownership_ref == ref,
+                    Application.is_archived.is_(False),
+                )
+                .first()
+            )
+            if used_by:
+                label = used_by[0]
+            else:
+                holder = (
+                    self.db.query(User.customer_id_number)
+                    .filter(User.customer_id_number.endswith(f"-{ref}", autoescape=True))
+                    .first()
+                )
+                label = f"customer {holder[0]}" if holder else None
+            if label:
+                warnings.append(
+                    f'Ownership ID "{ref}" is already used ({label}). '
+                    "Continue only if this is correct."
+                )
+
+        # 4. Same customer, project, package, price and date already on file.
         business_code = (_clean_str(data.get("business_code")) or "").upper()
         business = (
             self.db.query(Business)
@@ -681,7 +709,7 @@ class LegacyImportService:
         full_name = _clean_str(data.get("full_name"))
         mobile = _normalize_phone(data.get("mobile"))
         if not full_name or not mobile:
-            raise ValueError("Missing required 'full_name' or 'mobile'.")
+            raise ValidationError("Applicant name and mobile number are required.")
         if not _parse_date(data.get("application_date")):
             raise ValidationError(
                 "Application date is required for a previous application."
@@ -720,6 +748,13 @@ class LegacyImportService:
                 },
             )
             self.db.commit()
+        except AppException:
+            self.db.rollback()
+            raise
+        except ValueError as exc:
+            # A plain ValueError would reach the user as a server error.
+            self.db.rollback()
+            raise ValidationError(str(exc)) from exc
         except Exception:
             self.db.rollback()
             raise
@@ -896,6 +931,7 @@ class LegacyImportService:
             dealing_officer_name=_clean_str(row.get("dealing_officer_name")),
             division_name=_clean_str(row.get("division_name")),
             division_name_custom=_clean_str(row.get("division_name_custom")),
+            ownership_ref=clean_customer_ref(row.get("ref_id"))[:40] or None,
             assigned_cr_id=assigned_cr_id,
             application_date=app_date,
             application_status=app_status,

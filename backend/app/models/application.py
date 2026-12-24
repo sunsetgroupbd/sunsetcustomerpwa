@@ -87,6 +87,9 @@ class Application(Base):
     # Phase 1: Division Name / Form Type (Corporate, SED, CST, Founder, SSD, Directorial, Others)
     division_name: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     division_name_custom: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    # Ownership ID No. from the paper file of a previous application (cleaned,
+    # upper case). Not unique: a repeat is only a warning at entry time.
+    ownership_ref: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     # Phase 2 lifecycle (independent from the Phase 1 application_status)
     phase2_status: Mapped[str] = mapped_column(
         String(30), nullable=False, default="draft", server_default="draft", index=True

@@ -108,7 +108,7 @@ class HistoricalReceiptTest(unittest.TestCase):
 
         derived = LegacyImportService(self.db).create_manual_entry(
             manual_payload(
-                customer_id_number=None, mobile="01799998888", number_of_ownership=2, total_price=Decimal("350000")
+                customer_id_number=None, mobile="01799998888", ref_id="0002", number_of_ownership=2, total_price=Decimal("350000")
             ).model_dump(),
             self.cr,
         )

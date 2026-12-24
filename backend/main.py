@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
@@ -11,8 +12,10 @@ from pydantic import ValidationError
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from sqlalchemy.exc import DataError, IntegrityError
 
 from app.core.config import get_settings
+from app.core.db_errors import describe_db_error
 from app.core.exceptions import AppException
 from app.core.logging_config import configure_root_logging, get_logger
 from app.core.middleware import RequestIDMiddleware, SecurityHeadersMiddleware
@@ -20,6 +23,8 @@ from app.core.responses import error_response
 
 settings = get_settings()
 logger = get_logger(__name__)
+
+CORS_ORIGIN_REGEX = r"^https:\/\/.*\.vercel\.app$"
 
 # ---------------------------------------------------------------------------
 # SlowAPI rate limiter
@@ -86,7 +91,7 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_origin_regex=r"^https:\/\/.*\.vercel\.app$",
+        allow_origin_regex=CORS_ORIGIN_REGEX,
         allow_credentials=settings.cors_allow_credentials,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -130,15 +135,39 @@ def create_app() -> FastAPI:
             ),
         )
 
+    @app.exception_handler(IntegrityError)
+    @app.exception_handler(DataError)
+    async def database_error_handler(request: Request, exc: Exception):
+        status_code, error_code, message = describe_db_error(exc)
+        logger.warning(
+            "Database error on %s %s: %s", request.method, request.url.path, getattr(exc, "orig", exc)
+        )
+        return JSONResponse(
+            status_code=status_code,
+            content=error_response(error_code=error_code, message=message),
+        )
+
+    cors_origin_pattern = re.compile(CORS_ORIGIN_REGEX)
+
     @app.exception_handler(Exception)
     async def generic_exception_handler(request: Request, exc: Exception):
         logger.exception("Unhandled exception on %s %s", request.method, request.url.path)
+        # This handler runs outside CORSMiddleware. Without these headers the
+        # browser hides the response and the user only sees "Failed to fetch".
+        headers: dict[str, str] = {}
+        origin = request.headers.get("origin")
+        if origin and (origin in settings.cors_origins or cors_origin_pattern.match(origin)):
+            headers["Access-Control-Allow-Origin"] = origin
+            headers["Vary"] = "Origin"
+            if settings.cors_allow_credentials:
+                headers["Access-Control-Allow-Credentials"] = "true"
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=error_response(
                 error_code="INTERNAL_ERROR",
-                message="An unexpected error occurred",
+                message="Something went wrong on the server. Please try again.",
             ),
+            headers=headers,
         )
 
     # -----------------------------------------------------------------------
@@ -249,6 +278,13 @@ def create_app() -> FastAPI:
                     conn.commit()
                 if "archived_reason" not in app_cols:
                     conn.execute(text("ALTER TABLE applications ADD COLUMN archived_reason TEXT"))
+                    conn.commit()
+                if "ownership_ref" not in app_cols:
+                    conn.execute(text("ALTER TABLE applications ADD COLUMN ownership_ref VARCHAR(40)"))
+                    conn.execute(text(
+                        "CREATE INDEX IF NOT EXISTS ix_applications_ownership_ref "
+                        "ON applications (ownership_ref)"
+                    ))
                     conn.commit()
             if "applicant_infos" in insp.get_table_names():
                 ai_cols = [c["name"] for c in insp.get_columns("applicant_infos")]

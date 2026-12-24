@@ -161,6 +161,10 @@ const toShortWarning = (warning: string): SaveWarning => {
   if (warning.startsWith('This phone number already belongs to')) {
     return { field: 'mobile', text: `Number saved under "${quoted[0] ?? 'another name'}".` };
   }
+  const ownership = warning.match(/^Ownership ID "[^"]*" is already used \(([^)]+)\)/);
+  if (ownership) {
+    return { field: 'ref_id', text: `Already used: ${ownership[1]}.` };
+  }
   if (warning.startsWith('Customer ID')) {
     return { field: null, text: `Customer ID "${quoted[0] ?? ''}" is already used. It will not be saved.` };
   }
@@ -174,6 +178,7 @@ const toShortWarning = (warning: string): SaveWarning => {
 /** Fields whose edit clears each field note. */
 const WARNING_CLEARED_BY: Partial<Record<keyof FormState, Array<keyof FormState>>> = {
   mobile: ['mobile', 'full_name'],
+  ref_id: ['ref_id'],
   package_type: ['business_code', 'package_type', 'total_price', 'application_date', 'mobile'],
 };
 
@@ -936,6 +941,7 @@ export function LegacyEntryForm() {
           label="Ownership ID No."
           required
           maxLength={37}
+          error={fieldWarnings.ref_id ? `⚠ ${fieldWarnings.ref_id}` : undefined}
           value={form.ref_id}
           onChange={(e) => update('ref_id', e.target.value)}
           placeholder="00001"
