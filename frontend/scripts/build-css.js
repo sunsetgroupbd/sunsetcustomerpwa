@@ -37,6 +37,17 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Amounts are typed, never stepped: no up/down arrows on number boxes. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Hide scrollbars on mobile pills */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

@@ -43,6 +43,9 @@ export const blockNonNumericKeys = (
   event: React.KeyboardEvent<HTMLInputElement>,
   wholeNumbersOnly = false
 ) => {
-  const blocked = wholeNumbersOnly ? ['e', 'E', '+', '-', '.', ','] : ['e', 'E', '+', '-'];
+  // Arrow up/down would step the amount (e.g. 0.01 → 0.02); amounts are typed only.
+  const blocked = wholeNumbersOnly
+    ? ['e', 'E', '+', '-', '.', ',', 'ArrowUp', 'ArrowDown']
+    : ['e', 'E', '+', '-', 'ArrowUp', 'ArrowDown'];
   if (blocked.includes(event.key)) event.preventDefault();
 };

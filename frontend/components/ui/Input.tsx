@@ -15,7 +15,7 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, helperText, required, className = '', id, type, sanitize, onChange, onKeyDown, ...props }, ref) => {
+  ({ label, error, helperText, required, className = '', id, type, sanitize, onChange, onKeyDown, onWheel, ...props }, ref) => {
     const [showPassword, setShowPassword] = useState(false);
     const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
     const isPassword = type === 'password';
@@ -34,6 +34,13 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (type === 'number') blockNonNumericKeys(event, wholeNumbersOnly);
       onKeyDown?.(event);
+    };
+
+    // Scrolling the page over a focused number box would change its value.
+    // React wheel listeners are passive, so leave the box instead of preventDefault.
+    const handleWheel = (event: React.WheelEvent<HTMLInputElement>) => {
+      if (type === 'number' && document.activeElement === event.currentTarget) event.currentTarget.blur();
+      onWheel?.(event);
     };
 
     return (
@@ -68,6 +75,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             {...props}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
+            onWheel={handleWheel}
           />
           )}
           {isPassword && (
