@@ -4,9 +4,17 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+class LegacyScheduleRow(BaseModel):
+    """One booking EMI / installment row as the CR checked or edited it."""
+
+    date: date
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    row_type: Literal["installment", "rest_due"] = "installment"
 
 
 class LegacyManualEntryRequest(BaseModel):
@@ -81,6 +89,11 @@ class LegacyManualEntryRequest(BaseModel):
     installment_amount: Optional[Decimal] = Field(default=None, ge=0)
     installment_start_date: Optional[date] = None
     installment_rest_due_date: Optional[date] = None
+
+    # Rows shown on the form. When sent they are saved as they are (amounts and
+    # dates may differ per row); when left out the rows are generated.
+    booking_schedule: Optional[list[LegacyScheduleRow]] = Field(default=None, max_length=240)
+    installment_schedule: Optional[list[LegacyScheduleRow]] = Field(default=None, max_length=240)
 
     # Money already collected
     already_paid_amount: Optional[Decimal] = Field(default=None, ge=0)

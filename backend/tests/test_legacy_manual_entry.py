@@ -133,13 +133,14 @@ class LegacyManualEntryTest(unittest.TestCase):
         self.assertEqual(nominee.name, "Manual Nominee")
 
         transactions = sorted(app.payment_transactions, key=lambda tx: tx.id)
-        self.assertEqual(len(transactions), 4)
+        self.assertEqual(len(transactions), 5)
         self.assertTrue(
             all(tx.verification_status == PaymentTransactionStatus.VERIFIED for tx in transactions)
         )
         self.assertEqual(
             [tx.category for tx in transactions],
             [
+                PaymentCategory.OTHER,
                 PaymentCategory.BOOKING_MONEY,
                 PaymentCategory.BOOKING_MONEY,
                 PaymentCategory.INSTALLMENT,
@@ -147,7 +148,7 @@ class LegacyManualEntryTest(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            [Decimal(str(tx.amount)) for tx in transactions], [45000, 45000, 50000, 20000]
+            [Decimal(str(tx.amount)) for tx in transactions], [10000, 45000, 45000, 50000, 10000]
         )
 
         history = self.db.query(ApplicationStatusHistory).one()
@@ -450,6 +451,65 @@ class LegacyManualEntryTest(unittest.TestCase):
             any(w.startswith('Ownership ID "0777" is already used (customer SG-')
                 for w in ctx.exception.detail["warnings"])
         )
+
+    def test_entered_rows_are_saved_with_their_own_amounts_and_dates(self):
+        app = LegacyImportService(self.db).create_manual_entry(
+            manual_payload(
+                customer_id_number=None,
+                already_paid_amount=Decimal("110000"),
+                booking_schedule=[
+                    {"date": "2025-10-05", "amount": "40000"},
+                    {"date": "2025-12-20", "amount": "50000"},
+                ],
+                installment_schedule=[
+                    {"date": "2026-04-01", "amount": "100000", "row_type": "rest_due"},
+                    {"date": "2026-01-10", "amount": "70000"},
+                    {"date": "2026-02-10", "amount": "80000"},
+                ],
+            ).model_dump(),
+            self.cr,
+        )
+        detail = app.payment_detail
+        self.assertEqual(
+            [(r["date"], r["amount"]) for r in detail.booking_schedule],
+            [("2025-10-05", 40000), ("2025-12-20", 50000)],
+        )
+        # Rest Due always comes last and rows are numbered in order.
+        self.assertEqual(
+            [(r["installment_no"], r["amount"], r["row_type"]) for r in detail.installment_schedule],
+            [(1, 70000, "installment"), (2, 80000, "installment"), (3, 100000, "rest_due")],
+        )
+        self.assertEqual(detail.number_of_installments, 2)
+        self.assertEqual(detail.installment_starting_date.isoformat(), "2026-01-10")
+
+        # Token first, then the oldest rows: 10,000 + 40,000 + 50,000 + 10,000.
+        transactions = sorted(app.payment_transactions, key=lambda tx: tx.id)
+        self.assertEqual(
+            [(tx.category, tx.installment_number, Decimal(str(tx.amount))) for tx in transactions],
+            [
+                (PaymentCategory.OTHER, None, 10000),
+                (PaymentCategory.BOOKING_MONEY, 1, 40000),
+                (PaymentCategory.BOOKING_MONEY, 2, 50000),
+                (PaymentCategory.INSTALLMENT, 1, 10000),
+            ],
+        )
+
+    def test_entered_rows_must_add_up(self):
+        with self.assertRaises(ValidationError) as ctx:
+            LegacyImportService(self.db).create_manual_entry(
+                manual_payload(
+                    customer_id_number=None,
+                    booking_schedule=[
+                        {"date": "2025-10-05", "amount": "40000"},
+                        {"date": "2025-11-05", "amount": "40000"},
+                    ],
+                ).model_dump(),
+                self.cr,
+            )
+        self.assertEqual(
+            ctx.exception.detail, "Booking rows add up to 80,000.00 but should be 90,000.00."
+        )
+        self.assertEqual(self.db.query(Application).count(), 0)
 
     def test_manual_entry_rejects_missing_mobile(self):
         with self.assertRaises(ValidationError):

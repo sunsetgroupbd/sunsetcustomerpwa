@@ -17,6 +17,16 @@ import { Select } from '@/components/ui/Select';
 import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { Textarea } from '@/components/ui/Textarea';
 import { DIVISION_FORM_TYPES } from '@/lib/division-form-types';
+import { ScheduleRowsTable } from './ScheduleRowsTable';
+import {
+  ScheduleRow,
+  allocatePaid,
+  buildRows,
+  intervalMonths,
+  orderRows,
+  rowAmount,
+  rowsTotal,
+} from './schedule-rows';
 
 const EMPTY_FORM = {
   full_name: '',
@@ -71,6 +81,9 @@ const EMPTY_FORM = {
   installment_amount: '',
   installment_start_date: '',
   installment_rest_due_date: '',
+  // Edited rows as JSON; empty means "generate from the fields above".
+  booking_rows: '',
+  installment_rows: '',
   already_paid_amount: '',
   dues_amount: '',
   nominee_name: '',
@@ -148,6 +161,70 @@ const whole = (value: string, fallback: number): number => {
 
 const text = (value: string): string | null => (value.trim() ? value.trim() : null);
 
+// Changing any of these regenerates the rows, so earlier row edits are dropped.
+const BOOKING_ROW_INPUTS: Array<keyof FormState> = [
+  'token_money', 'booking_money', 'booking_date', 'booking_installment_count',
+  'booking_installment_amount', 'booking_rest_due_date',
+];
+const INSTALLMENT_ROW_INPUTS: Array<keyof FormState> = [
+  'total_price', 'price_per_ownership', 'number_of_ownership', 'discount_amount',
+  'token_money', 'booking_money', 'installment_type', 'number_of_installments',
+  'installment_amount', 'installment_start_date', 'installment_rest_due_date',
+];
+
+const parseRows = (json: string): ScheduleRow[] | null => {
+  if (!json) return null;
+  try {
+    const rows = JSON.parse(json);
+    return Array.isArray(rows) && rows.length ? (rows as ScheduleRow[]) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Amounts the booking and installment rows must cover (same rule as the backend). */
+const scheduleTotals = (form: FormState) => {
+  const token = money(form.token_money) ?? 0;
+  const booking = money(form.booking_money) ?? 0;
+  const total = money(form.total_price) ?? 0;
+  return {
+    booking: Math.max(0, booking - token),
+    installment: Math.max(0, total - Math.max(token, booking)),
+  };
+};
+
+/** The rows shown on the form: the CR's edits, or rows generated from the fields. */
+const scheduleRows = (form: FormState) => {
+  const totals = scheduleTotals(form);
+  const booking =
+    parseRows(form.booking_rows) ??
+    buildRows(
+      totals.booking,
+      whole(form.booking_installment_count, 1),
+      form.booking_date,
+      money(form.booking_installment_amount),
+      1,
+      form.booking_rest_due_date,
+    );
+  const count = whole(form.number_of_installments, 0);
+  const installment =
+    count > 0
+      ? parseRows(form.installment_rows) ??
+        buildRows(
+          totals.installment,
+          count,
+          form.installment_start_date,
+          money(form.installment_amount),
+          intervalMonths(form.installment_type),
+          form.installment_rest_due_date,
+        )
+      : [];
+  return { totals, booking: totals.booking > 0 ? booking : [], installment };
+};
+
+const taka = (value: number) =>
+  `৳${value.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
 const PACKAGE_OPTIONS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 
 // DOM id of a form field, used to scroll to the first missing required field.
@@ -207,7 +284,6 @@ const missingRequiredFields = (form: FormState): Array<{ field: keyof FormState;
     [positive('booking_money'), 'booking_money', 'Booking money'],
     [filled('booking_date'), 'booking_date', 'Booking date'],
     [filled('installment_type'), 'installment_type', 'Installment type'],
-    [!hasInstallments || positive('installment_amount'), 'installment_amount', 'Amount per installment'],
     [!hasInstallments || filled('installment_start_date'), 'installment_start_date', 'First installment date'],
     [filled('nid_number'), 'nid_number', 'NID / Passport no.'],
     [filled('date_of_birth'), 'date_of_birth', 'Date of birth'],
@@ -418,6 +494,8 @@ export function LegacyEntryForm() {
           installment_amount: '',
           installment_start_date: '',
           installment_rest_due_date: '',
+          booking_rows: '',
+          installment_rows: '',
           already_paid_amount: '',
           dues_amount: '',
         };
@@ -473,6 +551,8 @@ export function LegacyEntryForm() {
   const update = (field: keyof FormState, value: string) => {
     setForm((current) => {
       const next = { ...current, [field]: value };
+      if (BOOKING_ROW_INPUTS.includes(field)) next.booking_rows = '';
+      if (INSTALLMENT_ROW_INPUTS.includes(field)) next.installment_rows = '';
       // With a package price, Total price = package price × ownership − discount (still editable).
       if (field === 'price_per_ownership' || field === 'number_of_ownership' || field === 'discount_amount') {
         const packagePrice = money(next.price_per_ownership);
@@ -497,6 +577,21 @@ export function LegacyEntryForm() {
       cleared.forEach((key) => delete next[key]);
       return next;
     });
+    setError(null);
+  };
+
+  const schedule = useMemo(() => scheduleRows(form), [form]);
+  const paidPreview = useMemo(() => {
+    const totalPrice = money(form.total_price) ?? 0;
+    const duesEntered = money(form.dues_amount);
+    // Same rule as the backend: with paid blank, paid = total − dues.
+    const paid = money(form.already_paid_amount) ?? (duesEntered !== null ? Math.max(0, totalPrice - duesEntered) : 0);
+    return { paid, ...allocatePaid(paid, money(form.token_money) ?? 0, schedule.booking, schedule.installment) };
+  }, [form.total_price, form.dues_amount, form.already_paid_amount, form.token_money, schedule]);
+
+  /** Save edited rows; null goes back to the generated rows. */
+  const editRows = (key: 'booking_rows' | 'installment_rows', rows: ScheduleRow[] | null) => {
+    setForm((current) => ({ ...current, [key]: rows ? JSON.stringify(rows) : '' }));
     setError(null);
   };
 
@@ -611,6 +706,33 @@ export function LegacyEntryForm() {
       return null;
     }
 
+    const rows = scheduleRows(form);
+    const rowProblem = (
+      [
+        ['Booking', rows.booking, rows.totals.booking],
+        ['Installment', rows.installment, rows.totals.installment],
+      ] as const
+    )
+      .map(([label, list, expected]) => {
+        if (list.length === 0) return null;
+        if (list.some((row) => !row.date || rowAmount(row) <= 0)) {
+          return `Every ${label.toLowerCase()} row needs a date and an amount.`;
+        }
+        const total = rowsTotal(list);
+        return Math.abs(total - expected) > 0.009
+          ? `${label} rows add up to ${total.toLocaleString('en-IN')} but should be ${expected.toLocaleString('en-IN')}.`
+          : null;
+      })
+      .find(Boolean);
+    if (rowProblem) {
+      setError(rowProblem);
+      return null;
+    }
+    const sendRows = (list: ScheduleRow[]) =>
+      list.length
+        ? orderRows(list).map((row) => ({ date: row.date, amount: rowAmount(row), row_type: row.row_type }))
+        : null;
+
     return {
       full_name: fullName,
       full_name_bn: text(form.full_name_bn),
@@ -664,6 +786,8 @@ export function LegacyEntryForm() {
       installment_amount: money(form.installment_amount),
       installment_start_date: text(form.installment_start_date),
       installment_rest_due_date: text(form.installment_rest_due_date),
+      booking_schedule: sendRows(rows.booking),
+      installment_schedule: sendRows(rows.installment),
       already_paid_amount: money(form.already_paid_amount),
       dues_amount: money(form.dues_amount),
       nominee_name: text(form.nominee_name),
@@ -1064,7 +1188,7 @@ export function LegacyEntryForm() {
 
       <Section
         title="Booking & Installment Schedule"
-        subtitle="Schedules are generated automatically. Leave the per-installment amount blank to divide equally; a shortfall becomes a Rest Due row."
+        subtitle="Rows are filled in automatically (blank per-EMI amount = equal parts; a shortfall becomes Rest Due). Edit any row to match the file."
       >
         <Input label="Token money (BDT)" type="number" min="0" step="0.01" value={form.token_money} onChange={(e) => update('token_money', e.target.value)} />
         <Input id={fieldId('booking_money')} label="Booking money (BDT)" required type="number" min="0" step="0.01" value={form.booking_money} onChange={(e) => update('booking_money', e.target.value)} />
@@ -1072,6 +1196,17 @@ export function LegacyEntryForm() {
         <Input label="Booking installments" type="number" min="1" step="1" value={form.booking_installment_count} onChange={(e) => update('booking_installment_count', e.target.value)} />
         <Input label="Booking amount per EMI" type="number" min="0" step="0.01" value={form.booking_installment_amount} onChange={(e) => update('booking_installment_amount', e.target.value)} />
         <Input label="Booking Rest Due date" type="date" value={form.booking_rest_due_date} onChange={(e) => update('booking_rest_due_date', e.target.value)} />
+        <ScheduleRowsTable
+          title="Booking EMIs"
+          rowLabel="EMI"
+          rows={schedule.booking}
+          statuses={paidPreview.booking}
+          expected={schedule.totals.booking}
+          edited={Boolean(form.booking_rows)}
+          disabled={isSaving}
+          onChange={(rows) => editRows('booking_rows', rows)}
+          onReset={() => editRows('booking_rows', null)}
+        />
         <Select
           id={fieldId('installment_type')}
           label="Installment type"
@@ -1089,11 +1224,22 @@ export function LegacyEntryForm() {
         <Input id={fieldId('installment_amount')} label="Amount per installment" required={whole(form.number_of_installments, 0) > 0} type="number" min="0" step="0.01" value={form.installment_amount} onChange={(e) => update('installment_amount', e.target.value)} />
         <Input id={fieldId('installment_start_date')} label="First installment date" required={whole(form.number_of_installments, 0) > 0} type="date" value={form.installment_start_date} onChange={(e) => update('installment_start_date', e.target.value)} />
         <Input label="Installment Rest Due date" type="date" value={form.installment_rest_due_date} onChange={(e) => update('installment_rest_due_date', e.target.value)} />
+        <ScheduleRowsTable
+          title="Installments"
+          rowLabel="Installment"
+          rows={schedule.installment}
+          statuses={paidPreview.installment}
+          expected={schedule.totals.installment}
+          edited={Boolean(form.installment_rows)}
+          disabled={isSaving}
+          onChange={(rows) => editRows('installment_rows', rows)}
+          onReset={() => editRows('installment_rows', null)}
+        />
       </Section>
 
       <Section
         title="Money Already Collected"
-        subtitle="Already-paid money is allocated to the oldest booking/installment rows as verified transactions. Extra token/advance becomes an unlinked receipt."
+        subtitle="Paid money covers the token first, then the oldest rows, saved as verified payments."
       >
         <Input label="Already paid (BDT)" type="number" min="0" step="0.01" value={form.already_paid_amount} onChange={(e) => update('already_paid_amount', e.target.value)} />
         <Input
@@ -1105,6 +1251,17 @@ export function LegacyEntryForm() {
           onChange={(e) => update('dues_amount', e.target.value)}
           helperText="Optional. If paid is blank, dues is used to calculate the collected amount."
         />
+        {paidPreview.paid > 0 && (
+          <p className="sm:col-span-2 lg:col-span-3 text-[11px] text-slate-600">
+            <span className="font-semibold text-slate-800">After saving:</span>{' '}
+            {paidPreview.tokenPaid > 0 && <>token {taka(paidPreview.tokenPaid)} paid · </>}
+            {paidPreview.booking.filter((s) => s === 'paid').length + paidPreview.installment.filter((s) => s === 'paid').length} rows paid
+            {[...paidPreview.booking, ...paidPreview.installment].includes('partial') && <> · 1 part paid</>}
+            {' '}· due <span className="font-semibold">{taka(paidPreview.due)}</span>
+            {paidPreview.extra > 0 && <> · {taka(paidPreview.extra)} extra saved as an advance receipt</>}
+            . See the Paid / Due tags on each row above.
+          </p>
+        )}
         <div className="sm:col-span-2 lg:col-span-3 space-y-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{renderDocumentSlot(RECEIPT_SLOT)}</div>
           {files[RECEIPT_SLOT.type] && !form.already_paid_amount && !form.dues_amount && (

@@ -98,24 +98,25 @@ class LegacyImportTest(unittest.TestCase):
         self.assertEqual(nominee.date_of_birth.isoformat(), "1990-05-15")
 
         transactions = sorted(app.payment_transactions, key=lambda tx: tx.id)
-        self.assertEqual(len(transactions), 4)
+        self.assertEqual(len(transactions), 5)
         self.assertTrue(
             all(tx.verification_status == PaymentTransactionStatus.VERIFIED for tx in transactions)
         )
         self.assertEqual(
             [tx.category for tx in transactions],
             [
+                PaymentCategory.OTHER,
                 PaymentCategory.BOOKING_MONEY,
                 PaymentCategory.BOOKING_MONEY,
                 PaymentCategory.INSTALLMENT,
                 PaymentCategory.INSTALLMENT,
             ],
         )
-        self.assertEqual([tx.installment_number for tx in transactions], [1, 2, 1, 2])
+        self.assertEqual([tx.installment_number for tx in transactions], [None, 1, 2, 1, 2])
         self.assertEqual(
-            [Decimal(str(tx.amount)) for tx in transactions], [45000, 45000, 50000, 20000]
+            [Decimal(str(tx.amount)) for tx in transactions], [10000, 45000, 45000, 50000, 10000]
         )
-        self.assertEqual(transactions[-1].outstanding_after, 30000)
+        self.assertEqual(transactions[-1].outstanding_after, 40000)
 
         ledger = PaymentTransactionService(self.db).get_ledger(app.id, self.admin)
         self.assertEqual(ledger.total_paid, 160000)
@@ -123,8 +124,8 @@ class LegacyImportTest(unittest.TestCase):
         self.assertTrue(ledger.booking_money_complete)
         self.assertEqual(ledger.schedule_breakdown[1].status, "paid")
         self.assertEqual(ledger.schedule_breakdown[2].status, "paid")
-        self.assertEqual(ledger.schedule_breakdown[3].due_amount, 30000)
-        self.assertEqual(ledger.schedule_breakdown[-1].due_amount, 180000)
+        self.assertEqual(ledger.schedule_breakdown[3].due_amount, 40000)
+        self.assertEqual(ledger.schedule_breakdown[-1].due_amount, 190000)
 
     def test_old_status_values_and_template_stay_compatible(self):
         result = self.service.import_file(

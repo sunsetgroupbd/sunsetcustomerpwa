@@ -651,6 +651,12 @@ export interface LegacyEntryAccess {
   can_access: boolean;
 }
 
+export interface LegacyScheduleRowInput {
+  date: string;
+  amount: number;
+  row_type: 'installment' | 'rest_due';
+}
+
 export interface LegacyEntryPayload {
   full_name: string;
   full_name_bn?: string | null;
@@ -705,6 +711,8 @@ export interface LegacyEntryPayload {
   installment_amount?: number | null;
   installment_start_date?: string | null;
   installment_rest_due_date?: string | null;
+  booking_schedule?: LegacyScheduleRowInput[] | null;
+  installment_schedule?: LegacyScheduleRowInput[] | null;
   already_paid_amount?: number | null;
   dues_amount?: number | null;
   nominee_name?: string | null;

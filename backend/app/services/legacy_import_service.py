@@ -361,6 +361,43 @@ def _build_schedule_rows(
     return rows, rest_due
 
 
+def _entered_schedule_rows(raw: Any, total_due: Decimal, label: str) -> list[dict[str, Any]] | None:
+    """Rows the CR checked or edited on the manual form, or None to generate them.
+
+    They must add up to the amount they cover, so the ledger and Rest Due
+    balances stay correct. Rest Due rows always come last.
+    """
+    if not isinstance(raw, list) or not raw:
+        return None
+    rows: list[tuple[str, date, Decimal]] = []
+    for item in raw:
+        item = item if isinstance(item, dict) else {}
+        when = _parse_date(item.get("date"))
+        amount = _normalize_money(_parse_decimal(item.get("amount"), 0))
+        if not when or amount <= 0:
+            raise ValidationError(f"Every {label} row needs a date and an amount.")
+        kind = "rest_due" if item.get("row_type") == "rest_due" else "installment"
+        rows.append((kind, when, amount))
+
+    entered = sum((amount for _, _, amount in rows), Decimal("0"))
+    expected = _normalize_money(total_due)
+    if abs(entered - expected) > Decimal("0.01"):
+        raise ValidationError(
+            f"{label.capitalize()} rows add up to {entered:,.2f} but should be {expected:,.2f}."
+        )
+
+    ordered = [r for r in rows if r[0] == "installment"] + [r for r in rows if r[0] == "rest_due"]
+    return [
+        {
+            "installment_no": number,
+            "date": _iso_date(when),
+            "amount": float(amount),
+            "row_type": kind,
+        }
+        for number, (kind, when, amount) in enumerate(ordered, start=1)
+    ]
+
+
 def _installment_interval(installment_type: str | None) -> int:
     value = (installment_type or "monthly").lower().replace("-", "_")
     if value in ("quarterly", "quarter"):
@@ -429,18 +466,40 @@ class LegacyImportService:
         payment_date: date,
         admin_user: User,
         now: datetime,
+        token_money: Decimal = Decimal("0"),
     ) -> None:
         """Apply already-collected money to the oldest schedule rows.
 
-        Legacy rows often contain a single total paid amount. Allocating that
-        amount to the matching booking/installment rows keeps the CR ledger,
-        booking-money lock and Rest Due balances accurate. Anything left after
-        the scheduled rows (for example token money) is kept as an unlinked
-        ``other`` receipt so the total paid amount still reconciles.
+        Legacy rows often contain a single total paid amount. The token is
+        always the first money a customer pays, so it is taken out first as an
+        unlinked ``other`` receipt (the schedule rows never include it). The
+        rest goes to the oldest booking/installment rows, which keeps the CR
+        ledger, booking-money lock and Rest Due balances accurate. Anything left
+        after every row is also kept as an unlinked receipt so the total paid
+        amount still reconciles.
         """
         remaining = _normalize_money(already_paid)
         if remaining <= 0:
             return
+
+        token_paid = min(remaining, _normalize_money(token_money))
+        if token_paid > 0:
+            self.db.add(
+                PaymentTransaction(
+                    application_id=application.id,
+                    recorded_by_id=admin_user.id,
+                    verified_by_id=admin_user.id,
+                    category=PaymentCategory.OTHER,
+                    installment_number=None,
+                    amount=token_paid,
+                    payment_method="bank_transfer",
+                    payment_date=payment_date,
+                    verification_status=PaymentTransactionStatus.VERIFIED,
+                    accounts_verified_at=now,
+                    notes="Legacy paid balance: token money.",
+                )
+            )
+            remaining -= token_paid
 
         for category, rows in (
             (PaymentCategory.BOOKING_MONEY, booking_rows),
@@ -693,7 +752,7 @@ class LegacyImportService:
         # installments is a valid one-time payment plan.
         if _parse_int(data.get("number_of_installments"), 0) > 0:
             required += [
-                (positive("installment_amount"), "Amount per installment"),
+                (positive("installment_amount") or bool(data.get("installment_schedule")), "Amount per installment"),
                 (bool(_parse_date(data.get("installment_start_date"))), "First installment date"),
             ]
         if (_clean_str(data.get("division_name")) or "").lower() == "others":
@@ -1012,14 +1071,18 @@ class LegacyImportService:
         booking_start_date = _parse_date(row.get("booking_date"))
         booking_per_emi = _parse_decimal(row.get("booking_installment_amount"), 0)
         booking_total = max(Decimal("0"), booking_money - token_money)
-        booking_rows, _ = _build_schedule_rows(
-            booking_total,
-            booking_count,
-            booking_start_date,
-            booking_per_emi if booking_per_emi > 0 else None,
-            interval_months=1,
-            rest_due_date=_parse_date(row.get("booking_rest_due_date")),
-        )
+        booking_rows = _entered_schedule_rows(row.get("booking_schedule"), booking_total, "booking")
+        if booking_rows is None:
+            booking_rows, _ = _build_schedule_rows(
+                booking_total,
+                booking_count,
+                booking_start_date,
+                booking_per_emi if booking_per_emi > 0 else None,
+                interval_months=1,
+                rest_due_date=_parse_date(row.get("booking_rest_due_date")),
+            )
+        else:
+            booking_count = sum(1 for r in booking_rows if r["row_type"] == "installment") or 1
 
         installment_type = _clean_str(row.get("installment_type")) or "monthly"
         installment_count = max(0, _parse_int(row.get("number_of_installments"), 0))
@@ -1028,14 +1091,23 @@ class LegacyImportService:
         installment_total = max(
             Decimal("0"), total_price - max(token_money, booking_money)
         )
-        installment_rows, _ = _build_schedule_rows(
-            installment_total,
-            installment_count,
-            installment_start_date,
-            installment_per_emi if installment_per_emi > 0 else None,
-            interval_months=_installment_interval(installment_type),
-            rest_due_date=_parse_date(row.get("installment_rest_due_date")),
-        ) if installment_count > 0 else ([], Decimal("0"))
+        installment_rows = (
+            _entered_schedule_rows(row.get("installment_schedule"), installment_total, "installment")
+            if installment_count > 0
+            else None
+        )
+        if installment_rows is None:
+            installment_rows, _ = _build_schedule_rows(
+                installment_total,
+                installment_count,
+                installment_start_date,
+                installment_per_emi if installment_per_emi > 0 else None,
+                interval_months=_installment_interval(installment_type),
+                rest_due_date=_parse_date(row.get("installment_rest_due_date")),
+            ) if installment_count > 0 else ([], Decimal("0"))
+        else:
+            installment_count = sum(1 for r in installment_rows if r["row_type"] == "installment")
+            installment_start_date = _parse_date(installment_rows[0]["date"])
 
         self.db.add(
             PaymentDetail(
@@ -1098,6 +1170,7 @@ class LegacyImportService:
             app_date,
             user,
             now,
+            token_money=token_money,
         )
 
         action = "entered manually" if source == "manual" else "imported"
