@@ -19,6 +19,7 @@ import { Icons } from '@/components/ui/Icons';
 import { SerialNumber } from '@/components/ui/SerialNumber';
 import { openSmsWithCredentials } from '@/lib/sms';
 import { getDivisionPackages } from '@/lib/packages';
+import { DeedRequestBanner } from '@/components/deed-requests/DeedRequestBanner';
 
 type PurchaseAction = 'on_hold' | 'resume' | 'cancelled';
 const purchaseActionLabels = {
@@ -537,6 +538,8 @@ export default function CrLeadsPage() {
     >
       <div className="space-y-6">
         {statusMsg && <Alert type={statusMsg.type}>{statusMsg.text}</Alert>}
+
+        <DeedRequestBanner />
 
         {/* Minimal personal workload snapshot (CR only) */}
         {myStats && (

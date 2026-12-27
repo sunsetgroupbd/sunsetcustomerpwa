@@ -50,10 +50,21 @@ class ExternalLeadData(BaseModel):
     call_history: Optional[List[ExternalLeadCallHistoryItem]] = None
 
 
+class ExternalDeedRequestInfo(BaseModel):
+    requested_at: Optional[str] = None
+    requested_by: Optional[ExternalLeadOwner] = None
+    note: Optional[str] = None
+
+
+DEED_REQUESTED_EVENT = "lead.deed_requested"
+
+
 class ExternalLeadWebhookPayload(BaseModel):
     event: Optional[str] = "lead.onboarded"
     timestamp: Optional[str] = None
     lead: ExternalLeadData
+    # Only sent with event "lead.deed_requested".
+    deed_request: Optional[ExternalDeedRequestInfo] = None
 
     @model_validator(mode="before")
     @classmethod
@@ -71,7 +82,8 @@ class ExternalLeadWebhookPayload(BaseModel):
 class ExternalLeadWebhookResponse(BaseModel):
     success: bool
     message: str
-    incoming_lead_id: int
+    incoming_lead_id: Optional[int] = None
+    deed_request_id: Optional[int] = None
     is_duplicate: bool = False
 
 

@@ -15,11 +15,13 @@ from app.schemas.incoming_lead import (
     ActivateLeadRequest,
     ActivateLeadResponse,
     BulkDeleteLeadsRequest,
+    DEED_REQUESTED_EVENT,
     ExternalLeadWebhookPayload,
     ExternalLeadWebhookResponse,
     IncomingLeadListItem,
     IncomingLeadListResponse,
 )
+from app.services.deed_request_service import DeedRequestService
 from app.services.incoming_lead_service import IncomingLeadService
 
 logger = logging.getLogger(__name__)
@@ -34,7 +36,7 @@ router = APIRouter()
     "/webhook",
     response_model=ExternalLeadWebhookResponse,
     status_code=status.HTTP_200_OK,
-    summary="Receive onboarded lead from external platform",
+    summary="Receive onboarded leads and deed requests from the sales dashboard",
     description=(
         "Accepts POST payload from external web app when a sales person onboards a lead. "
         "Authenticates via Authorization: Bearer <key> or X-API-Key: <key>."
@@ -64,6 +66,11 @@ async def receive_external_lead_webhook(
         if not token or token != configured_key:
             logger.warning("Unauthorized external lead webhook attempt with invalid key/token.")
             raise UnauthorizedException(detail="Invalid or missing API Secret Key / Bearer Token.")
+
+    # One URL for every sales-dashboard event; a deed request must never be
+    # taken for a new onboarded lead.
+    if (payload.event or "").strip().lower() == DEED_REQUESTED_EVENT:
+        return DeedRequestService(db).receive(payload)
 
     service = IncomingLeadService(db)
     return await service.process_incoming_webhook(payload)

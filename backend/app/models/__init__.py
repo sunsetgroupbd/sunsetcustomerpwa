@@ -31,6 +31,7 @@ from app.models.payment_transaction import (  # noqa: F401
     PaymentTransactionStatus,
 )
 from app.models.ownership_transfer import OwnershipTransfer, TransferStatus  # noqa: F401
+from app.models.deed_request import DeedRequest, DeedRequestStatus  # noqa: F401
 
 __all__ = [
     "User",

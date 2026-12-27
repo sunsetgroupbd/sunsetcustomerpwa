@@ -955,3 +955,29 @@ export interface PaymentRegisterData {
   /** Rows returned (the latest ones when total_count is larger). */
   shown: number;
 }
+
+export type DeedRequestStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+
+export interface DeedRequestItem {
+  id: number;
+  status: DeedRequestStatus;
+  customer_name: string;
+  customer_phone: string;
+  customer_id_number: string | null;
+  application_id: number | null;
+  application_number: string | null;
+  project_name: string | null;
+  requested_by: { name: string | null; phone: string | null; email: string | null };
+  requested_at: string | null;
+  note: string | null;
+  received_count: number;
+  cr_note: string | null;
+  handled_by_name: string | null;
+  handled_at: string | null;
+  created_at: string | null;
+}
+
+export interface DeedRequestList {
+  items: DeedRequestItem[];
+  counts: Record<DeedRequestStatus, number>;
+}

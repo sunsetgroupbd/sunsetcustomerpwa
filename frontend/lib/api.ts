@@ -786,6 +786,22 @@ export const api = {
       }),
   },
 
+  // Deed requests sent by the sales dashboard
+  deedRequests: {
+    list: (params: { status?: string; search?: string } = {}) => {
+      const q = new URLSearchParams();
+      if (params.status) q.set('status', params.status);
+      if (params.search) q.set('search', params.search);
+      const qs = q.toString();
+      return request<import('./types').DeedRequestList>(`/deed-requests${qs ? `?${qs}` : ''}`);
+    },
+    setStatus: (id: number, status: import('./types').DeedRequestStatus, note?: string) =>
+      request<import('./types').DeedRequestItem>(`/deed-requests/${id}/status`, {
+        method: 'POST',
+        body: JSON.stringify({ status, note: note || null }),
+      }),
+  },
+
   // Incoming Leads (External Integrations)
   leads: {
     list: (params?: { status?: string; search?: string; page?: number; limit?: number }) => {

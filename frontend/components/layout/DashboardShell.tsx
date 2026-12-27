@@ -45,6 +45,7 @@ function NavTabs() {
     { label: 'CR Performance', href: '/admin/cr-performance', icon: Icons.Users },
     { label: 'Edit Requests', href: '/admin/dashboard?tab=edit-requests', icon: Icons.Shield },
     { label: 'Share Transfers', href: '/admin/transfers', icon: Icons.Users },
+    { label: 'Deed Requests', href: '/admin/deed-requests', icon: Icons.FileText },
     { label: 'Users & Permissions', href: '/admin/users', icon: Icons.Users },
     ...(isFullAdmin
       ? [{ label: 'Lead Integrations', href: '/admin/dashboard?tab=lead-integrations', icon: Icons.Lock }]
@@ -54,6 +55,7 @@ function NavTabs() {
 
   const crNav = [
     { label: 'Onboarded Leads', href: '/cr/dashboard', icon: Icons.Users },
+    { label: 'Deed Requests', href: '/cr/deed-requests', icon: Icons.FileText },
     { label: 'Previous Entries', href: '/cr/previous-applications', icon: Icons.FileText },
     { label: 'Saved Drafts', href: '/cr/legacy-entry/drafts', icon: Icons.Edit },
     { label: 'Share Transfers', href: '/cr/transfers', icon: Icons.Users },
