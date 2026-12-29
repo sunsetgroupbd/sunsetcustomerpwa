@@ -22,6 +22,7 @@ import { ApplicationReceiptModal } from '@/components/application-form/Applicati
 import { PaymentLedgerTracker } from '@/components/application-form/PaymentLedgerTracker';
 import { Phase2Panel } from '@/components/application-form/Phase2Panel';
 import { ApplicationTransferPanel } from '@/components/transfers/ApplicationTransferPanel';
+import { ShareUnitsPanel } from '@/components/share-units/ShareUnitsPanel';
 
 // ---- Display helpers (the API sends money as text, e.g. "350000.00") ----
 const toNumber = (value: unknown): number | null => {
@@ -1051,6 +1052,10 @@ export default function CrApplicationDetailPage({
                 viewer={{ id: user.id, role: user.role }}
                 onTransferred={loadData}
               />
+            )}
+
+            {user && ['cr', 'admin', 'subadmin'].includes(user.role) && (
+              <ShareUnitsPanel applicationId={Number(application.id)} refreshKey={application.status} />
             )}
 
             {/* 4. Payment & EMI Installment Ledger Tracker */}

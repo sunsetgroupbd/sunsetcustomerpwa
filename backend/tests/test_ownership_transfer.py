@@ -62,7 +62,7 @@ class OwnershipTransferTest(unittest.TestCase):
         self.db.add(self.app)
         self.db.flush()
         self.db.add_all([
-            OwnershipDetail(application_id=self.app.id, number_of_ownership=1, total_price=Decimal("300000")),
+            OwnershipDetail(application_id=self.app.id, package="Silver", number_of_ownership=1, total_price=Decimal("300000")),
             ApplicantInfo(application_id=self.app.id, full_name_en="Rahim Uddin", mobile_number="01711000111",
                           nid_number="OLD123", company_name="Old Co"),
             Nominee(application_id=self.app.id, nominee_number=1, name="Old Nominee"),
@@ -100,6 +100,8 @@ class OwnershipTransferTest(unittest.TestCase):
         done = self.service.review(t["id"], {"action": "approve"}, self.subadmin)
         self.assertEqual(done["status"], "completed")
         self.assertEqual(done["seller"]["name"], "Rahim Uddin")
+        # The whole application moved, so all three Silver units went with it.
+        self.assertEqual(done["unit_codes"], ["SCH-S-000001", "SCH-S-000002", "SCH-S-000003"])
 
         self.db.expire_all()
         app = self.db.get(Application, self.app.id)

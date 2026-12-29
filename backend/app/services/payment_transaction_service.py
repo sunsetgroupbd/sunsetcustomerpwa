@@ -21,6 +21,7 @@ from app.models.application import (
 )
 from app.models.document import Document, DocumentType, VerificationStatus
 from app.models.payment_transaction import (
+    TRANSFER_ADJUSTMENT_METHOD,
     PaymentCategory,
     PaymentTransaction,
     PaymentTransactionStatus,
@@ -871,6 +872,11 @@ class PaymentTransactionService:
             .filter(
                 PaymentTransaction.verification_status == status_enum,
                 Application.is_archived.is_(False),
+                # Share transfer adjustments are not money received.
+                or_(
+                    PaymentTransaction.payment_method.is_(None),
+                    PaymentTransaction.payment_method != TRANSFER_ADJUSTMENT_METHOD,
+                ),
             )
         )
         if business_id:

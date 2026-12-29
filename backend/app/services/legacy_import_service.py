@@ -1173,6 +1173,11 @@ class LegacyImportService:
             token_money=token_money,
         )
 
+        # Previous applications are usually approved already: issue their share units.
+        from app.services.share_unit_service import ShareUnitService
+
+        ShareUnitService(self.db).sync_safely(app)
+
         action = "entered manually" if source == "manual" else "imported"
         self.db.add(
             ApplicationStatusHistory(

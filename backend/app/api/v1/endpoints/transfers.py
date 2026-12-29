@@ -34,6 +34,15 @@ def check_buyer(
     return success_response(data=OwnershipTransferService(db).check_buyer(mobile, user))
 
 
+@router.post("/split-preview", summary="What a partial (unit) transfer would move")
+def split_preview(
+    payload: dict[str, Any] = Body(...),
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(["cr", "admin", "subadmin"])),
+):
+    return success_response(data=OwnershipTransferService(db).preview_split(payload, user))
+
+
 @router.post("", summary="Request a share transfer")
 def create_transfer(
     payload: dict[str, Any] = Body(...),

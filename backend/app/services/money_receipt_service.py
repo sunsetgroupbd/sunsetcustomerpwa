@@ -8,7 +8,12 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.exceptions import AuthorizationError, NotFoundError, ValidationError
 from app.models.application import Application
-from app.models.payment_transaction import PaymentTransaction, PaymentTransactionStatus, assign_receipt_numbers
+from app.models.payment_transaction import (
+    TRANSFER_ADJUSTMENT_METHOD,
+    PaymentTransaction,
+    PaymentTransactionStatus,
+    assign_receipt_numbers,
+)
 from app.models.user import User
 
 STAFF_ROLES = {"admin", "subadmin", "cr", "accounts"}
@@ -57,6 +62,8 @@ class MoneyReceiptService:
             raise NotFoundError("Payment not found")
         if tx.verification_status != PaymentTransactionStatus.VERIFIED:
             raise ValidationError("A money receipt is issued only after Accounts verifies the payment.")
+        if tx.payment_method == TRANSFER_ADJUSTMENT_METHOD:
+            raise ValidationError("This entry moved paid money in a share transfer; it has no money receipt.")
         if not tx.receipt_number:  # safety net; normally assigned when verified
             assign_receipt_numbers(self.db, [tx])
             self.db.commit()

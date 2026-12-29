@@ -40,6 +40,12 @@ class OwnershipTransfer(Base):
 
     # Buyer details as entered by CR (applicant fields + nominee).
     buyer: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    # Partial transfer: the unit IDs that move to the buyer's new application.
+    # Empty means the whole application moves.
+    unit_codes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    split_application_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("applications.id", ondelete="SET NULL"), nullable=True
+    )
     # Owner details at the moment the transfer was applied (for history and old receipts).
     seller_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
@@ -75,7 +81,10 @@ class OwnershipTransfer(Base):
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
-    application: Mapped["Application"] = relationship("Application")  # noqa: F821
+    application: Mapped["Application"] = relationship("Application", foreign_keys=[application_id])  # noqa: F821
+    split_application: Mapped["Application | None"] = relationship(  # noqa: F821
+        "Application", foreign_keys=[split_application_id]
+    )
     requested_by: Mapped["User | None"] = relationship("User", foreign_keys=[requested_by_id])  # noqa: F821
     subadmin_reviewed_by: Mapped["User | None"] = relationship(  # noqa: F821
         "User", foreign_keys=[subadmin_reviewed_by_id]

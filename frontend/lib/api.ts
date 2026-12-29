@@ -692,7 +692,13 @@ export const api = {
       transfer_date?: string;
       transfer_fee?: number;
       buyer: TransferBuyer;
+      unit_codes?: string[];
     }) => request<OwnershipTransfer>('/transfers', { method: 'POST', body: JSON.stringify(data) }),
+    splitPreview: (applicationId: number, unitCodes: string[]) =>
+      request<import('./types').TransferSplit>('/transfers/split-preview', {
+        method: 'POST',
+        body: JSON.stringify({ application_id: applicationId, unit_codes: unitCodes }),
+      }),
     review: (transferId: number, data: TransferReviewInput) =>
       request<OwnershipTransfer>(`/transfers/${transferId}/review`, { method: 'POST', body: JSON.stringify(data) }),
     cancel: (transferId: number) =>
@@ -784,6 +790,12 @@ export const api = {
       request<{ updated_count: number }>(`/notifications/read-all`, {
         method: 'POST',
       }),
+  },
+
+  // Share unit IDs (staff only)
+  shareUnits: {
+    forApplication: (applicationId: number | string) =>
+      request<import('./types').ApplicationShareUnits>(`/share-units/applications/${applicationId}`),
   },
 
   // Deed requests sent by the sales dashboard

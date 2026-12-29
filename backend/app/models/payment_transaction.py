@@ -36,6 +36,12 @@ class PaymentCategory(str, enum.Enum):
     OTHER = "other"
 
 
+# Payment method of the entries that move paid money between applications in a
+# partial share transfer. They are not money received: no receipt number, no
+# money receipt, not on the Accounts register.
+TRANSFER_ADJUSTMENT_METHOD = "share_transfer"
+
+
 class PaymentTransactionStatus(str, enum.Enum):
     PENDING_VERIFICATION = "pending_verification"
     VERIFIED = "verified"
@@ -150,7 +156,9 @@ def assign_receipt_numbers(session: Session, transactions: list[PaymentTransacti
     """Give each verified payment without a number the next MR-<year>-<serial>."""
     pending = [
         t for t in transactions
-        if not t.receipt_number and t.verification_status == PaymentTransactionStatus.VERIFIED
+        if not t.receipt_number
+        and t.verification_status == PaymentTransactionStatus.VERIFIED
+        and t.payment_method != TRANSFER_ADJUSTMENT_METHOD
     ]
     if not pending:
         return

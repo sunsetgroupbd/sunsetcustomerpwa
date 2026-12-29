@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { NomineeRelationFields } from '@/components/ui/NomineeRelationFields';
 import { digitsOnly, idNumberOnly, nameOnly, phoneOnly } from '@/lib/input-filters';
+import { UnitPicker } from './UnitPicker';
 
 interface Props {
   isOpen: boolean;
@@ -62,6 +63,8 @@ export function TransferRequestForm({ isOpen, onClose, applicationId, applicatio
   const [error, setError] = useState<string | null>(null);
   const [buyerCheck, setBuyerCheck] = useState<BuyerCheck>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [mode, setMode] = useState<'whole' | 'units'>('whole');
+  const [unitCodes, setUnitCodes] = useState<string[]>([]);
 
   const set = (field: keyof TransferBuyer, value: string) => {
     setBuyer((current) => ({ ...current, [field]: value }));
@@ -76,6 +79,8 @@ export function TransferRequestForm({ isOpen, onClose, applicationId, applicatio
     setReason('');
     setError(null);
     setBuyerCheck(null);
+    setMode('whole');
+    setUnitCodes([]);
     onClose();
   };
 
@@ -101,6 +106,10 @@ export function TransferRequestForm({ isOpen, onClose, applicationId, applicatio
       setError('Enter the buyer\'s NID or passport number.');
       return;
     }
+    if (mode === 'units' && unitCodes.length === 0) {
+      setError('Pick the units the buyer gets.');
+      return;
+    }
     setIsSaving(true);
     setError(null);
     try {
@@ -110,6 +119,7 @@ export function TransferRequestForm({ isOpen, onClose, applicationId, applicatio
         transfer_date: transferDate || undefined,
         transfer_fee: fee ? Number(fee) : 0,
         buyer,
+        unit_codes: mode === 'units' ? unitCodes : undefined,
       });
       setIsSaving(false);
       close();
@@ -130,6 +140,26 @@ export function TransferRequestForm({ isOpen, onClose, applicationId, applicatio
     >
       <form onSubmit={submit} className="space-y-5">
         {error && <Alert type="error">{error}</Alert>}
+
+        <div className="space-y-3">
+          <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">What moves</h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {([
+              ['whole', 'Whole application', 'Every unit, payment and due goes to the buyer.'],
+              ['units', 'Selected units', 'Buyer gets a new Custom application for the units you pick.'],
+            ] as const).map(([value, label, hint]) => (
+              <label
+                key={value}
+                className={`cursor-pointer rounded-lg border p-3 text-sm ${mode === value ? 'border-amber-500 bg-amber-50' : 'border-slate-200'}`}
+              >
+                <input type="radio" name="transfer-mode" className="mr-2" checked={mode === value} onChange={() => { setMode(value); setError(null); }} />
+                <span className="font-semibold text-slate-800">{label}</span>
+                <span className="block text-xs text-slate-500 mt-1">{hint}</span>
+              </label>
+            ))}
+          </div>
+          {mode === 'units' && <UnitPicker applicationId={applicationId} selected={unitCodes} onChange={setUnitCodes} />}
+        </div>
 
         <Group title="Buyer (new owner)">
           <Input sanitize={nameOnly} label="Name (English)" required value={buyer.full_name_en} onChange={(e) => set('full_name_en', e.target.value)} />
@@ -186,7 +216,9 @@ export function TransferRequestForm({ isOpen, onClose, applicationId, applicatio
         </Group>
 
         <p className="text-xs text-slate-500">
-          All payments and dues move with the share. The application number stays the same.
+          {mode === 'whole'
+            ? 'All payments and dues move with the share. The application number stays the same.'
+            : 'The seller keeps this application number and the remaining units. Pending payments must be verified first.'}
         </p>
 
         <div className="flex justify-end gap-2 pt-1">

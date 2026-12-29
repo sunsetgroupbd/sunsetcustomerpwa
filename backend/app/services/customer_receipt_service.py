@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.application import Application
-from app.models.payment_transaction import PaymentTransaction, PaymentTransactionStatus
+from app.models.payment_transaction import TRANSFER_ADJUSTMENT_METHOD, PaymentTransaction, PaymentTransactionStatus
 
 
 def _enum_value(value: Any) -> str:
@@ -53,6 +53,8 @@ class CustomerReceiptService:
                 continue
             if status != PaymentTransactionStatus.VERIFIED.value:
                 continue
+            if tx.payment_method == TRANSFER_ADJUSTMENT_METHOD:
+                continue  # moved by a share transfer, not money received
             app = app_by_id.get(tx.application_id)
             receipts.append({
                 "key": f"payment-{tx.id}",

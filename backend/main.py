@@ -302,6 +302,19 @@ def create_app() -> FastAPI:
                 if "installment_schedule" not in pd_cols:
                     conn.execute(text("ALTER TABLE payment_details ADD COLUMN installment_schedule JSON"))
                     conn.commit()
+            if "ownership_transfers" in insp.get_table_names():
+                ot_cols = [c["name"] for c in insp.get_columns("ownership_transfers")]
+                if "unit_codes" not in ot_cols:
+                    conn.execute(text("ALTER TABLE ownership_transfers ADD COLUMN unit_codes JSON"))
+                    conn.commit()
+                if "split_application_id" not in ot_cols:
+                    conn.execute(text("ALTER TABLE ownership_transfers ADD COLUMN split_application_id INTEGER REFERENCES applications(id) ON DELETE SET NULL"))
+                    conn.commit()
+            if "share_units" in insp.get_table_names():
+                su_cols = [c["name"] for c in insp.get_columns("share_units")]
+                if "value" not in su_cols:
+                    conn.execute(text("ALTER TABLE share_units ADD COLUMN value NUMERIC(14, 2)"))
+                    conn.commit()
             if "payment_transactions" in insp.get_table_names():
                 pt_cols = [c["name"] for c in insp.get_columns("payment_transactions")]
                 if "receipt_documents" not in pt_cols:
@@ -337,6 +350,20 @@ def create_app() -> FastAPI:
                     pass
     except Exception as exc:
         logger.warning("Could not auto-create tables on startup: %s", exc)
+
+    # Issue share unit IDs to approved applications that do not have them yet
+    # (and void the units of cancelled / archived ones). Later runs find little to do.
+    try:
+        from app.db.session import SessionLocal
+        from app.services.share_unit_service import ShareUnitService
+
+        with SessionLocal() as session:
+            changed = ShareUnitService(session).backfill()
+            session.commit()
+            if changed:
+                logger.info("Share units synced for %s applications", changed)
+    except Exception as exc:
+        logger.warning("Could not backfill share units: %s", exc)
 
     # Give official receipt numbers to verified payments that do not have one yet
     # (payments verified before receipt numbers existed). Runs once; later it finds nothing.

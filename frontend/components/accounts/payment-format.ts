@@ -24,6 +24,7 @@ const METHODS: Record<string, string> = {
   bangla_qr: 'Bangla QR',
   cash: 'Cash',
   cheque: 'Cheque',
+  share_transfer: 'Share transfer',
 };
 
 export const methodLabel = (method?: string | null) =>

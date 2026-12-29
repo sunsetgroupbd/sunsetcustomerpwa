@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { Alert } from '@/components/ui/Alert';
 import { Icons } from '@/components/ui/Icons';
 import { isoToBd } from '@/components/ui/DateInput';
+import { unitRanges } from '@/components/share-units/ShareUnitsPanel';
 
 export const TRANSFER_STATUS: Record<TransferStatus, { label: string; variant: 'warning' | 'info' | 'success' | 'danger' | 'default' }> = {
   pending_subadmin: { label: 'Waiting for Sub-admin', variant: 'warning' },
@@ -148,6 +149,7 @@ export function TransferCard({ transfer: t, viewer, onChanged, showApplicationLi
               <span className="font-bold text-slate-900">Transfer #{t.id}</span>
             )}
             <Badge variant={status.variant}>{status.label}</Badge>
+            {t.is_partial && <Badge variant="info">Partial · {t.selected_units?.length ?? 0} units</Badge>}
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
             {[t.project_name, t.package].filter(Boolean).join(' · ')}
@@ -214,6 +216,29 @@ export function TransferCard({ transfer: t, viewer, onChanged, showApplicationLi
             <Row label="Due" value={money(t.due_amount)} />
             <Row label="Transfer date" value={t.transfer_date ? isoToBd(t.transfer_date) : null} />
             <Row label="Seller customer ID" value={t.seller.customer_id_number} />
+            {t.is_partial && t.status !== 'completed' && t.selected_units && t.selected_units.length > 0 && (
+              <Row label={`Units to transfer (${t.selected_units.length})`} value={unitRanges(t.selected_units).join(', ')} />
+            )}
+            {t.unit_codes && t.unit_codes.length > 0 && (
+              <Row label={`Units transferred (${t.unit_codes.length})`} value={unitRanges(t.unit_codes).join(', ')} />
+            )}
+            {t.split && t.split.problem && <Alert type="warning">{t.split.problem}</Alert>}
+            {t.split && !t.split.problem && (
+              <>
+                <Row label="Buyer price / paid / due" value={`${money(t.split.buyer_value)} / ${money(t.split.buyer_paid)} / ${money(t.split.buyer_due)}`} />
+                <Row label="Seller keeps price / paid / due" value={`${money(t.split.seller_value)} / ${money(t.split.seller_paid)} / ${money(t.split.seller_due)}`} />
+              </>
+            )}
+            {t.split_application_id && (
+              <Row
+                label="Buyer's new application"
+                value={
+                  <Link href={`/cr/applications/${t.split_application_id}`} className="font-semibold text-[#008751] hover:underline">
+                    {t.split_application_number || `#${t.split_application_id}`}
+                  </Link>
+                }
+              />
+            )}
             <p className="text-xs font-bold uppercase tracking-wide text-slate-500 pt-2">History</p>
             <ol className="space-y-2">
               {steps.map((s, i) => (

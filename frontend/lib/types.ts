@@ -913,6 +913,14 @@ export interface OwnershipTransfer {
   buyer: TransferBuyer;
   buyer_existing_account: { name: string | null; customer_id_number: string | null } | null;
   seller: { name: string | null; mobile: string | null; customer_id_number: string | null };
+  /** Units that moved with a completed transfer. */
+  unit_codes?: string[];
+  /** Partial transfer: only these units move, to a new Custom application. */
+  is_partial?: boolean;
+  selected_units?: string[] | null;
+  split?: TransferSplit | null;
+  split_application_id?: number | null;
+  split_application_number?: string | null;
   requested_by_id: number | null;
   requested_by_name: string | null;
   created_at: string | null;
@@ -980,4 +988,41 @@ export interface DeedRequestItem {
 export interface DeedRequestList {
   items: DeedRequestItem[];
   counts: Record<DeedRequestStatus, number>;
+}
+
+/** What a partial (unit) transfer moves: price and paid money split by unit value. */
+export interface TransferSplit {
+  unit_count: number;
+  total_units: number;
+  projects: Record<string, number>;
+  ratio: number;
+  buyer_value: number;
+  buyer_paid: number;
+  buyer_due: number;
+  seller_value: number;
+  seller_paid: number;
+  seller_due: number;
+  new_application_number?: string;
+  /** Set when an open request can no longer be applied as is. */
+  problem?: string;
+}
+
+export interface ShareUnitProject {
+  project_code: string;
+  project_name: string | null;
+  package: string | null;
+  count: number;
+  value_per_unit: number | null;
+  value_total?: number | null;
+  unit_codes: string[];
+  transferred_in: number;
+}
+
+export interface ApplicationShareUnits {
+  application_id: number;
+  status: string;
+  total_units: number;
+  is_combo: boolean;
+  is_split?: boolean;
+  projects: ShareUnitProject[];
 }

@@ -60,6 +60,7 @@ from app.services.identifier_service import (
 from app.services.in_app_notification_service import InAppNotificationService
 
 from app.services import edit_tracking
+from app.services.share_unit_service import ShareUnitService
 
 logger = logging.getLogger(__name__)
 
@@ -1686,6 +1687,8 @@ class ApplicationService:
             entity_id=str(app.id),
             metadata={"from": current_status_val, "to": new_status_enum.value, "reason": approval_log_msg},
         )
+        # Share units are issued on approval and voided on rejection.
+        ShareUnitService(self.db).sync_safely(app)
 
         self.db.commit()
         self.db.refresh(app)
@@ -1952,6 +1955,7 @@ class ApplicationService:
             entity_type="application", entity_id=str(app.id),
             metadata={"from": previous.value, "to": next_status.value, "reason": note},
         )
+        ShareUnitService(self.db).sync_safely(app)
         self.db.commit()
         self.db.refresh(app)
 
@@ -2036,6 +2040,7 @@ class ApplicationService:
             entity_id=str(app.id),
             metadata={"reason": cleaned_reason},
         )
+        ShareUnitService(self.db).sync_safely(app)
         self.db.commit()
         self.db.refresh(app)
         return app
@@ -2071,6 +2076,7 @@ class ApplicationService:
                 "restore_note": (reason or "").strip() or None,
             },
         )
+        ShareUnitService(self.db).sync_safely(app)
         self.db.commit()
         self.db.refresh(app)
         return app

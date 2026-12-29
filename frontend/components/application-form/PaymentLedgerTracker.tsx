@@ -350,7 +350,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                           : ''}
                       </span>
                       <span className="text-[10px] text-slate-500 font-medium capitalize">
-                        • {tx.payment_method.replace('_', ' ')}
+                        • {tx.payment_method === 'share_transfer' ? 'Share transfer (no receipt)' : tx.payment_method.replace('_', ' ')}
                       </span>
                     </div>
 
@@ -419,7 +419,7 @@ export const PaymentLedgerTracker: React.FC<PaymentLedgerTrackerProps> = ({
                     ) : null}
 
                     {/* Official money receipt, once Accounts has verified the payment */}
-                    {tx.verification_status === 'verified' && (
+                    {tx.verification_status === 'verified' && tx.payment_method !== 'share_transfer' && (
                       <button
                         type="button"
                         onClick={() => setOfficialReceiptTx(tx.id)}

@@ -7,6 +7,12 @@ customer account; the seller's details are kept as a snapshot so history and
 earlier money receipts stay in the seller's name.
 
 Application numbers never change (see the ID policy); only the owner does.
+
+Partial transfer: CR picks unit IDs. On completion the buyer gets a new
+"Custom" application holding those units. Price, booking/installment rows and
+the paid money are split by value (selected units' value / application price);
+the seller keeps the rest under the same application number. Paid money moves
+as "share_transfer" adjustment entries, which are not money received.
 """
 from __future__ import annotations
 
@@ -28,13 +34,23 @@ from app.models.application import (
     ApplicationRemark,
     ApplicationStatus,
     Nominee,
+    OwnershipDetail,
+    PaymentDetail,
+    PaymentStatus,
 )
+from app.models.business import Business
 from app.models.customer import CustomerProfile
 from app.models.ownership_transfer import OPEN_TRANSFER_STATUSES, OwnershipTransfer, TransferStatus
-from app.models.payment_transaction import PaymentTransaction, PaymentTransactionStatus
+from app.models.payment_transaction import (
+    TRANSFER_ADJUSTMENT_METHOD,
+    PaymentCategory,
+    PaymentTransaction,
+    PaymentTransactionStatus,
+)
+from app.models.share_unit import ShareUnit
 from app.models.user import User, UserRole
 from app.services.audit_service import AuditService
-from app.services.identifier_service import next_customer_id_number
+from app.services.identifier_service import next_application_number, next_customer_id_number
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +133,42 @@ def _utc_naive(value: datetime | None) -> datetime | None:
 
 def _iso(value: Any) -> str | None:
     return value.isoformat() if value is not None else None
+
+
+CENT = Decimal("0.01")
+_SCALED_MONEY_FIELDS = ("token_money", "booking_money", "booking_installment_amount", "installment_amount", "dues_amount")
+_COPIED_PLAN_FIELDS = (
+    "booking_money_date", "booking_installment_count", "installment_type",
+    "number_of_installments", "installment_starting_date",
+)
+
+
+def _money(value: Any) -> Decimal:
+    try:
+        return Decimal(str(value or 0))
+    except (InvalidOperation, ValueError):
+        return Decimal("0")
+
+
+def _split_rows(rows: Any, ratio: Decimal) -> tuple[list[dict[str, Any]] | None, list[dict[str, Any]] | None]:
+    """(buyer rows, seller rows): each row split by ratio; the two parts add up exactly."""
+    if not isinstance(rows, list) or not rows:
+        return None, None
+    buyer, seller = [], []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        amount = _money(row.get("amount"))
+        part = (amount * ratio).quantize(CENT)
+        buyer.append({**row, "amount": float(part)})
+        seller.append({**row, "amount": float(amount - part)})
+    return buyer, seller
+
+
+def _payment_status(total: Decimal, paid: Decimal) -> PaymentStatus:
+    if total > 0 and paid >= total:
+        return PaymentStatus.PAID
+    return PaymentStatus.PARTIAL if paid > 0 else PaymentStatus.PENDING
 
 
 def clean_buyer(raw: dict[str, Any]) -> dict[str, Any]:
@@ -260,6 +312,13 @@ class OwnershipTransferService:
             "buyer": t.buyer,
             "buyer_existing_account": buyer_account,
             "seller": seller,
+            # Units that moved with a completed transfer (staff only).
+            "unit_codes": (t.seller_snapshot or {}).get("unit_codes") or [],
+            "is_partial": bool(t.unit_codes),
+            "selected_units": list(t.unit_codes or []),
+            "split": self._split_for_display(t),
+            "split_application_id": t.split_application_id,
+            "split_application_number": t.split_application.application_number if t.split_application else None,
             "requested_by_name": t.requested_by.full_name if t.requested_by else None,
             "requested_by_id": t.requested_by_id,
             "created_at": _iso(t.created_at),
@@ -342,8 +401,13 @@ class OwnershipTransferService:
         buyer = clean_buyer(payload.get("buyer") or {})
         self._check_buyer_account(app, buyer)
 
+        codes = self._clean_codes(payload.get("unit_codes"))
+        if codes:
+            self._split_numbers(app, codes)  # validates the selection
+
         transfer = OwnershipTransfer(
             application_id=app.id,
+            unit_codes=codes or None,
             status=TransferStatus.PENDING_SUBADMIN.value,
             reason=reason,
             transfer_date=_parse_date(payload.get("transfer_date")),
@@ -358,7 +422,8 @@ class OwnershipTransferService:
             "ownership_transfer.requested",
             "application",
             str(app.id),
-            metadata={"transfer_id": transfer.id, "buyer_name": buyer["full_name_en"], "fee": str(fee)},
+            metadata={"transfer_id": transfer.id, "buyer_name": buyer["full_name_en"], "fee": str(fee),
+                      "unit_codes": codes or None},
         )
         self.db.commit()
         self.db.refresh(transfer)
@@ -457,21 +522,33 @@ class OwnershipTransferService:
         else:
             self._assert_transferable(app)
             self._check_buyer_account(app, transfer.buyer)
-            self._apply(transfer, app, user, now)
+            if transfer.unit_codes:
+                self._apply_split(transfer, app, user, now)
+            else:
+                self._apply(transfer, app, user, now)
             audit.log(user.id, "ownership_transfer.completed", "application", str(app.id),
                       metadata={"transfer_id": transfer.id, "stage": stage,
                                 "from_customer_id": transfer.from_customer_id,
                                 "to_customer_id": transfer.to_customer_id})
             self.db.commit()
+            buyer_app_id = transfer.split_application_id or app.id
+            if transfer.split_application_id:
+                new_number = transfer.split_application.application_number if transfer.split_application else ""
+                done_text = (
+                    f"{len(transfer.unit_codes or [])} units of #{app.application_number} moved to "
+                    f"{transfer.buyer['full_name_en']} under new application #{new_number}."
+                )
+            else:
+                done_text = f"Application #{app.application_number} now belongs to {transfer.buyer['full_name_en']}."
             for target in {transfer.requested_by_id, transfer.to_customer_id} - {None}:
                 is_buyer = target == transfer.to_customer_id
                 self._notify(
                     title="Share transfer completed" if not is_buyer else "A share is now in your name",
-                    message=f"Application #{app.application_number} now belongs to {transfer.buyer['full_name_en']}.",
+                    message=done_text,
                     type="approval",
                     user_id=target,
-                    link_url=f"/customer/applications/{app.id}" if is_buyer else f"/cr/applications/{app.id}",
-                    application_id=app.id,
+                    link_url=f"/customer/applications/{buyer_app_id}" if is_buyer else f"/cr/applications/{app.id}",
+                    application_id=buyer_app_id if is_buyer else app.id,
                 )
 
         self.db.refresh(transfer)
@@ -545,7 +622,12 @@ class OwnershipTransferService:
 
     def _apply(self, transfer: OwnershipTransfer, app: Application, user: User, now: datetime) -> None:
         buyer = transfer.buyer
-        transfer.seller_snapshot = self._seller_snapshot(app)
+        from app.services.share_unit_service import ShareUnitService
+
+        units = ShareUnitService(self.db)
+        units.sync_safely(app)
+        # The whole application moves, so all its units go to the buyer.
+        transfer.seller_snapshot = {**self._seller_snapshot(app), "unit_codes": units.active_codes(app.id)}
         transfer.from_customer_id = app.customer_id
         seller_name = app.customer_name
 
@@ -557,6 +639,29 @@ class OwnershipTransferService:
         if not info:
             info = ApplicantInfo(application_id=app.id)
             self.db.add(info)
+        self._fill_applicant(info, buyer)
+
+        for nominee in list(app.nominees or []):
+            self.db.delete(nominee)
+        self.db.flush()
+        self.db.add(self._buyer_nominee(app.id, buyer))
+        if app.bank_detail:
+            self.db.delete(app.bank_detail)
+
+        transfer.status = TransferStatus.COMPLETED.value
+        transfer.completed_at = now
+        self.db.add(ApplicationRemark(
+            application_id=app.id,
+            user_id=user.id,
+            remark=(
+                f"Share transferred from {seller_name or 'previous owner'} to {buyer['full_name_en']} "
+                f"(transfer #{transfer.id})."
+            ),
+            visibility="internal",
+        ))
+
+    @staticmethod
+    def _fill_applicant(info: ApplicantInfo, buyer: dict[str, Any]) -> None:
         info.full_name_en = buyer["full_name_en"]
         info.full_name_bn = buyer.get("full_name_bn")
         info.father_name = buyer.get("father_name")
@@ -578,11 +683,10 @@ class OwnershipTransferService:
             setattr(info, field, None)
         info.photograph_file_id = None
 
-        for nominee in list(app.nominees or []):
-            self.db.delete(nominee)
-        self.db.flush()
-        self.db.add(Nominee(
-            application_id=app.id,
+    @staticmethod
+    def _buyer_nominee(application_id: int, buyer: dict[str, Any]) -> Nominee:
+        return Nominee(
+            application_id=application_id,
             nominee_number=1,
             name=buyer["nominee_name"],
             relationship=buyer.get("nominee_relationship"),
@@ -590,21 +694,283 @@ class OwnershipTransferService:
             nid_or_passport=buyer.get("nominee_nid"),
             cell_number=buyer.get("nominee_mobile"),
             date_of_birth=_parse_date(buyer.get("nominee_date_of_birth")),
-        ))
-        if app.bank_detail:
-            self.db.delete(app.bank_detail)
+        )
 
+    # ------------------------------------------------------------- partial
+    @staticmethod
+    def _clean_codes(raw: Any) -> list[str]:
+        if not raw:
+            return []
+        if not isinstance(raw, list):
+            raise ValidationError("Select the units to transfer.")
+        return sorted({str(code).strip().upper() for code in raw if str(code or "").strip()})
+
+    def _has_pending_payment(self, application_id: int) -> bool:
+        return (
+            self.db.query(PaymentTransaction.id)
+            .filter(
+                PaymentTransaction.application_id == application_id,
+                PaymentTransaction.verification_status == PaymentTransactionStatus.PENDING_VERIFICATION,
+            )
+            .first()
+            is not None
+        )
+
+    def _paid_groups(self, application_id: int) -> dict[tuple[PaymentCategory, bool], Decimal]:
+        """Verified money by (category, linked to a schedule row)."""
+        groups: dict[tuple[PaymentCategory, bool], Decimal] = {}
+        for tx in (
+            self.db.query(PaymentTransaction)
+            .filter(
+                PaymentTransaction.application_id == application_id,
+                PaymentTransaction.verification_status == PaymentTransactionStatus.VERIFIED,
+            )
+        ):
+            key = (tx.category, tx.installment_number is not None)
+            groups[key] = groups.get(key, Decimal("0")) + _money(tx.amount)
+        return groups
+
+    def _split_numbers(self, app: Application, codes: list[str]) -> dict[str, Any]:
+        """Validate a unit selection and work out what moves. Raises ValidationError."""
+        from app.services.share_unit_service import ShareUnitService
+
+        units_service = ShareUnitService(self.db)
+        units_service.sync_safely(app)
+        if not codes:
+            raise ValidationError("Select the units to transfer.")
+        active = (
+            self.db.query(ShareUnit)
+            .filter(ShareUnit.application_id == app.id, ShareUnit.is_active.is_(True))
+            .all()
+        )
+        by_code = {u.unit_code: u for u in active}
+        unknown = [c for c in codes if c not in by_code]
+        if unknown:
+            raise ValidationError("These units are not on this application: " + ", ".join(unknown[:5]) + ".")
+        if len(codes) >= len(active):
+            raise ValidationError("All units are selected. To move every unit, use a whole transfer instead.")
+        if self._has_pending_payment(app.id):
+            raise ValidationError("A payment is waiting for Accounts. Verify or reject it before a partial transfer.")
+
+        total = _money(app.ownership_detail.total_price if app.ownership_detail else 0)
+        selected = [by_code[c] for c in codes]
+        value = sum((_money(u.value) for u in selected), Decimal("0"))
+        if total > 0 and value > 0:
+            ratio = min(Decimal("1"), value / total)
+        else:  # no price on file: split by unit count
+            ratio = Decimal(len(selected)) / Decimal(len(active))
+            value = (total * ratio).quantize(CENT)
+
+        groups = self._paid_groups(app.id)
+        moved = {key: (amount * ratio).quantize(CENT) for key, amount in groups.items()}
+        paid = sum(groups.values(), Decimal("0"))
+        buyer_paid = sum(moved.values(), Decimal("0"))
+        projects: dict[str, int] = {}
+        for unit in selected:
+            projects[unit.project_code] = projects.get(unit.project_code, 0) + 1
+        return {
+            "codes": codes,
+            "units": selected,
+            "unit_count": len(selected),
+            "total_units": len(active),
+            "projects": projects,
+            "ratio": ratio,
+            "total": total,
+            "buyer_value": value,
+            "seller_value": total - value,
+            "paid": paid,
+            "buyer_paid": buyer_paid,
+            "moved": moved,
+        }
+
+    @staticmethod
+    def _split_summary(numbers: dict[str, Any]) -> dict[str, Any]:
+        buyer_value, seller_value = numbers["buyer_value"], numbers["seller_value"]
+        buyer_paid = numbers["buyer_paid"]
+        seller_paid = numbers["paid"] - buyer_paid
+        return {
+            "unit_count": numbers["unit_count"],
+            "total_units": numbers["total_units"],
+            "projects": numbers["projects"],
+            "ratio": float(round(numbers["ratio"], 6)),
+            "buyer_value": float(buyer_value),
+            "buyer_paid": float(buyer_paid),
+            "buyer_due": float(max(Decimal(0), buyer_value - buyer_paid)),
+            "seller_value": float(seller_value),
+            "seller_paid": float(seller_paid),
+            "seller_due": float(max(Decimal(0), seller_value - seller_paid)),
+        }
+
+    def preview_split(self, payload: dict[str, Any], user: User) -> dict[str, Any]:
+        if _role(user) not in VIEW_ROLES:
+            raise AuthorizationError("You cannot view share transfers.")
+        try:
+            application_id = int(payload.get("application_id"))
+        except (TypeError, ValueError):
+            raise ValidationError("Application is required.")
+        app = self._get_application(application_id)
+        summary = self._split_summary(self._split_numbers(app, self._clean_codes(payload.get("unit_codes"))))
+        self.db.commit()  # keeps units the sync may have issued
+        return summary
+
+    def _split_for_display(self, t: OwnershipTransfer) -> dict[str, Any] | None:
+        if not t.unit_codes:
+            return None
+        if t.status == TransferStatus.COMPLETED.value:
+            return (t.seller_snapshot or {}).get("split")
+        if t.status not in OPEN_TRANSFER_STATUSES or not t.application:
+            return None
+        try:
+            return self._split_summary(self._split_numbers(t.application, list(t.unit_codes)))
+        except ValidationError as exc:
+            return {"problem": str(exc.detail)}
+
+    def _apply_split(self, transfer: OwnershipTransfer, app: Application, user: User, now: datetime) -> None:
+        numbers = self._split_numbers(app, list(transfer.unit_codes or []))
+        ratio: Decimal = numbers["ratio"]
+        buyer = transfer.buyer
+        today = now.date()
+        account = self._buyer_account(buyer)
+
+        # Business of the new application: the units' project when they all come
+        # from one project that exists as a business, else the original one.
+        business = app.business
+        projects = list(numbers["projects"])
+        if len(projects) == 1:
+            single = self.db.query(Business).filter(func.upper(Business.code) == projects[0]).first()
+            if single:
+                business = single
+        number = next_application_number(self.db, business.code, "Custom", today)
+
+        new = Application(
+            application_number=number,
+            customer_id=account.id,
+            business_id=business.id,
+            application_date=today,
+            application_status=app.application_status,
+            payment_status=_payment_status(numbers["buyer_value"], numbers["buyer_paid"]),
+            assigned_cr_id=app.assigned_cr_id,
+            sales_agent_id=app.sales_agent_id,
+            lead_source="Share Transfer",
+            dealing_officer_name=app.dealing_officer_name,
+            division_name=app.division_name,
+            division_name_custom=app.division_name_custom,
+            phase2_status=app.phase2_status,
+            declaration_accepted=True,
+            submitted_at=now,
+            accounts_verified_by_id=app.accounts_verified_by_id,
+            accounts_verified_at=app.accounts_verified_at,
+        )
+        self.db.add(new)
+        self.db.flush()
+
+        info = ApplicantInfo(application_id=new.id)
+        self._fill_applicant(info, buyer)
+        self.db.add(info)
+        self.db.add(self._buyer_nominee(new.id, buyer))
+
+        detail = app.ownership_detail
+        self.db.add(OwnershipDetail(
+            application_id=new.id,
+            package="Custom",
+            number_of_ownership=None,
+            discount=Decimal("0"),
+            total_price=numbers["buyer_value"],
+        ))
+        if detail:
+            detail.total_price = numbers["seller_value"]
+
+        # Booking / installment plan: every row and amount split by value.
+        plan = self.db.query(PaymentDetail).filter(PaymentDetail.application_id == app.id).first()
+        if plan:
+            buyer_plan = PaymentDetail(application_id=new.id)
+            for field in _COPIED_PLAN_FIELDS:
+                setattr(buyer_plan, field, getattr(plan, field))
+            for field in _SCALED_MONEY_FIELDS:
+                amount = getattr(plan, field)
+                if amount is None:
+                    continue
+                part = (_money(amount) * ratio).quantize(CENT)
+                setattr(buyer_plan, field, part)
+                setattr(plan, field, _money(amount) - part)
+            for field in ("booking_schedule", "installment_schedule"):
+                buyer_rows, seller_rows = _split_rows(getattr(plan, field), ratio)
+                setattr(buyer_plan, field, buyer_rows)
+                if seller_rows is not None:
+                    setattr(plan, field, seller_rows)
+            self.db.add(buyer_plan)
+
+        # Paid money: out of the seller's application, into the buyer's.
+        first_row = {}
+        if plan:
+            for category, rows in (
+                (PaymentCategory.BOOKING_MONEY, plan.booking_schedule),
+                (PaymentCategory.INSTALLMENT, plan.installment_schedule),
+            ):
+                numbers_in_rows = [int(r.get("installment_no") or i + 1) for i, r in enumerate(rows or []) if isinstance(r, dict)]
+                if numbers_in_rows:
+                    first_row[category] = min(numbers_in_rows)
+        for (category, linked), amount in numbers["moved"].items():
+            if amount == 0:
+                continue
+            installment_no = first_row.get(category) if linked else None
+            for target, signed, note in (
+                (app.id, -amount, f"Paid share moved to #{number} (transfer #{transfer.id})."),
+                (new.id, amount, f"Paid share moved from #{app.application_number} (transfer #{transfer.id})."),
+            ):
+                self.db.add(PaymentTransaction(
+                    application_id=target,
+                    recorded_by_id=user.id,
+                    verified_by_id=user.id,
+                    category=category,
+                    installment_number=installment_no,
+                    amount=signed,
+                    payment_method=TRANSFER_ADJUSTMENT_METHOD,
+                    payment_date=today,
+                    verification_status=PaymentTransactionStatus.VERIFIED,
+                    accounts_verified_at=now,
+                    notes=note,
+                ))
+        app.payment_status = _payment_status(numbers["seller_value"], numbers["paid"] - numbers["buyer_paid"])
+
+        for unit in numbers["units"]:
+            unit.application_id = new.id
+
+        projects_text = ", ".join(f"{code} ×{count}" for code, count in sorted(numbers["projects"].items()))
+        summary = self._split_summary(numbers)
+        transfer.seller_snapshot = {
+            **self._seller_snapshot(app),
+            "unit_codes": numbers["codes"],
+            "split": {**summary, "new_application_number": number},
+        }
+        transfer.from_customer_id = app.customer_id
+        transfer.to_customer_id = account.id
+        transfer.split_application_id = new.id
         transfer.status = TransferStatus.COMPLETED.value
         transfer.completed_at = now
-        self.db.add(ApplicationRemark(
-            application_id=app.id,
-            user_id=user.id,
-            remark=(
-                f"Share transferred from {seller_name or 'previous owner'} to {buyer['full_name_en']} "
-                f"(transfer #{transfer.id})."
+        seller_name = app.customer_name or "the owner"
+        self.db.add_all([
+            ApplicationRemark(
+                application_id=app.id,
+                user_id=user.id,
+                remark=(
+                    f"{numbers['unit_count']} units ({projects_text}) transferred to {buyer['full_name_en']} "
+                    f"under #{number} (transfer #{transfer.id}). Value ৳{numbers['buyer_value']:,.2f}, "
+                    f"paid share ৳{numbers['buyer_paid']:,.2f} moved."
+                ),
+                visibility="internal",
             ),
-            visibility="internal",
-        ))
+            ApplicationRemark(
+                application_id=new.id,
+                user_id=user.id,
+                remark=(
+                    f"Custom (split from #{app.application_number}): {projects_text}. "
+                    f"Bought from {seller_name} (transfer #{transfer.id})."
+                ),
+                visibility="internal",
+            ),
+        ])
+        self.db.flush()
 
 
 def owner_snapshot_at(db: Session, application_id: int, when: datetime | None) -> dict[str, Any] | None:
@@ -622,6 +988,8 @@ def owner_snapshot_at(db: Session, application_id: int, when: datetime | None) -
             OwnershipTransfer.application_id == application_id,
             OwnershipTransfer.status == TransferStatus.COMPLETED.value,
             OwnershipTransfer.completed_at.isnot(None),
+            # A partial transfer leaves the seller as owner of this application.
+            OwnershipTransfer.split_application_id.is_(None),
         )
         .order_by(OwnershipTransfer.completed_at)
         .all()
@@ -638,6 +1006,7 @@ def last_transfer_completed_at(db: Session, application_id: int) -> datetime | N
         .filter(
             OwnershipTransfer.application_id == application_id,
             OwnershipTransfer.status == TransferStatus.COMPLETED.value,
+            OwnershipTransfer.split_application_id.is_(None),
         )
         .scalar()
     )
