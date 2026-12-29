@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { Application, Business, PackagePricing, TermsAndConditions, Nominee, IncomingLeadItem } from '@/lib/types';
@@ -289,6 +289,9 @@ export const defaultRestDueDate = (
   );
 };
 
+/** Unactivated lead drafts kept on this device are dropped after 30 days. */
+const LEAD_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 interface WizardProps {
   business: Business;
   availableBusinesses?: Business[];
@@ -377,6 +380,7 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const leadDraftSaver = useRef<(() => void) | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [pendingFiles, setPendingFiles] = useState<Record<string, File>>({});
   const [leadTempPassword, setLeadTempPassword] = useState('Sunset@123');
@@ -811,15 +815,31 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
 
   // Keep a tab-local checkpoint on reload, separate from an explicit server draft.
   const checkpointKey = user && `ownership:reload:${user.id}:${business.id}:${existingApplication?.id || ''}:${incomingLead?.id || ''}`;
+  // A lead is not saved on the server until it is activated, so its draft lives on this device.
+  const leadDraftKey = user && incomingLead && !existingApplication
+    ? `ownership:lead-draft:${user.id}:${incomingLead.id}:${business.id}`
+    : null;
   useEffect(() => {
     if (!checkpointKey) return;
     try {
       const raw = sessionStorage.getItem(checkpointKey);
       sessionStorage.removeItem(checkpointKey);
       const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-      if (!raw || navigation?.type !== 'reload') return;
-      const saved = JSON.parse(raw);
-      if (!saved.formData || !Array.isArray(saved.visitedSteps)) return;
+      let saved = raw && navigation?.type === 'reload' ? JSON.parse(raw) : null;
+      if (!saved && leadDraftKey) {
+        const draft = localStorage.getItem(leadDraftKey);
+        const parsed = draft ? JSON.parse(draft) : null;
+        if (parsed && Date.now() - Number(parsed.savedAt || 0) < LEAD_DRAFT_MAX_AGE_MS) {
+          saved = parsed;
+          setStatusMessage({
+            type: 'success',
+            text: `Draft restored (saved ${new Date(parsed.savedAt).toLocaleString('en-GB')}). Documents must be attached again.`,
+          });
+        } else if (parsed) {
+          localStorage.removeItem(leadDraftKey);
+        }
+      }
+      if (!saved || !saved.formData || !Array.isArray(saved.visitedSteps)) return;
       setFormData(saved.formData);
       setCurrentStep(normalizePhase1Step(saved.currentStep));
       setVisitedSteps(new Set(saved.visitedSteps));
@@ -835,21 +855,25 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
       setInstallmentScheduleError(saved.installmentScheduleError ?? null);
       setInstallmentAmountsLocked(Boolean(saved.installmentAmountsLocked));
     } catch { /* Storage may be unavailable in private browsing. */ }
-  }, [checkpointKey]);
+  }, [checkpointKey, leadDraftKey]);
 
   useEffect(() => {
     if (!checkpointKey || currentStep === 9) return;
     const checkpoint = () => {
       try {
-        sessionStorage.setItem(checkpointKey, JSON.stringify({ formData, currentStep,
+        const snapshot = JSON.stringify({ formData, currentStep,
           visitedSteps: [...visitedSteps], applicationId, referenceNumber, discountPercent,
           bookingPerEmiInput, isBookingPerEmiCustom, bookingScheduleError, bookingAmountsLocked,
-          installmentPerEmiInput, isInstallmentPerEmiCustom, installmentScheduleError, installmentAmountsLocked }));
+          installmentPerEmiInput, isInstallmentPerEmiCustom, installmentScheduleError, installmentAmountsLocked,
+          savedAt: Date.now() });
+        sessionStorage.setItem(checkpointKey, snapshot);
+        if (leadDraftKey && !applicationId) localStorage.setItem(leadDraftKey, snapshot);
       } catch { /* The project URL still survives a refresh. */ }
     };
+    leadDraftSaver.current = leadDraftKey && !applicationId ? checkpoint : null;
     window.addEventListener('pagehide', checkpoint);
     return () => window.removeEventListener('pagehide', checkpoint);
-  }, [checkpointKey, formData, currentStep, visitedSteps, applicationId, referenceNumber,
+  }, [checkpointKey, leadDraftKey, formData, currentStep, visitedSteps, applicationId, referenceNumber,
     discountPercent, bookingPerEmiInput, isBookingPerEmiCustom, bookingScheduleError, bookingAmountsLocked,
     installmentPerEmiInput, isInstallmentPerEmiCustom, installmentScheduleError, installmentAmountsLocked]);
 
@@ -1597,10 +1621,11 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
   const handleSaveDraft = async (silent = false) => {
     // When filling from an unactivated lead, do NOT create customer account or draft prematurely
     if (incomingLead && !applicationId) {
+      leadDraftSaver.current?.();
       if (!silent) {
         setStatusMessage({
           type: 'success',
-          text: 'Form progress kept locally. Customer account & application will be created when you press Activate & Create Credential.',
+          text: 'Draft saved on this device (documents are not kept). Customer account & application will be created when you press Activate & Create Credential.',
         });
       }
       return null;
@@ -1854,6 +1879,9 @@ export const ApplicationWizard: React.FC<WizardProps> = ({
         });
 
         const newAppId = String(res.application_id);
+        if (leadDraftKey) {
+          try { localStorage.removeItem(leadDraftKey); } catch { /* storage unavailable */ }
+        }
         setApplicationId(newAppId);
         setReferenceNumber(res.reference_number);
         setActivatedCreds({
