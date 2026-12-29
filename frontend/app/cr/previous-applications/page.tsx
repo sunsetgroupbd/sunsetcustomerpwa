@@ -86,7 +86,7 @@ export default function CrPreviousApplicationsPage() {
   return (
     <DashboardShell
       title="Previous Applications"
-      subtitle="Legacy and previous applications entered by you. Open any record to upload Phase 2 documents, verify payments, or review details."
+      subtitle="Previous applications entered by you. Open any record to upload Phase 2 documents, verify payments, or review details."
       actions={
         legacyAccess?.can_access ? (
           <Link href="/cr/legacy-entry">

@@ -10,7 +10,7 @@ export default function AdminLegacyEntryPage() {
   return (
     <DashboardShell
       title="Previous Application Entry"
-      subtitle="Enter legacy records that cannot be imported cleanly from the Excel/CSV file. The same schedule, payment and Phase 2 rules apply."
+      subtitle="Enter previous records that cannot be imported cleanly from the Excel/CSV file. The same schedule, payment and Phase 2 rules apply."
       actions={
         <>
           <Link href="/admin/legacy-entry/drafts">

@@ -10,7 +10,7 @@ export default function CrLegacyEntryPage() {
   return (
     <DashboardShell
       title="Enter Previous Application"
-      subtitle="Use this only for legacy records that cannot be imported from the Excel/CSV file. Ask an administrator if access is switched off."
+      subtitle="Use this only for previous records that cannot be imported from the Excel/CSV file. Ask an administrator if access is switched off."
       actions={
         <Link href="/cr/legacy-entry/drafts">
           <Button variant="outline" size="sm">

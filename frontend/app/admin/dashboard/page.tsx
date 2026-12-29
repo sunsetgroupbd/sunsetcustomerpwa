@@ -1483,7 +1483,7 @@ function AdminDashboardContent() {
           if (!isImportingApps) setIsImportModalOpen(false);
         }}
         title="Import Previous Applications"
-        description="Upload an Excel (.xlsx) or CSV file to bulk-import legacy application records."
+        description="Upload an Excel (.xlsx) or CSV file to bulk-import previous application records."
       >
         <div className="space-y-4 text-xs">
           <div className="rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-[11px] leading-relaxed text-sky-900">

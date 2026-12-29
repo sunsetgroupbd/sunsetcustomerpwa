@@ -35,7 +35,7 @@ export function LegacyEntryScreen({ audience }: Props) {
       const data = await api.legacyEntry.getAccess();
       setAccess(data);
     } catch (error: any) {
-      setLoadError(error?.message || 'Could not check legacy entry access.');
+      setLoadError(error?.message || 'Could not check previous entry access.');
     } finally {
       setIsLoading(false);
     }

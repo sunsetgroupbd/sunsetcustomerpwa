@@ -9,7 +9,7 @@ import { Icons } from '@/components/ui/Icons';
 export default function AdminLegacyDraftsPage() {
   return (
     <DashboardShell
-      title="Legacy Drafts"
+      title="Previous Drafts"
       subtitle="Unfinished previous-application entries saved by admins and CR officers. Continue a draft to open it in the entry form."
       actions={
         <Link href="/admin/legacy-entry">

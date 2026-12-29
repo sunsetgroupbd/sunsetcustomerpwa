@@ -38,8 +38,8 @@ function NavTabs() {
       : []),
     ...(isFullAdmin
       ? [
-          { label: 'Legacy Entry', href: '/admin/legacy-entry', icon: Icons.FileSpreadsheet },
-          { label: 'Legacy Drafts', href: '/admin/legacy-entry/drafts', icon: Icons.Edit },
+          { label: 'Previous Entry', href: '/admin/legacy-entry', icon: Icons.FileSpreadsheet },
+          { label: 'Previous Drafts', href: '/admin/legacy-entry/drafts', icon: Icons.Edit },
         ]
       : []),
     { label: 'CR Performance', href: '/admin/cr-performance', icon: Icons.Users },
