@@ -152,6 +152,21 @@ class DeedRequestTest(unittest.TestCase):
         self.assertEqual(self.db.get(DeedRequest, request_id).status, DeedRequestStatus.pending)
         self.assertEqual(self.db.query(Notification).count(), 2)
 
+    def test_only_super_admin_can_delete(self):
+        request_id = self.receive().deed_request_id
+        service = DeedRequestService(self.db)
+        for staff in (self.cr, self.subadmin):
+            with self.assertRaises(ForbiddenException):
+                service.delete(request_id, staff)
+        admin = User(full_name="Super Admin", role=UserRole.admin, mobile="1009")
+        self.db.add(admin)
+        self.db.commit()
+        service.delete(request_id, admin)
+        self.assertIsNone(self.db.get(DeedRequest, request_id))
+        # Sales sending it again makes a fresh request.
+        self.assertNotEqual(self.receive().deed_request_id, None)
+        self.assertEqual(self.db.query(DeedRequest).count(), 1)
+
     def test_webhook_url_routes_the_deed_event(self):
         from main import create_app
 

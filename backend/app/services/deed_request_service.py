@@ -267,6 +267,29 @@ class DeedRequestService:
         self.db.refresh(request)
         return self._to_dict(request)
 
+    def delete(self, request_id: int, user: User) -> None:
+        """Super Admin only. A later webhook for the same lead creates a fresh request."""
+        if user.role != UserRole.admin:
+            raise ForbiddenException(detail="Only a Super Admin can delete deed requests.")
+        request = self.db.get(DeedRequest, request_id)
+        if not request:
+            raise NotFoundException(detail="Deed request not found.")
+        AuditService(self.db).log(
+            user.id,
+            "deed_request.deleted",
+            "deed_request",
+            str(request.id),
+            metadata={
+                "status": request.status.value,
+                "customer_name": request.customer_name,
+                "customer_phone": request.customer_phone,
+                "external_lead_id": request.external_lead_id,
+                "application_id": request.application_id,
+            },
+        )
+        self.db.delete(request)
+        self.db.commit()
+
     @staticmethod
     def _to_dict(r: DeedRequest) -> dict[str, Any]:
         app = r.application

@@ -812,6 +812,7 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ status, note: note || null }),
       }),
+    remove: (id: number) => request<{ id: number }>(`/deed-requests/${id}`, { method: 'DELETE' }),
   },
 
   // Incoming Leads (External Integrations)

@@ -26,6 +26,16 @@ def list_deed_requests(
     return success_response(data=data, message="Deed requests retrieved.")
 
 
+@router.delete("/{request_id}", summary="Delete a deed request (Super Admin only)")
+def delete_deed_request(
+    request_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(["admin"])),
+):
+    DeedRequestService(db).delete(request_id, user)
+    return success_response(data={"id": request_id}, message="Deed request deleted.")
+
+
 @router.post("/{request_id}/status", summary="Mark a deed request in progress, completed or cancelled")
 def update_deed_request_status(
     request_id: int,

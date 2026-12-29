@@ -69,9 +69,11 @@ export function DeedRequestsPage() {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<DeedRequestItem | null>(null);
 
   const canView = !authLoading && !!user && ALLOWED_ROLES.includes(user.role);
   const canReopen = user?.role === 'admin' || user?.role === 'subadmin';
+  const canDelete = user?.role === 'admin'; // Super Admin
 
   useEffect(() => {
     if (!authLoading && !canView) router.push('/login');
@@ -122,6 +124,21 @@ export function DeedRequestsPage() {
     setPending({ request, status });
     setNote('');
     setActionError(null);
+  };
+
+  const removeRequest = async () => {
+    if (!toDelete) return;
+    setSaving(true);
+    setActionError(null);
+    try {
+      await api.deedRequests.remove(toDelete.id);
+      setToDelete(null);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      setActionError((err as Error)?.message || 'Could not delete the request.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const confirm = async () => {
@@ -242,7 +259,7 @@ export function DeedRequestsPage() {
                     </p>
                   )}
 
-                  {actionsFor(r).length > 0 && (
+                  {(actionsFor(r).length > 0 || canDelete) && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       {actionsFor(r).map((next) => (
                         <Button
@@ -254,6 +271,16 @@ export function DeedRequestsPage() {
                           {ACTION_TEXT[next]}
                         </Button>
                       ))}
+                      {canDelete && (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          className="ml-auto"
+                          onClick={() => { setToDelete(r); setActionError(null); }}
+                        >
+                          Delete
+                        </Button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -284,6 +311,29 @@ export function DeedRequestsPage() {
             </Button>
             <Button onClick={() => void confirm()} isLoading={saving}>
               {pending ? ACTION_TEXT[pending.status] : 'Save'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        isOpen={!!toDelete}
+        onClose={() => !saving && setToDelete(null)}
+        title="Delete deed request?"
+        maxWidth="md"
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">
+            The request from <span className="font-semibold">{toDelete?.customer_name}</span>
+            {toDelete?.customer_phone ? ` (${toDelete.customer_phone})` : ''} will be removed for everyone. This cannot be undone.
+            If the sales dashboard sends it again, it comes back as a new request.
+          </p>
+          {actionError && <Alert type="error">{actionError}</Alert>}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setToDelete(null)} disabled={saving}>
+              Back
+            </Button>
+            <Button variant="danger" onClick={() => void removeRequest()} isLoading={saving}>
+              Delete
             </Button>
           </div>
         </div>
